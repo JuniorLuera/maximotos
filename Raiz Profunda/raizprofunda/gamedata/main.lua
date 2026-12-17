@@ -20,7 +20,25 @@
 --          Enter = START, F1 = menu rapido, F11 pantalla completa
 -- Todo (dibujos, mundo, musica y sonidos) sale de este codigo: nada copiado.
 -- =====================================================================
-local W, H = 320, 240        -- la pantalla del juego (en la consola 640x480 = 320x240 x 2)
+-- local W, H = 320, 240   (antes: pantalla fija de 640x480)
+-- (pedido de Maximo) la pantalla del juego se ajusta a la consola: en la de 800x800 son 400x400 x 2,
+-- en una de 720x720 son 360x360 x 2 y en una tele 1080p son 480x270 x 4. Siempre llena la pantalla.
+local W, H
+do
+    local sw, sh = love.graphics.getDimensions()
+    local e = math.max(1, math.floor(math.min(sw / 320, sh / 240)))
+    W, H = math.floor(sw / e), math.floor(sh / e)
+end
+-- los menus se dibujan en una cajita de 320x240 en medio de la pantalla
+local function caja(f, ...)
+    local w, h = W, H
+    love.graphics.push()
+    love.graphics.translate(math.floor((w - 320) / 2), math.floor((h - 240) / 2))
+    W, H = 320, 240
+    f(...)
+    W, H = w, h
+    love.graphics.pop()
+end
 local canvas
 local escala, offX, offY = 2, 0, 0
 local tiempo = 0
@@ -679,7 +697,7 @@ function Arte.crear()
             Arte.quads[id][v] = lg.newQuad((i % cols) * TS, floor(i / cols) * TS, TS, TS, Arte.img:getDimensions())
         end
     end
-    Arte.batch = lg.newSpriteBatch(Arte.img, 1800, "stream")
+    Arte.batch = lg.newSpriteBatch(Arte.img, 5000, "stream")
 end
 
 -- dibuja el icono de un objeto en x, y (10x10)
@@ -1463,8 +1481,8 @@ function Dib.cielo()
         local a = 1 - k
         local alto = (Cam.y - (SUP - 12) * TS) * 0.1
         -- el sol
-        for i = 3, 1, -1 do lg.setColor(1, 0.95, 0.6, 0.12 * a); lg.circle("fill", 250, 34 - alto, 10 + i * 6) end
-        lg.setColor(1, 0.97, 0.75, a); lg.circle("fill", 250, 34 - alto, 11)
+        for i = 3, 1, -1 do lg.setColor(1, 0.95, 0.6, 0.12 * a); lg.circle("fill", W - 70, 34 - alto, 10 + i * 6) end
+        lg.setColor(1, 0.97, 0.75, a); lg.circle("fill", W - 70, 34 - alto, 11)
         -- montanas lejanas (azuladas) con mesetas
         lg.setColor(0.55, 0.65, 0.82, a)
         local lejos = (SUP * TS - Cam.y) * 0.45 + H * 0.25
@@ -1705,7 +1723,8 @@ function Dib.flotantes()
         texto(f.s, floor(f.x - Cam.x), floor(f.y - Cam.y), 1, f.c, min(1, f.t))
     end
 end
-function Dib.fabricar()
+function Dib.fabricar() lg.setColor(0, 0, 0, 0.5); lg.rectangle("fill", 0, 0, W, H); caja(Dib.fabricarCaja) end
+function Dib.fabricarCaja()
     Dib.panel(8, 8, W - 16, H - 16)
     textoArcoiris("FABRICAR", 13, 2)
     -- recetas
@@ -1745,7 +1764,8 @@ function Dib.fabricar()
     texto(ESPADAS[S.espada] .. (S.botas and " + BOTAS" or ""), 218, 207, 1, COL_HERR[S.espada])
     textoCentro("A: FABRICAR     X: CERRAR", H - 17, 1, C.blanco)
 end
-function Dib.pausa()
+function Dib.pausa() lg.setColor(0, 0, 0, 0.5); lg.rectangle("fill", 0, 0, W, H); caja(Dib.pausaCaja) end
+function Dib.pausaCaja()
     Dib.panel(30, 30, W - 60, H - 60)
     textoArcoiris("PAUSA", 40, 3)
     local l = {
@@ -1767,12 +1787,17 @@ end
 -- =====================================================================
 local Titulo = {confirmar = 0}
 function Titulo.dibujar()
+    -- el cielo y la tierra llenan toda la pantalla; el dibujo va en medio
     lg.setColor(0.42, 0.72, 0.95); lg.rectangle("fill", 0, 0, W, H)
+    local oy, ox = floor((H - 240) / 2), floor((W - 320) / 2)
     lg.setColor(0.3, 0.55, 0.45)
-    for x = 0, W, 4 do lg.rectangle("fill", x, 150 - sin(x * 0.03) * 8 - sin(x * 0.07) * 4, 4, H) end
+    for x = 0, W, 4 do lg.rectangle("fill", x, oy + 150 - sin((x - ox) * 0.03) * 8 - sin((x - ox) * 0.07) * 4, 4, 30) end
     -- tierra con raices y cuevas
-    lg.setColor(0.4, 0.26, 0.15); lg.rectangle("fill", 0, 170, W, H)
-    lg.setColor(0.35, 0.7, 0.3); lg.rectangle("fill", 0, 168, W, 4)
+    lg.setColor(0.4, 0.26, 0.15); lg.rectangle("fill", 0, oy + 170, W, H)
+    lg.setColor(0.35, 0.7, 0.3); lg.rectangle("fill", 0, oy + 168, W, 4)
+    caja(Titulo.dibujarCaja)
+end
+function Titulo.dibujarCaja()
     lg.setColor(0.62, 0.5, 0.32)
     for i = 0, 5 do
         local x = 160 + (i - 2.5) * 6

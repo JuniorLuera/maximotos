@@ -19,7 +19,25 @@
 -- se dibujan; nada de shaders.
 -- Todo (dibujos, mundo, musica y sonidos) sale de este codigo: nada copiado.
 -- =====================================================================
-local W, H = 320, 240        -- la pantalla del juego (en la consola 640x480 = 320x240 x 2)
+-- local W, H = 320, 240   (antes: pantalla fija de 640x480)
+-- (pedido de Maximo) la pantalla del juego se ajusta a la consola: en la de 800x800 son 400x400 x 2,
+-- en una de 720x720 son 360x360 x 2 y en una tele 1080p son 480x270 x 4. Siempre llena la pantalla.
+local W, H
+do
+    local sw, sh = love.graphics.getDimensions()
+    local e = math.max(1, math.floor(math.min(sw / 320, sh / 240)))
+    W, H = math.floor(sw / e), math.floor(sh / e)
+end
+-- los menus se dibujan en una cajita de 320x240 en medio de la pantalla
+local function caja(f, ...)
+    local w, h = W, H
+    love.graphics.push()
+    love.graphics.translate(math.floor((w - 320) / 2), math.floor((h - 240) / 2))
+    W, H = 320, 240
+    f(...)
+    W, H = w, h
+    love.graphics.pop()
+end
 local canvas
 local escala, offX, offY = 2, 0, 0
 local tiempo = 0
@@ -908,10 +926,11 @@ end
 -- =====================================================================
 local Dib = {}
 function Dib.cielo()
+    local fr = H / 12
     for i = 0, 11 do
         local k = i / 11
         lg.setColor(0.42 + k * 0.35, 0.7 + k * 0.2, 0.98 - k * 0.05)
-        lg.rectangle("fill", 0, i * 20, W, 20)
+        lg.rectangle("fill", 0, floor(i * fr), W, math.ceil(fr) + 1)
     end
     for _, n in ipairs(Fx.nubes) do
         local par = 0.15 + n.capa * 0.12
@@ -1043,7 +1062,8 @@ function Dib.hud()
         textoCentro(a.s, 38, 1, a.c)
     end
 end
-function Dib.menu()
+function Dib.menu() lg.setColor(0, 0, 0, 0.5); lg.rectangle("fill", 0, 0, W, H); caja(Dib.menuCaja) end
+function Dib.menuCaja()
     Dib.panel(14, 14, W - 28, H - 28)
     -- pestanas
     local x = 20
@@ -1112,8 +1132,8 @@ end
 -- TITULO
 -- =====================================================================
 local Titulo = {confirmar = 0}
-function Titulo.dibujar()
-    Dib.cielo()
+function Titulo.dibujar() Dib.cielo(); caja(Titulo.dibujarCaja) end
+function Titulo.dibujarCaja()
     -- una islita girando de adorno
     local cx, cy = W / 2, 150
     for z = 0, 2 do
