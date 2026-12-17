@@ -12,6 +12,8 @@
 -- Consola: cruceta camina (tocala rapido para solo voltear), A pone bloque,
 --          B quita bloque, Y cava abajo de tus pies, X cambia de bloque,
 --          L1/R1 gira la camara, START cofre/taller, SELECT menu rapido, SELECT+START salir
+--          (pedido de Maximo) L2/R2 cambia la camara: 3RA PERSONA, 1RA PERSONA o DE ARRIBA;
+--          el joystick derecho mueve la camara (en la PC: F cambia, I/J/K/L mueven)
 -- PC:      flechas/WASD, Z = A, X = B, C = X, V = Y, Q/E = L1/R1, Enter = START,
 --          F1 = menu rapido, F11 pantalla completa
 -- RENDIMIENTO (la consola es lenta): todos los cubos van en UN SpriteBatch que solo
@@ -227,25 +229,50 @@ local B = {
     {n = "COFRE MAGICO", dur = 999, top = {0.75, 0.45, 0.95}, cofre = true},
     {n = "NUBE", dur = 0.12, top = {0.97, 0.98, 1}},
     {n = "FLOR", dur = 0.05, top = {1, 0.45, 0.6}, trans = true, flor = true},
+    -- (pedido de Maximo) mas contenido: bloques de las islas nuevas
+    {n = "NIEVE", dur = 0.2, top = {0.95, 0.97, 1}, lado = {0.82, 0.88, 0.96}},
+    {n = "HIELO", dur = 0.3, top = {0.65, 0.88, 1}, trans = true, vidrio = true},
+    {n = "HONGO", dur = 0.2, top = {0.9, 0.2, 0.25}, puntos = true},
+    {n = "TALLO", dur = 0.25, top = {0.95, 0.9, 0.78}, lado = {0.92, 0.85, 0.7}},
+    {n = "BASALTO", dur = 0.6, top = {0.3, 0.29, 0.33}},
+    {n = "MAGMA", dur = 0.5, top = {1, 0.45, 0.12}, brilla = true},
+    {n = "ARCOIRIS", dur = 0.3, top = {1, 1, 1}, arcoiris = true},
+    {n = "TESORO", dur = 0.5, top = {1, 0.78, 0.2}, lado = {0.6, 0.35, 0.15}, tesoro = true},
 }
-local ORDEN = {9, 2, 3, 4, 5, 6, 10, 11, 12, 7, 8, 14, 15}
+local ORDEN = {9, 2, 3, 4, 5, 6, 10, 11, 12, 7, 8, 14, 15, 16, 17, 18, 19, 20, 21, 22}
 local RECETAS = {
     {da = 9, cant = 4, pide = {{4, 1}}},
     {da = 10, cant = 2, pide = {{3, 2}}},
     {da = 11, cant = 2, pide = {{6, 2}}},
     {da = 12, cant = 2, pide = {{9, 1}, {7, 1}}},
     {da = 14, cant = 3, pide = {{8, 1}}},
+    -- (pedido de Maximo) recetas nuevas
+    {da = 17, cant = 2, pide = {{16, 4}}},
+    {da = 12, cant = 4, pide = {{21, 1}, {11, 1}}},
+    {da = 22, cant = 4, pide = {{15, 2}, {14, 2}}},
+    {da = 10, cant = 4, pide = {{20, 2}}},
 }
 local ISLAS = {
     {n = "ISLA PRADERA", cx = 24, cy = 24, r = 7.5, tipo = "pradera"},
     {n = "ISLA DEL BOSQUE", cx = 24, cy = 8, r = 5.6, tipo = "bosque"},
     {n = "ISLA DE CRISTAL", cx = 40, cy = 24, r = 5.6, tipo = "cristal"},
     {n = "ISLA DORADA", cx = 8, cy = 24, r = 5.6, tipo = "dorada"},
+    -- (pedido de Maximo) MAS ISLAS
+    {n = "ISLA NEVADA", cx = 24, cy = 40, r = 5.6, tipo = "nevada"},
+    {n = "ISLA DE HONGOS", cx = 8, cy = 8, r = 5.6, tipo = "hongos"},
+    {n = "ISLA VOLCAN", cx = 40, cy = 40, r = 5.8, tipo = "volcan"},
+    {n = "ISLA ARCOIRIS", cx = 40, cy = 8, r = 5.4, tipo = "arcoiris"},
+    {n = "ISLA DEL CASTILLO", cx = 8, cy = 40, r = 5.6, tipo = "castillo"},
 }
 local COFRE = {
     {isla = 2, pide = {{4, 8}, {3, 10}}},
     {isla = 3, pide = {{9, 16}, {5, 10}}},
     {isla = 4, pide = {{7, 8}, {11, 6}}},
+    {isla = 5, pide = {{3, 15}, {14, 6}}},
+    {isla = 6, pide = {{16, 10}, {17, 4}}},
+    {isla = 7, pide = {{18, 8}, {9, 20}}},
+    {isla = 8, pide = {{20, 12}, {21, 4}}},
+    {isla = 9, pide = {{22, 10}, {11, 6}}},
     {corona = true, pide = {{8, 10}, {10, 8}}},
 }
 
@@ -305,6 +332,7 @@ function Mundo.isla(i, semilla)
             local d = sqrt(dx * dx + dy * dy) / (is.r * (0.85 + nz(x * 0.3 + o, y * 0.3) * 0.3))
             if d <= 1 and x >= 1 and y >= 1 and x < N - 1 and y < N - 1 then
                 local alto = base + floor((1 - d * d) * 2.5 + nz(x * 0.2 + o, y * 0.2 + o) * 1.5)
+                if is.tipo == "volcan" then alto = alto + floor((1 - d) * 5) end
                 local fondo = base - floor((1 - d) * 6 + rng:random() * 1.5)
                 top[y * N + x] = alto
                 for z = fondo, alto do
@@ -316,6 +344,16 @@ function Mundo.isla(i, semilla)
                     elseif is.tipo == "dorada" then
                         id = prof == 0 and 14 or (prof <= 1 and 2 or 3)
                         if prof >= 1 and rng:random() < 0.16 then id = 8 end
+                    elseif is.tipo == "nevada" then
+                        id = prof == 0 and 16 or (prof <= 1 and 2 or 3)
+                        if prof >= 2 and rng:random() < 0.1 then id = 17 end
+                    elseif is.tipo == "volcan" then
+                        id = 20
+                        if prof >= 2 and rng:random() < 0.1 then id = 21 end
+                    elseif is.tipo == "arcoiris" then
+                        id = prof == 0 and 22 or 14
+                    elseif is.tipo == "hongos" then
+                        id = prof == 0 and 1 or (prof <= 2 and 2 or 3)
                     else
                         id = prof == 0 and 1 or (prof <= 2 and 2 or 3)
                     end
@@ -384,6 +422,98 @@ function Mundo.isla(i, semilla)
                 if libre(x, y, 1) then arbol(x, y); marcar(x, y) end
             end
         end
+    elseif is.tipo == "nevada" then
+        -- pinos con nieve y picos de hielo
+        local n = 5
+        for _ = 1, 80 do
+            if n <= 0 then break end
+            local x, y = alAzar()
+            if libre(x, y, 2) then
+                local h = alto(x, y)
+                for z = h + 1, h + 4 do pon(x, y, z, 4) end
+                for z = h + 2, h + 5 do
+                    local rr = (z <= h + 3) and 1 or 0
+                    for yy = y - rr, y + rr do for xx = x - rr, x + rr do
+                        if not (xx == x and yy == y and z <= h + 4) then pon(xx, yy, z, (z == h + 5 or rr == 0) and 16 or 5) end
+                    end end
+                end
+                pon(x, y, h + 6, 16)
+                marcar(x, y); n = n - 1
+            end
+        end
+        for _ = 1, 4 do
+            local x, y = alAzar()
+            if libre(x, y, 1) then local h = alto(x, y); for z = h + 1, h + rng:random(2, 4) do pon(x, y, z, 17) end; marcar(x, y) end
+        end
+    elseif is.tipo == "hongos" then
+        -- hongos gigantes: tallo y sombrero rojo con puntos
+        local n = 5
+        for _ = 1, 80 do
+            if n <= 0 then break end
+            local x, y = alAzar()
+            if libre(x, y, 2) then
+                local h = alto(x, y)
+                local t = rng:random(3, 5)
+                for z = h + 1, h + t do pon(x, y, z, 19) end
+                for yy = y - 2, y + 2 do for xx = x - 2, x + 2 do
+                    local dd = abs(xx - x) + abs(yy - y)
+                    if dd <= 3 then pon(xx, yy, h + t + 1, 18) end
+                    if dd <= 1 then pon(xx, yy, h + t + 2, 18) end
+                end end
+                marcar(x, y); n = n - 1
+            end
+        end
+        for _ = 1, 8 do
+            local x, y = alAzar()
+            if libre(x, y, 0) then pon(x, y, alto(x, y) + 1, rng:random() < 0.5 and 18 or 15); marcar(x, y) end
+        end
+    elseif is.tipo == "volcan" then
+        -- el crater con magma en medio
+        local h = alto(is.cx, is.cy)
+        for yy = is.cy - 1, is.cy + 1 do for xx = is.cx - 1, is.cx + 1 do
+            if alto(xx, yy) then pon(xx, yy, alto(xx, yy), 21); pon(xx, yy, alto(xx, yy) - 1, 21) end
+        end end
+        for _ = 1, 6 do
+            local x, y = alAzar()
+            if libre(x, y, 0) then pon(x, y, alto(x, y), 21); marcar(x, y) end
+        end
+        if h then pon(is.cx, is.cy - 2, h + 1, 23) end
+    elseif is.tipo == "arcoiris" then
+        for _ = 1, 12 do
+            local x, y = alAzar()
+            if libre(x, y, 0) then pon(x, y, alto(x, y) + 1, 15); marcar(x, y) end
+        end
+        -- un arco de colores
+        for k = -3, 3 do
+            local z = alto(is.cx, is.cy) + 1 + floor(sqrt(max(0, 9 - k * k)) + 0.5)
+            pon(is.cx + k, is.cy, z, 22)
+        end
+    elseif is.tipo == "castillo" then
+        -- una torre de ladrillo vieja con un TESORO arriba
+        local h = alto(is.cx, is.cy)
+        if h then
+            for z = h + 1, h + 6 do
+                for yy = is.cy - 2, is.cy + 2 do for xx = is.cx - 2, is.cx + 2 do
+                    local borde = abs(xx - is.cx) == 2 or abs(yy - is.cy) == 2
+                    local puerta = (yy == is.cy + 2 and xx == is.cx and z <= h + 2)
+                    local ventana = (z == h + 4 and (xx == is.cx or yy == is.cy))
+                    if borde and not puerta and not ventana then pon(xx, yy, z, 10) end
+                end end
+            end
+            -- escalera de caracol por dentro (6 escalones) y el techo con un hoyito para salir
+            local ESC = {{-1, 1}, {-1, 0}, {-1, -1}, {0, -1}, {1, -1}, {1, 0}}
+            for k, e in ipairs(ESC) do pon(is.cx + e[1], is.cy + e[2], h + k, 9) end
+            for yy = is.cy - 2, is.cy + 2 do for xx = is.cx - 2, is.cx + 2 do
+                if not (xx == is.cx + 1 and yy == is.cy) then pon(xx, yy, h + 7, 9) end
+                if (abs(xx - is.cx) == 2 or abs(yy - is.cy) == 2) and (xx + yy) % 2 == 0 then pon(xx, yy, h + 8, 10) end
+            end end
+            pon(is.cx - 1, is.cy, h + 8, 23)
+            pon(is.cx + 1, is.cy + 1, h + 1, 12)
+        end
+        for _ = 1, 3 do
+            local x, y = alAzar()
+            if libre(x, y, 2) then arbol(x, y); marcar(x, y) end
+        end
     end
     return L
 end
@@ -444,6 +574,14 @@ function Arte.crear()
                         if b.trans and not b.vidrio and not b.flor and h > 0.75 then r, g, bb = r * 1.25, g * 1.25, bb * 1.15 end
                         if b.vidrio then a = 0.45; if (x + y) % 7 == 0 then r, g, bb, a = 1, 1, 1, 0.9 end end
                         if b.brilla and h > 0.82 then r, g, bb = 1, 1, 1 end
+                        if b.puntos and cara == "top" and h > 0.8 then r, g, bb = 1, 1, 1 end
+                        if b.puntos and cara ~= "top" then r, g, bb = 0.92 * k, 0.85 * k, 0.72 * k end
+                        if b.arcoiris then
+                            local c2 = ARCOIRIS[floor((x + y) / 3) % 6 + 1]
+                            local kk = (cara == "izq") and 0.8 or ((cara == "der") and 0.66 or 1)
+                            r, g, bb = c2[1] * kk, c2[2] * kk, c2[3] * kk
+                        end
+                        if b.tesoro and ((cara ~= "top" and (x % 5 == 2)) or (cara == "top" and abs(px - 8) < 1)) then r, g, bb = 1, 0.9, 0.4 end
                         if b.farol then
                             if cara ~= "top" and ((x % 8) < 2 or y > 13) then r, g, bb = 0.35, 0.22, 0.1 end
                         end
@@ -539,21 +677,29 @@ end
 -- =====================================================================
 local IN = {act = {}, ant = {}, pres = {}, t = {}, ultimo = 0}
 local TECLAS = {izq = {"left", "a"}, der = {"right", "d"}, arriba = {"up", "w"}, abajo = {"down", "s"},
-    a = {"z", "space"}, b = {"x"}, x = {"c"}, y = {"v"}, l1 = {"q"}, r1 = {"e"}, start = {"return", "kpenter"}}
+    a = {"z", "space"}, b = {"x"}, x = {"c"}, y = {"v"}, l1 = {"q"}, r1 = {"e"}, start = {"return", "kpenter"}, cam = {"f"}}
 local BOTONES = {izq = "dpleft", der = "dpright", arriba = "dpup", abajo = "dpdown", a = "a", b = "b", x = "x", y = "y",
-    l1 = "leftshoulder", r1 = "rightshoulder", start = "start"}
+    l1 = "leftshoulder", r1 = "rightshoulder", start = "start", cam = "rightstick"}
 function IN.leer(dt)
     local ahora = love.timer.getTime()
     local salto = ahora - IN.ultimo > 0.2      -- el juego estuvo en pausa (menu rapido): no cuenta lo que estaba apretado
     IN.ultimo = ahora
     local js = love.joystick.getJoysticks()
     local ax, ay = 0, 0
+    local rx, ry, gat = 0, 0, false
+    if love.keyboard.isDown("j") then rx = -1 elseif love.keyboard.isDown("l") then rx = 1 end
+    if love.keyboard.isDown("i") then ry = -1 elseif love.keyboard.isDown("k") then ry = 1 end
     for _, j in ipairs(js) do
         if j:isGamepad() then
             if j:isGamepadDown("back") and j:isGamepadDown("start") then IN.salir = true end
             local a1, a2 = j:getGamepadAxis("leftx"), j:getGamepadAxis("lefty")
             if abs(a1) > abs(ax) then ax = a1 end
             if abs(a2) > abs(ay) then ay = a2 end
+            -- (pedido de Maximo) joystick derecho mueve la camara; L2/R2 la cambian
+            local b1, b2 = j:getGamepadAxis("rightx"), j:getGamepadAxis("righty")
+            if abs(b1) > abs(rx) then rx = b1 end
+            if abs(b2) > abs(ry) then ry = b2 end
+            if j:getGamepadAxis("triggerleft") > 0.5 or j:getGamepadAxis("triggerright") > 0.5 then gat = true end
         end
     end
     for id, ks in pairs(TECLAS) do
@@ -565,7 +711,8 @@ function IN.leer(dt)
         end
         if not d then
             if id == "izq" then d = ax < -0.5 elseif id == "der" then d = ax > 0.5
-            elseif id == "arriba" then d = ay < -0.5 elseif id == "abajo" then d = ay > 0.5 end
+            elseif id == "arriba" then d = ay < -0.5 elseif id == "abajo" then d = ay > 0.5
+            elseif id == "cam" then d = gat end
         end
         IN.ant[id] = IN.act[id]
         IN.act[id] = d
@@ -573,6 +720,7 @@ function IN.leer(dt)
         if salto and d then IN.act[id] = d end
         IN.t[id] = d and ((IN.t[id] or 0) + dt) or 0
     end
+    IN.rx, IN.ry = rx, ry
 end
 -- para los menus: se repite si lo dejas apretado
 function IN.rep(id)
@@ -760,12 +908,24 @@ function P.caer()
         P.z = pz; P.mov = 0.15
     end
 end
+-- (pedido de Maximo) el TESORO del castillo y del volcan da premios
+local PREMIOS = {{8, 4}, {7, 4}, {22, 6}, {21, 3}, {11, 6}, {12, 3}, {16, 6}, {18, 4}}
 function P.romper(x, y, z)
     local id = vox(x, y, z)
     local b = B[id]
     Mundo.poner(x, y, z, 0)
     local da = b.da or id
-    Inv.dar(da, 1)
+    if b.tesoro then
+        local txt = {}
+        for _ = 1, 3 do
+            local pr = PREMIOS[rnd(1, #PREMIOS)]
+            Inv.dar(pr[1], pr[2]); txt[#txt + 1] = pr[2] .. " " .. B[pr[1]].n
+        end
+        Fx.avisar("TESORO! " .. table.concat(txt, ", "), 4, C.amarillo)
+        sonar("isla")
+    else
+        Inv.dar(da, 1)
+    end
     local u, v = vista(x, y)
     local sx, sy = proy(u, v, z)
     Fx.chispas(sx + 8, sy + 6, b.top, 8, 45)
@@ -781,7 +941,7 @@ function P.update(dt)
     for k, dd in pairs(DIRS) do if IN.act[k] then d = d or {k, dd} end end
     for k, dd in pairs(DIRS) do if IN.pres[k] then d = {k, dd} end end
     if d then
-        local wx, wy = dirMundo(d[2][1], d[2][2])
+        local wx, wy = V3.dir(d[1], d[2][1], d[2][2])
         if IN.pres[d[1]] and (wx ~= P.dx or wy ~= P.dy) then
             P.dx, P.dy = wx, wy
             P.giro = 0.14            -- toque rapido: solo voltea
@@ -886,6 +1046,7 @@ function Menu.entregar()
         Mundo.meterIsla(m.isla, S.semilla)
         local is = ISLAS[m.isla]
         Cam.foco = {x = is.cx, y = is.cy, t = 3}
+        if V3 and V3.activo() then V3.yaw = math.atan2(is.cy - P.y, is.cx - P.x); V3.libre = 3; V3.pitch = 0.55 end
         Fx.avisar("APARECIO LA " .. is.n .. "! HAZ UN PUENTE (A)", 5, C.verde)
         sonar("isla")
     elseif m.corona then
@@ -1053,7 +1214,7 @@ function Dib.hud()
     texto(s, W - w + 1, 6, 1, (m and Menu.puedeCofre()) and C.verde or C.amarillo)
     if m and Menu.puedeCofre() and floor(tiempo * 2) % 2 == 0 then texto("YA PUEDES ENTREGAR (START)", W - textoAncho("YA PUEDES ENTREGAR (START)") - 5, 17, 1, C.verde) end
     if S.jugado < 45 then
-        textoCentro("A: PONER   B: QUITAR   Y: CAVAR   L1/R1: GIRAR   START: COFRE", H - 10, 1, C.blanco, 0.85)
+        textoCentro("A: PONER  B: QUITAR  Y: CAVAR  L2/R2: CAMARA  START: COFRE", H - 10, 1, C.blanco, 0.85)
     end
     if Fx.aviso then
         local a = Fx.aviso
@@ -1097,8 +1258,13 @@ function Dib.menuCaja()
         end
         textoCentro("ISLAS: " .. S.islas .. " DE " .. #ISLAS, 186, 1, C.cian)
     elseif Menu.tab == 2 then
-        for i, r in ipairs(RECETAS) do
-            local y = 40 + (i - 1) * 26
+        local ini = max(0, Menu.sel - 6)
+        if ini > 0 then textoCentro("^", 33, 1, C.gris) end
+        if ini + 6 < #RECETAS then textoCentro("MAS ABAJO", 196, 1, C.gris) end
+        for k = 1, min(6, #RECETAS) do
+            local i = k + ini
+            local r = RECETAS[i]
+            local y = 40 + (k - 1) * 26
             local ok = Menu.puede(r)
             if i == Menu.sel then lg.setColor(0.3, 0.45, 0.8, 0.6); lg.rectangle("fill", 20, y - 3, W - 40, 24) end
             icono(r.da, 26, y)
@@ -1119,6 +1285,8 @@ function Dib.menuCaja()
             "Y: CAVAR ABAJO DE TUS PIES",
             "X: CAMBIAR DE BLOQUE",
             "L1/R1: GIRAR LA CAMARA",
+            "L2/R2: 3RA PERSONA, 1RA PERSONA O ARRIBA",
+            "JOYSTICK DERECHO: MOVER LA CAMARA",
             "SUBES UN BLOQUE SOLITO; PARA MAS ALTO",
             "HAZ ESCALONES. NO TE PUEDES CAER DE LA ISLA.",
             "SELECT: MENU RAPIDO (GUARDAR Y SALIR)",
@@ -1176,6 +1344,7 @@ function Titulo.update(dt)
         Mundo.armar()
         local px, py = P.pantalla()
         Cam.x, Cam.y = px - W / 2, py - H / 2
+        V3.yaw = math.atan2(P.dy, P.dx); V3.dist = nil
     end
 end
 
@@ -1234,7 +1403,10 @@ function love.update(dt)
     if S.estado == "juego" then
         if IN.pres.start then S.estado = "menu"; Menu.sel = 1; sonar("menu")
         else
-            if IN.pres.l1 or IN.pres.r1 then
+            if IN.pres.cam then V3.cambiar() end
+            if (IN.pres.l1 or IN.pres.r1) and V3.activo() then
+                V3.girar(IN.pres.l1 and 1 or -1)
+            elseif IN.pres.l1 or IN.pres.r1 then
                 Mundo.rot = (Mundo.rot + (IN.pres.l1 and 3 or 1)) % 4
                 Mundo.sucio = true
                 sonar("gira")
@@ -1242,6 +1414,7 @@ function love.update(dt)
                 Cam.x, Cam.y = px - W / 2, py - H / 2 + 8
             end
             P.update(dt)
+            V3.update(dt)
         end
     elseif S.estado == "menu" then
         Menu.update()
@@ -1261,6 +1434,7 @@ function love.draw()
     if not S or not S.estado then
         Titulo.dibujar()
     else
+      if V3.activo() then V3.dibujar() else
         if Mundo.sucio then Mundo.armar() end
         Dib.cielo()
         lg.setColor(1, 1, 1, 1)
@@ -1282,6 +1456,7 @@ function love.draw()
         Dib.jugador(false)
         Dib.tapan()
         Dib.efectos()
+      end
         Dib.hud()
         if S.estado == "menu" then Dib.menu() end
     end
@@ -1297,8 +1472,493 @@ end
 -- solo para las pruebas en la PC (en la consola no existe MAXIMOT_PRUEBA y no hace nada)
 if rawget(_G, "MAXIMOT_PRUEBA") then
     MAXIMOT_PRUEBA.juego = {S = function() return S end, P = P, Mundo = Mundo, vox = vox, Inv = Inv, Menu = Menu,
-        Partida = Partida, Cam = Cam, ISLAS = ISLAS, COFRE = COFRE, N = N, NZ = NZ, pararse = pararse}
+        Partida = Partida, Cam = Cam, V3 = function() return V3 end, ISLAS = ISLAS, COFRE = COFRE, N = N, NZ = NZ, pararse = pararse}
 end
 
 -- MaximotOS: MENU RAPIDO (SELECT en la consola, F1 en la PC): seguir, guardar, cargar, brillo, volumen, salir, apagar
 require("menurapido").poner({nombre = "CUBOLANDIA MAXIMOT", guardar = function() if S and S.estado then Partida.guardar() end end})
+
+-- =====================================================================
+-- (pedido de Maximo) CAMARA EN 3RA PERSONA Y EN 1RA PERSONA, en 3D de verdad
+--   L2/R2 (o F en la PC): cambia la camara  3RA PERSONA -> 1RA PERSONA -> DE ARRIBA (la de antes)
+--   JOYSTICK DERECHO (o I/J/K/L en la PC): mueve la camara
+--   L1/R1: gira la camara 90 grados
+-- Rendimiento: el mundo se parte en pedazos de 16 x 16 columnas; cada pedazo es un Mesh que solo
+-- se vuelve a armar cuando cambia uno de sus bloques. Las caras tapadas no se dibujan.
+-- =====================================================================
+local okFfi, ffi = pcall(require, "ffi")
+V3 = {modo = 1, yaw = math.pi / 2, pitch = 0.42, libre = 0, trozos = {}, teclaDir = {}}
+-- si esta consola no puede con el 3D, se queda con la vista de arriba (nunca se traba)
+V3.roto = not okFfi
+local MODOS = {"3RA PERSONA", "1RA PERSONA", "DE ARRIBA"}
+V3.MODOS = MODOS
+local TROZO = 16
+local NT = math.ceil(N / TROZO)
+local FORMATO = {{"VertexPosition", "float", 3}, {"VertexTexCoord", "float", 2}, {"VertexColor", "byte", 4}}
+if okFfi then ffi.cdef [[ typedef struct { float x, y, z, u, v; unsigned char r, g, b, a; } vert3d; ]] end
+
+function V3.activo() return V3.modo ~= 3 and not V3.roto end
+
+-- ---------- texturas cuadradas para las caras (hechas con codigo) ----------
+function V3.crearArte()
+    local nB = #B
+    local d = love.image.newImageData(16 * (nB * 2 + 1), 16)
+    local function hash(x, y, v) return ((x * 73 + y * 151 + v * 37) * 2654435761 % 1000) / 1000 end
+    for id = 1, nB do
+        local b = B[id]
+        for lado = 0, 1 do
+            local ox = ((id - 1) * 2 + lado) * 16
+            for y = 0, 15 do for x = 0, 15 do
+                local c = (lado == 0) and b.top or (b.lado or b.top)
+                local h = hash(x, y, id * 5 + lado)
+                local k = 1 + (h - 0.5) * 0.18
+                local r, g, bb, a = c[1] * k, c[2] * k, c[3] * k, 1
+                if b.franja and lado == 1 and y < 3 + (h > 0.5 and 1 or 0) then r, g, bb = b.franja[1] * k, b.franja[2] * k, b.franja[3] * k end
+                if b.aros and lado == 0 then
+                    local e = sqrt((x - 7.5) ^ 2 + (y - 7.5) ^ 2)
+                    if floor(e / 1.6) % 2 == 0 then r, g, bb = r * 0.82, g * 0.82, bb * 0.82 end
+                end
+                if b.aros and lado == 1 and floor(x / 2) % 2 == 0 then r, g, bb = r * 0.85, g * 0.85, bb * 0.85 end
+                if b.tablas and (y % 4 == 0 or (x + floor(y / 4) * 5) % 16 == 0) then r, g, bb = r * 0.78, g * 0.78, bb * 0.78 end
+                if b.ladrillo and (y % 4 == 0 or (x + floor(y / 4) * 4) % 8 == 0) then r, g, bb = 0.8, 0.75, 0.68 end
+                if b.trans and not b.vidrio and not b.flor then
+                    if h < 0.16 then a = 0 end
+                    if h > 0.75 then r, g, bb = r * 1.25, g * 1.25, bb * 1.15 end
+                end
+                if b.vidrio then a = 0.45; if (x + y) % 9 == 0 then r, g, bb, a = 1, 1, 1, 0.9 end end
+                if b.brilla and h > 0.84 then r, g, bb = 1, 1, 1 end
+                if b.puntos and lado == 0 and ((x - 3) % 6 < 2 and (y - 2) % 6 < 2) then r, g, bb = 1, 1, 1 end
+                if b.puntos and lado == 1 then r, g, bb = 0.92 * k, 0.85 * k, 0.72 * k end
+                if b.arcoiris then local c2 = ARCOIRIS[floor(y / 3) % 6 + 1]; r, g, bb = c2[1] * k, c2[2] * k, c2[3] * k end
+                if b.tesoro and ((lado == 1 and (y == 3 or y == 12 or x == 2 or x == 13)) or (lado == 0 and (x == 7 or x == 8 or y == 7 or y == 8))) then r, g, bb = 1, 0.9, 0.4 end
+                if b.farol and lado == 1 and ((x % 8) < 2 or y > 13 or y < 2) then r, g, bb = 0.35, 0.22, 0.1 end
+                if b.cofre then
+                    if lado == 1 and (y == 7 or y == 8) then r, g, bb = 1, 0.85, 0.3 end
+                    if lado == 1 and y >= 7 and y <= 10 and x >= 6 and x <= 9 then r, g, bb = 1, 0.95, 0.5 end
+                    if lado == 0 and (x == 7 or x == 8) then r, g, bb = 1, 0.85, 0.3 end
+                end
+                if b.flor then
+                    a = 0
+                    if (x == 7 or x == 8) and y > 7 then r, g, bb, a = 0.3, 0.7, 0.3, 1 end
+                    if y == 11 and (x == 9 or x == 10) then r, g, bb, a = 0.35, 0.75, 0.3, 1 end
+                    if abs(x - 7.5) + abs(y - 5) < 3.6 then r, g, bb, a = b.top[1], b.top[2] - lado * 0.2, b.top[3] + lado * 0.3, 1 end
+                    if abs(x - 7.5) + abs(y - 5) < 1.2 then r, g, bb, a = 1, 0.95, 0.4, 1 end
+                end
+                if not b.flor and a > 0 and (x == 0 or y == 0 or x == 15 or y == 15) then r, g, bb = r * 0.78, g * 0.78, bb * 0.78 end
+                d:setPixel(ox + x, y, min(1, r), min(1, g), min(1, bb), a)
+            end end
+        end
+    end
+    local blanco = nB * 2 * 16
+    for y = 0, 15 do for x = 0, 15 do d:setPixel(blanco + x, y, 1, 1, 1, 1) end end
+    V3.img = lg.newImage(d)
+    V3.img:setFilter("nearest", "nearest")
+    V3.tw = d:getWidth()
+    V3.blanco = nB * 2
+    V3.sh = lg.newShader([[
+        varying float lejos;
+        #ifdef VERTEX
+        uniform mat4 pv;
+        uniform vec3 ojo;
+        vec4 position(mat4 tp, vec4 v) { lejos = distance(v.xyz, ojo); return pv * v; }
+        #endif
+        #ifdef PIXEL
+        uniform vec3 niebla;
+        vec4 effect(vec4 c, Image t, vec2 uv, vec2 sc) {
+            vec4 p = Texel(t, uv) * c;
+            if (p.a < 0.1) discard;
+            float f = clamp((lejos - 26.0) / 34.0, 0.0, 1.0);
+            return vec4(mix(p.rgb, niebla, f), p.a);
+        }
+        #endif
+    ]])
+end
+
+-- ---------- armar los pedazos del mundo ----------
+-- caras: vecino, 4 esquinas (x, y-arriba, z), sombra
+local CARAS = {
+    {0, 0, 1, {{0, 1, 0}, {1, 1, 0}, {1, 1, 1}, {0, 1, 1}}, 1.0, 0},       -- arriba (z + 1 del mundo)
+    {0, 0, -1, {{0, 0, 1}, {1, 0, 1}, {1, 0, 0}, {0, 0, 0}}, 0.55, 0},     -- abajo
+    {1, 0, 0, {{1, 1, 0}, {1, 1, 1}, {1, 0, 1}, {1, 0, 0}}, 0.8, 1},       -- +x
+    {-1, 0, 0, {{0, 1, 1}, {0, 1, 0}, {0, 0, 0}, {0, 0, 1}}, 0.8, 1},      -- -x
+    {0, 1, 0, {{1, 1, 1}, {0, 1, 1}, {0, 0, 1}, {1, 0, 1}}, 0.66, 1},      -- +y del mundo
+    {0, -1, 0, {{0, 1, 0}, {1, 1, 0}, {1, 0, 0}, {0, 0, 0}}, 0.66, 1},     -- -y del mundo
+}
+local UV = {{0, 0}, {1, 0}, {1, 1}, {0, 1}}
+local TRI = {1, 2, 3, 1, 3, 4}
+local buf, bufN = nil, 0
+local function asegurar(n)
+    if n > bufN then
+        bufN = n + 4096
+        V3.data = love.data.newByteData(bufN * ffi.sizeof("vert3d"))
+        buf = ffi.cast("vert3d*", V3.data:getFFIPointer())
+    end
+end
+local function hacerMesh(viejo, n)
+    if n == 0 then return nil end
+    local m = viejo
+    if not m or m:getVertexCount() < n then
+        m = lg.newMesh(FORMATO, n + 600, "triangles", "dynamic")
+        m:setTexture(V3.img)
+    end
+    m:setVertices(love.data.newDataView(V3.data, 0, n * ffi.sizeof("vert3d")), 1)
+    m:setDrawRange(1, n)
+    return m
+end
+function V3.armarTrozo(ti, tj)
+    local x0, y0 = ti * TROZO, tj * TROZO
+    local tw, inset = V3.tw, 0.02
+    local pasadas = {}
+    for pasada = 1, 2 do   -- 1: bloques normales, 2: vidrio (se dibuja despues, transparente)
+        local n = 0
+        asegurar(TROZO * TROZO * NZ * 6)
+        for y = y0, min(N, y0 + TROZO) - 1 do
+            for x = x0, min(N, x0 + TROZO) - 1 do
+                for z = 0, NZ - 1 do
+                    local id = vox(x, y, z)
+                    if id ~= 0 and ((pasada == 2) == (B[id].vidrio == true)) then
+                        local b = B[id]
+                        if b.flor then
+                            -- florecita: dos laminas cruzadas
+                            asegurar(n + 12 + 64)
+                            local u0 = (((id - 1) * 2) * 16 + inset) / tw
+                            local u1 = (((id - 1) * 2 + 1) * 16 - inset) / tw
+                            local L = {{{0.15, 0.85}, {0.85, 0.15}}, {{0.15, 0.15}, {0.85, 0.85}}}
+                            for _, l in ipairs(L) do
+                                local p = {{l[1][1], 1, l[1][2]}, {l[2][1], 1, l[2][2]}, {l[2][1], 0, l[2][2]}, {l[1][1], 0, l[1][2]}}
+                                for _, k in ipairs(TRI) do
+                                    local q = buf[n]
+                                    q.x, q.y, q.z = x + p[k][1], z + p[k][2], y + p[k][3]
+                                    q.u, q.v = UV[k][1] == 0 and u0 or u1, UV[k][2] == 0 and 0.01 or 0.99
+                                    q.r, q.g, q.b, q.a = 255, 255, 255, 255
+                                    n = n + 1
+                                end
+                            end
+                        else
+                            for _, cf in ipairs(CARAS) do
+                                local vid = vox(x + cf[1], y + cf[2], z + cf[3])
+                                local ve = (vid ~= 0) and B[vid] or nil
+                                local tapa = ve and not ve.trans and not ve.flor
+                                if ve and ve.trans and vid == id then tapa = true end
+                                if z + cf[3] < 0 then tapa = false end
+                                if not tapa then
+                                    asegurar(n + 64)
+                                    local t = (id - 1) * 2 + cf[6]
+                                    local u0 = (t * 16 + inset) / tw
+                                    local u1 = ((t + 1) * 16 - inset) / tw
+                                    local s = floor(cf[5] * 255)
+                                    local e = cf[4]
+                                    for _, k in ipairs(TRI) do
+                                        local q = buf[n]
+                                        q.x, q.y, q.z = x + e[k][1], z + e[k][2], y + e[k][3]
+                                        q.u, q.v = UV[k][1] == 0 and u0 or u1, UV[k][2] == 0 and 0.01 or 0.99
+                                        q.r, q.g, q.b, q.a = s, s, s, 255
+                                        n = n + 1
+                                    end
+                                end
+                            end
+                        end
+                    end
+                end
+            end
+        end
+        local tr = V3.trozos[tj * NT + ti] or {}
+        V3.trozos[tj * NT + ti] = tr
+        tr[pasada] = hacerMesh(tr[pasada], n)
+        pasadas[pasada] = n
+    end
+    return pasadas[1] + pasadas[2]
+end
+V3.sucios = {}
+function V3.marcar(x, y)
+    for dx = -1, 1 do for dy = -1, 1 do
+        local ti, tj = floor((x + dx) / TROZO), floor((y + dy) / TROZO)
+        if ti >= 0 and tj >= 0 and ti < NT and tj < NT then V3.sucios[tj * NT + ti] = true end
+    end end
+end
+function V3.todo() for k = 0, NT * NT - 1 do V3.sucios[k] = true end end
+V3.todo()
+local ponerViejo = Mundo.poner
+function Mundo.poner(x, y, z, id) ponerViejo(x, y, z, id); V3.marcar(x, y) end
+local vaciarViejo = Mundo.vaciar
+function Mundo.vaciar() vaciarViejo(); V3.todo() end
+function V3.armar()
+    if not V3.img then V3.crearArte() end
+    local t0 = love.timer.getTime()
+    for k in pairs(V3.sucios) do
+        V3.armarTrozo(k % NT, floor(k / NT))
+        V3.sucios[k] = nil
+    end
+    V3.msArmar = (love.timer.getTime() - t0) * 1000
+end
+
+-- ---------- matematicas de la camara ----------
+local function norm(x, y, z) local l = sqrt(x * x + y * y + z * z); return x / l, y / l, z / l end
+local function cruz(ax, ay, az, bx, by, bz) return ay * bz - az * by, az * bx - ax * bz, ax * by - ay * bx end
+local function mult(a, b)
+    local r = {}
+    for i = 1, 4 do r[i] = {} for j = 1, 4 do
+        r[i][j] = a[i][1] * b[1][j] + a[i][2] * b[2][j] + a[i][3] * b[3][j] + a[i][4] * b[4][j]
+    end end
+    return r
+end
+function V3.matriz(ox, oy, oz, tx, ty, tz)
+    local fx, fy, fz = norm(tx - ox, ty - oy, tz - oz)
+    local sx, sy, sz = norm(cruz(fx, fy, fz, 0, 1, 0))
+    local ux, uy, uz = cruz(sx, sy, sz, fx, fy, fz)
+    local vista = {
+        {sx, sy, sz, -(sx * ox + sy * oy + sz * oz)},
+        {ux, uy, uz, -(ux * ox + uy * oy + uz * oz)},
+        {-fx, -fy, -fz, (fx * ox + fy * oy + fz * oz)},
+        {0, 0, 0, 1}}
+    local cerca, lejos = 0.08, 90
+    local f = 1 / math.tan(math.rad(V3.modo == 2 and 74 or 64) / 2)
+    -- y al reves: en LOVE el Canvas se guarda de cabeza
+    local proy = {
+        {f / (W / H), 0, 0, 0},
+        {0, -f, 0, 0},
+        {0, 0, (lejos + cerca) / (cerca - lejos), 2 * lejos * cerca / (cerca - lejos)},
+        {0, 0, -1, 0}}
+    V3.pv = mult(proy, vista)
+    V3.ojo = {ox, oy, oz}
+    V3.adelante = {fx, fy, fz}
+end
+-- de un punto 3D a la pantalla (para las pruebas y los efectos)
+function V3.aPantalla(x, y, z)
+    local m = V3.pv
+    local cx = m[1][1] * x + m[1][2] * y + m[1][3] * z + m[1][4]
+    local cy = m[2][1] * x + m[2][2] * y + m[2][3] * z + m[2][4]
+    local cw = m[4][1] * x + m[4][2] * y + m[4][3] * z + m[4][4]
+    if cw <= 0.01 then return nil end
+    return (cx / cw + 1) / 2 * W, (1 + cy / cw) / 2 * H
+end
+
+-- donde esta Maximot (con el paso suavecito), en coordenadas 3D: x, arriba, y
+function V3.posJugador()
+    local x, y, z = P.x, P.y, P.z
+    if P.de and P.mov > 0 then
+        local k = P.mov / 0.15
+        x = x + (P.de[1] - x) * k; y = y + (P.de[2] - y) * k
+        local z0 = z
+        z = z + (P.de[3] - z) * k
+        if P.de[3] ~= z0 then z = z + sin((1 - k) * math.pi) * 0.4 end
+    end
+    return x + 0.5, z, y + 0.5
+end
+local function angulo(a) return (a + math.pi) % (2 * math.pi) - math.pi end
+function V3.update(dt)
+    if not V3.activo() then return end
+    -- joystick derecho: mueve la camara
+    if abs(IN.rx or 0) > 0.25 then V3.yaw = V3.yaw + IN.rx * dt * 2.6; V3.libre = 1.5 end
+    if abs(IN.ry or 0) > 0.25 then V3.pitch = max(-0.9, min(1.2, V3.pitch + IN.ry * dt * 1.8)) end
+    V3.libre = max(0, V3.libre - dt)
+    -- la camara se va sola detras de Maximot
+    local quiere = math.atan2(P.dy, P.dx)
+    local k = (V3.modo == 2) and min(1, dt * 12) or min(1, dt * 3.2)
+    local dif = angulo(quiere - V3.yaw)
+    -- (no se da la vuelta si caminas hacia la camara)
+    if V3.modo == 2 or (V3.libre <= 0 and abs(dif) < 2.2) then V3.yaw = V3.yaw + dif * k end
+    if V3.modo == 2 and V3.pitch > 0.9 then V3.pitch = 0.9 end
+end
+-- una flecha de la cruceta: hacia donde es en el mundo, segun para donde mira la camara.
+-- Se decide cuando la aprietas y se queda asi mientras la dejas apretada.
+function V3.dir(k, du, dv)
+    if not V3.activo() then return dirMundo(du, dv) end
+    if IN.pres[k] or not V3.teclaDir[k] then
+        local fx, fy = cos(V3.yaw), sin(V3.yaw)
+        local ax, ay
+        if abs(fx) >= abs(fy) then ax, ay = (fx > 0 and 1 or -1), 0 else ax, ay = 0, (fy > 0 and 1 or -1) end
+        local rx, ry = -ay, ax     -- a la derecha de la camara
+        if k == "arriba" then V3.teclaDir[k] = {ax, ay}
+        elseif k == "abajo" then V3.teclaDir[k] = {-ax, -ay}
+        elseif k == "der" then V3.teclaDir[k] = {rx, ry}
+        else V3.teclaDir[k] = {-rx, -ry} end
+    end
+    return V3.teclaDir[k][1], V3.teclaDir[k][2]
+end
+function V3.girar(d) V3.yaw = V3.yaw + d * math.pi / 2; V3.libre = 3 end
+
+-- ---------- Maximot en 3D: cajitas ----------
+local caja3 = {}
+local function cubo(n, cx, cy, cz, sx, sy, sz, col, rot, px, py, pz, giraPierna)
+    local c, s = cos(rot), sin(rot)
+    local u = (V3.blanco * 16 + 8) / V3.tw
+    for _, cf in ipairs(CARAS) do
+        local e = cf[4]
+        local sh = cf[5]
+        for _, k in ipairs(TRI) do
+            local lx, ly, lz = (e[k][1] - 0.5) * sx, (e[k][2] - 0.5) * sy, (e[k][3] - 0.5) * sz
+            if giraPierna then   -- la pierna o el brazo se balancea desde arriba
+                local a = giraPierna
+                local yy = ly - sy / 2
+                lx, ly = lx * cos(a) - yy * sin(a), lx * sin(a) + yy * cos(a) + sy / 2
+            end
+            lx, ly, lz = lx + cx, ly + cy, lz + cz
+            local wx, wz = lx * c - lz * s, lx * s + lz * c
+            local q = buf[n]
+            q.x, q.y, q.z = px + wx, py + ly, pz + wz
+            q.u, q.v = u, 0.5
+            q.r, q.g, q.b, q.a = floor(col[1] * sh * 255), floor(col[2] * sh * 255), floor(col[3] * sh * 255), 255
+            n = n + 1
+        end
+    end
+    return n
+end
+function V3.meshJugador()
+    asegurar(2000)
+    local px, py, pz = V3.posJugador()
+    -- mira hacia (dx, dy): el "frente" del cuerpo es +x local
+    local rot = math.atan2(P.dy, P.dx)
+    local paso = (P.mov > 0) and sin(P.mov / 0.15 * math.pi * 2) * 0.5 or 0
+    local n = 0
+    local piel, playera, pantalon, pelo, gorra = {0.95, 0.78, 0.62}, {1, 0.55, 0.2}, {0.25, 0.3, 0.6}, {0.35, 0.22, 0.12}, {0.3, 0.55, 0.95}
+    n = cubo(n, 0, 0.3, -0.12, 0.2, 0.6, 0.18, pantalon, rot, px, py, pz, paso)
+    n = cubo(n, 0, 0.3, 0.12, 0.2, 0.6, 0.18, pantalon, rot, px, py, pz, -paso)
+    n = cubo(n, 0, 0.88, 0, 0.3, 0.58, 0.5, playera, rot, px, py, pz)
+    n = cubo(n, 0, 0.9, -0.32, 0.16, 0.5, 0.14, piel, rot, px, py, pz, -paso)
+    n = cubo(n, 0, 0.9, 0.32, 0.16, 0.5, 0.14, piel, rot, px, py, pz, paso)
+    n = cubo(n, 0, 1.4, 0, 0.44, 0.44, 0.44, piel, rot, px, py, pz)
+    n = cubo(n, -0.04, 1.6, 0, 0.42, 0.1, 0.46, pelo, rot, px, py, pz)
+    n = cubo(n, 0.23, 1.44, -0.1, 0.02, 0.08, 0.06, {0.1, 0.1, 0.15}, rot, px, py, pz)
+    n = cubo(n, 0.23, 1.44, 0.1, 0.02, 0.08, 0.06, {0.1, 0.1, 0.15}, rot, px, py, pz)
+    if S.corona then
+        n = cubo(n, 0, 1.7, 0, 0.46, 0.14, 0.46, {1, 0.85, 0.25}, rot, px, py, pz)
+        n = cubo(n, 0, 1.8, 0, 0.12, 0.14, 0.12, {1, 0.3, 0.4}, rot, px, py, pz)
+    else
+        n = cubo(n, 0, 1.67, 0, 0.48, 0.12, 0.48, gorra, rot, px, py, pz)
+        n = cubo(n, 0.3, 1.63, 0, 0.2, 0.04, 0.4, gorra, rot, px, py, pz)
+    end
+    V3.mJug = hacerMesh(V3.mJug, n)
+end
+-- el marco del cubo que vas a quitar (rojo) o donde vas a poner (amarillo)
+function V3.meshMarco(x, y, z, col, p)
+    asegurar(800)
+    local n = 0
+    local g = (V3.modo == 2) and 0.015 or 0.05
+    local cx, cy, cz = x + 0.5, z + 0.5, y + 0.5
+    for _, a in ipairs({{1, 0, 0}, {0, 1, 0}, {0, 0, 1}}) do
+        for _, s1 in ipairs({-1, 1}) do for _, s2 in ipairs({-1, 1}) do
+            local ox, oy, oz
+            if a[1] == 1 then ox, oy, oz = 0, s1 * 0.5, s2 * 0.5
+            elseif a[2] == 1 then ox, oy, oz = s1 * 0.5, 0, s2 * 0.5
+            else ox, oy, oz = s1 * 0.5, s2 * 0.5, 0 end
+            n = cubo(n, ox, oy, oz, a[1] == 1 and 1.04 or g, a[2] == 1 and 1.04 or g, a[3] == 1 and 1.04 or g, col, 0, cx, cy, cz)
+        end end
+    end
+    if p and p > 0 then n = cubo(n, 0, 0, 0, 1.02, 1.02, 1.02, {0.1, 0.05, 0.05}, 0, cx, cy, cz) end
+    V3.mMarco = hacerMesh(V3.mMarco, n)
+    return n
+end
+
+-- ---------- dibujar ----------
+function V3.camara()
+    local px, py, pz = V3.posJugador()
+    local cy, sy, cp, sp = cos(V3.yaw), sin(V3.yaw), cos(V3.pitch), sin(V3.pitch)
+    if V3.modo == 2 then
+        local ox, oy, oz = px + cy * 0.1, py + 1.5, pz + sy * 0.1
+        V3.matriz(ox, oy, oz, ox + cy * cp, oy - sp, oz + sy * cp)
+    else
+        local tx, ty, tz = px, py + 1.4, pz
+        -- la camara no se mete en los bloques: si algo le estorba se acerca, y si no cabe, sube
+        local function libre(pitch)
+            local c2, s2 = cos(pitch), sin(pitch)
+            local d = 0.3
+            while d < 5.2 do
+                local x, y, z = tx - cy * c2 * d, ty + s2 * d, tz - sy * c2 * d
+                for _, o in ipairs({{0, 0, 0}, {0.25, 0, 0}, {-0.25, 0, 0}, {0, 0, 0.25}, {0, 0, -0.25}, {0, -0.2, 0}}) do
+                    local id = vox(floor(x + o[1]), floor(z + o[3]), floor(y + o[2]))
+                    if id ~= 0 and not B[id].flor then return max(0.3, d - 0.3) end
+                end
+                d = d + 0.15
+            end
+            return 5.2
+        end
+        local pitch, d = V3.pitch, libre(V3.pitch)
+        while d < 2.6 and pitch < 1.35 do
+            pitch = pitch + 0.15
+            local d2 = libre(pitch)
+            if d2 > d then d = d2 end
+            if d2 >= 2.6 then break end
+        end
+        V3.pitchVer = (V3.pitchVer or pitch) + (pitch - (V3.pitchVer or pitch)) * 0.2
+        V3.dist = V3.dist or d
+        if d < V3.dist then V3.dist = d else V3.dist = V3.dist + (d - V3.dist) * 0.15 end
+        local cp2, sp2 = cos(V3.pitchVer), sin(V3.pitchVer)
+        local dd = min(V3.dist, libre(V3.pitchVer))
+        local ox, oy, oz = tx - cy * cp2 * dd, ty + sp2 * dd, tz - sy * cp2 * dd
+        V3.matriz(ox, oy, oz, tx, ty, tz)
+    end
+    -- el cielo de fondo se mueve con la camara
+    Cam.x, Cam.y = V3.yaw * 140, -V3.pitch * 120
+end
+function V3.dibujar()
+    local ok, err = pcall(V3.dibujar3d)
+    if not ok then
+        print("CUBOLANDIA: el 3D no funciona aqui, uso la vista de arriba: " .. tostring(err))
+        lg.setShader(); lg.setDepthMode(); lg.setCanvas(canvas)
+        V3.roto = true; V3.modo = 3; Mundo.sucio = true
+        Fx.avisar("ESTA CONSOLA USA LA VISTA DE ARRIBA", 3)
+    end
+end
+function V3.dibujar3d()
+    if next(V3.sucios) then V3.armar() end
+    V3.camara()
+    Dib.cielo()
+    lg.setCanvas({canvas, depth = true})
+    lg.clear(false, false, true)
+    lg.setDepthMode("lequal", true)
+    lg.setShader(V3.sh)
+    V3.sh:send("pv", "row", V3.pv)
+    V3.sh:send("ojo", V3.ojo)
+    V3.sh:send("niebla", {0.78, 0.89, 0.97})
+    lg.setColor(1, 1, 1, 1)
+    for _, tr in pairs(V3.trozos) do if tr[1] then lg.draw(tr[1]) end end
+    if V3.modo == 1 then V3.meshJugador(); if V3.mJug then lg.draw(V3.mJug) end end
+    -- el cubo que vas a quitar o donde vas a poner
+    if S.estado == "juego" and P.mov <= 0 then
+        local q = P.quitar
+        if q then V3.meshMarco(q.x, q.y, q.z, {1, 0.3, 0.3}); lg.draw(V3.mMarco)
+        elseif Inv.hay(S.sel) > 0 then
+            local x, y, z = P.objetivoPoner()
+            if x then V3.meshMarco(x, y, z, {1, 1, 0.6}); lg.draw(V3.mMarco) end
+        end
+    end
+    -- el vidrio al final, transparente
+    lg.setDepthMode("lequal", false)
+    for _, tr in pairs(V3.trozos) do if tr[2] then lg.draw(tr[2]) end end
+    lg.setShader()
+    lg.setDepthMode()
+    lg.setCanvas(canvas)
+    -- grietas del bloque que estas quitando
+    local q = P.quitar
+    if q and S.estado == "juego" then
+        local sx, sy = V3.aPantalla(q.x + 0.5, q.z + 0.5, q.y + 0.5)
+        if sx then
+            lg.setColor(0, 0, 0, 0.6)
+            for i = 1, floor(q.p * 8) do lg.rectangle("fill", sx - 6 + (i * 5) % 12, sy - 6 + (i * 7) % 12, 2, 1) end
+        end
+    end
+    -- la miritita de la 1ra persona
+    if V3.modo == 2 then
+        lg.setColor(1, 1, 1, 0.8)
+        lg.rectangle("fill", floor(W / 2) - 3, floor(H / 2), 7, 1); lg.rectangle("fill", floor(W / 2), floor(H / 2) - 3, 1, 7)
+    end
+    -- el nombre de la camara cuando la cambias
+    if (V3.avisoT or 0) > 0 then
+        V3.avisoT = V3.avisoT - love.timer.getDelta()
+        local s = "CAMARA: " .. MODOS[V3.modo]
+        lg.setColor(0, 0, 0, 0.6); lg.rectangle("fill", floor(W / 2 - textoAncho(s) / 2) - 4, H - 46, textoAncho(s) + 8, 11)
+        textoCentro(s, H - 44, 1, C.amarillo)
+    end
+end
+function V3.cambiar()
+    if V3.roto then Fx.avisar("ESTA CONSOLA SOLO TIENE LA VISTA DE ARRIBA", 2); return end
+    V3.modo = V3.modo % 3 + 1
+    V3.avisoT = 2
+    V3.libre = 0
+    V3.teclaDir = {}
+    if V3.modo == 2 then V3.pitch = 0.15 elseif V3.modo == 1 then V3.pitch = 0.42 end
+    V3.yaw = math.atan2(P.dy, P.dx)
+    Mundo.sucio = true
+    sonar("gira")
+end
