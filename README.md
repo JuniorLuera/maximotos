@@ -16,7 +16,7 @@ Ideas de Maximoto100 y su papá.
 | Maxitron | 2.0 | Plataformas contra el Profesor Tornillo; doble salto y escudo burbuja |
 | Nevabot | 2.0 | Bolas de nieve por pisos; botas resorte, enemigo dorado y monedas x2 |
 | Robofábrica Estelar | 2.0 | Tycoon de robots: 10 zonas, encargos, inventos y eventos |
-| Raíz Profunda | 1.1 | Excava, construye y fabrica alrededor de un árbol gigante con cuevas, cofres del tesoro y enemigos |
+| Raíz Profunda | 1.2 | Excava, construye y fabrica alrededor de un árbol gigante; mesa de trabajo, gatillos y apuntar con el joystick derecho |
 | Cubolandia Maximot | 1.1 | Pon y quita bloques en islas de cubos que flotan entre nubes; junta y construye |
 | Princesa Aurora | 0.9 | En desarrollo |
 

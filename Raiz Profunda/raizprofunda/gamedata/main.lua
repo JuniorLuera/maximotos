@@ -249,6 +249,9 @@ local T = {
     [24] = {n = "FLORES", dur = 0.05, poder = 0, col = {1, 0.5, 0.6}},
     -- (idea de Maximo) cofres del tesoro escondidos en las cuevas: se abren picandolos (B)
     [26] = {n = "COFRE DEL TESORO", dur = 0.35, poder = 0, col = {1, 0.75, 0.25}, luz = 0.3, tesoro = true},
+    -- (idea de Maximo) MESA DE TRABAJO y HORNO: para fabricar las cosas buenas tienes que estar cerca
+    [27] = {n = "MESA DE TRABAJO", dur = 0.4, poder = 0, da = "mesa", col = {0.7, 0.5, 0.28}},
+    [28] = {n = "HORNO", dur = 0.8, poder = 0, da = "horno", col = {0.5, 0.48, 0.5}, luz = 0.55},
 }
 local MURO_TIERRA, MURO_PIEDRA, MURO_MADERA, HIERBA = 21, 22, 23, 25
 local PICOS = {"PICO DE MADERA", "PICO DE COBRE", "PICO DE HIERRO", "PICO DE LUZITA"}
@@ -262,31 +265,36 @@ local ITEM = {
     farol = {n = "FAROL", tile = 16}, hongo = {n = "HONGO LUZ", tile = 12}, hoja = {n = "HOJAS", tile = 5},
     cobre = {n = "COBRE", icono = 7}, hierro = {n = "HIERRO", icono = 8}, ambar = {n = "AMBAR", icono = 9},
     luzita = {n = "LUZITA", icono = 10}, baya = {n = "BAYAS", icono = 18}, gel = {n = "GEL"}, jugo = {n = "JUGO DE BAYAS"},
+    mesa = {n = "MESA DE TRABAJO", tile = 27}, horno = {n = "HORNO", tile = 28},
 }
-local ORDEN = {"madera", "tablas", "tierra", "piedra", "ladrillo", "escalera", "farol", "hongo", "hoja",
+local ORDEN = {"madera", "tablas", "tierra", "piedra", "ladrillo", "escalera", "farol", "mesa", "horno", "hongo", "hoja",
     "cobre", "hierro", "ambar", "luzita", "baya", "gel", "jugo"}
 
+-- (idea de Maximo) en = "mesa" o "horno": solo se fabrica cerca de una MESA DE TRABAJO o de un HORNO
 local RECETAS = {
     {n = "TABLAS X4", da = "tablas", cant = 4, pide = {{"madera", 1}}},
+    {n = "MESA DE TRABAJO", da = "mesa", cant = 1, pide = {{"tablas", 8}}},
     {n = "ESCALERA X4", da = "escalera", cant = 4, pide = {{"tablas", 2}}},
     {n = "FAROL X2", da = "farol", cant = 2, pide = {{"tablas", 1}, {"hongo", 1}}},
-    {n = "LADRILLO X2", da = "ladrillo", cant = 2, pide = {{"piedra", 2}}},
     {n = "JUGO DE BAYAS", da = "jugo", cant = 1, pide = {{"baya", 3}}},
-    {n = "PICO DE COBRE", pico = 2, pide = {{"cobre", 6}, {"tablas", 4}}},
-    {n = "ESPADA DE COBRE", espada = 2, pide = {{"cobre", 5}, {"tablas", 2}}},
-    {n = "PICO DE HIERRO", pico = 3, pide = {{"hierro", 8}, {"tablas", 4}}},
-    {n = "ESPADA DE HIERRO", espada = 3, pide = {{"hierro", 7}, {"tablas", 2}}},
-    {n = "BOTAS RESORTE", botas = true, pide = {{"hierro", 4}, {"gel", 5}}},
-    {n = "CORAZON DE HOJA", vida = true, pide = {{"ambar", 3}, {"hoja", 10}}},
-    {n = "PICO DE LUZITA", pico = 4, pide = {{"luzita", 8}, {"ambar", 4}}},
-    {n = "ESPADA DE LUZITA", espada = 4, pide = {{"luzita", 7}, {"ambar", 3}}},
+    {n = "HORNO", da = "horno", cant = 1, en = "mesa", pide = {{"piedra", 12}, {"madera", 3}}},
+    {n = "LADRILLO X2", da = "ladrillo", cant = 2, en = "horno", pide = {{"piedra", 2}}},
+    {n = "PICO DE COBRE", pico = 2, en = "mesa", pide = {{"cobre", 6}, {"tablas", 4}}},
+    {n = "ESPADA DE COBRE", espada = 2, en = "mesa", pide = {{"cobre", 5}, {"tablas", 2}}},
+    {n = "PICO DE HIERRO", pico = 3, en = "horno", pide = {{"hierro", 8}, {"tablas", 4}}},
+    {n = "ESPADA DE HIERRO", espada = 3, en = "horno", pide = {{"hierro", 7}, {"tablas", 2}}},
+    {n = "BOTAS RESORTE", botas = true, en = "horno", pide = {{"hierro", 4}, {"gel", 5}}},
+    {n = "CORAZON DE HOJA", vida = true, en = "mesa", pide = {{"ambar", 3}, {"hoja", 10}}},
+    {n = "PICO DE LUZITA", pico = 4, en = "horno", pide = {{"luzita", 8}, {"ambar", 4}}},
+    {n = "ESPADA DE LUZITA", espada = 4, en = "horno", pide = {{"luzita", 7}, {"ambar", 3}}},
 }
+local ESTACION = {mesa = 27, horno = 28}
 
 local MISIONES = {
     {t = "JUNTA 10 MADERA (PICA LOS ARBOLITOS)", ok = function() return (S.stats.madera or 0) >= 10 end},
     {t = "FABRICA TABLAS Y UNA ESCALERA (X)", ok = function() return (S.stats.escalera or 0) >= 1 end},
     {t = "BAJA Y JUNTA 6 COBRE", ok = function() return (S.stats.cobre or 0) >= 6 end},
-    {t = "FABRICA UN PICO DE COBRE", ok = function() return S.pico >= 2 end},
+    {t = "FABRICA UN PICO DE COBRE (CERCA DE LA MESA)", ok = function() return S.pico >= 2 end},
     {t = "BAJA A 50 METROS DE PROFUNDIDAD", ok = function() return S.maxProf >= 50 end},
     {t = "FABRICA UN PICO DE HIERRO", ok = function() return S.pico >= 3 end},
     {t = "ENCUENTRA LUZITA (BRILLA AZUL, MUY ABAJO)", ok = function() return (S.stats.luzita or 0) >= 1 end},
@@ -438,6 +446,8 @@ function Mapa.generar(semilla)
     for y = SUP - 26, SUP - 4, 7 do ponerT(ARBOL - 7, y, 16); ponerT(ARBOL + 6, y, 16) end
     -- una escalera hasta el techo y la copa
     for y = SUP - 33, SUP - 1 do ponerT(ARBOL, y, 15) end
+    -- (idea de Maximo) la MESA DE TRABAJO y el HORNO de tu casa
+    ponerT(ARBOL - 5, SUP - 1, 27); ponerT(ARBOL + 4, SUP - 1, 28)
     -- un balconcito para empezar a construir
     for x = ARBOL - 7, ARBOL - 3 do ponerT(x, SUP - 8, 13) end
     local function hojas(cx, cy, rad, redonda)
@@ -520,7 +530,7 @@ end
 local Arte = {quads = {}}
 function Arte.crear()
     local cols = 8
-    local nT = 27
+    local nT = 29
     local filas = math.ceil(nT * 2 / cols)
     local d = love.image.newImageData(cols * TS, (filas + 2) * TS)
     local rng = love.math.newRandomGenerator(7)
@@ -632,6 +642,21 @@ function Arte.crear()
                     px(ox, oy, f[1], f[2], {1, 1, 0.7})
                 end
                 px(ox, oy, 4, 8, {0.35, 0.75, 0.3}); px(ox, oy, 5, 7, {0.35, 0.75, 0.3})
+            elseif id == 27 then   -- mesa de trabajo: tabla con patas y un martillo encima
+                for y = 0, TS - 1 do for x = 0, TS - 1 do px(ox, oy, x, y, {0, 0, 0}, 0) end end
+                for x = 0, 9 do px(ox, oy, x, 3, {0.78, 0.56, 0.3}); px(ox, oy, x, 4, {0.55, 0.36, 0.18}) end
+                for y = 5, 9 do px(ox, oy, 1, y, {0.5, 0.32, 0.16}); px(ox, oy, 8, y, {0.5, 0.32, 0.16}) end
+                for x = 2, 7 do px(ox, oy, x, 7, {0.45, 0.28, 0.14}) end
+                px(ox, oy, 2, 1, {0.7, 0.7, 0.75}); px(ox, oy, 3, 1, {0.7, 0.7, 0.75}); px(ox, oy, 4, 1, {0.7, 0.7, 0.75}); px(ox, oy, 3, 2, {0.6, 0.4, 0.2})
+                px(ox, oy, 6, 2, {0.9, 0.85, 0.6}); px(ox, oy, 7, 2, {0.9, 0.85, 0.6})
+            elseif id == 28 then   -- horno de piedra con fuego
+                for y = 0, TS - 1 do for x = 0, TS - 1 do
+                    local c = ((x + (y % 2) * 2) % 4 == 0 or y % 3 == 0) and {0.36, 0.34, 0.37} or {0.55, 0.53, 0.56}
+                    px(ox, oy, x, y, c)
+                end end
+                for y = 4, 8 do for x = 2, 7 do px(ox, oy, x, y, {0.12, 0.06, 0.04}) end end
+                for x = 3, 6 do px(ox, oy, x, 8, {1, 0.55, 0.15}); px(ox, oy, x, 7, (x + v) % 2 == 0 and {1, 0.85, 0.3} or {1, 0.4, 0.1}) end
+                px(ox, oy, 4, 6, {1, 0.7, 0.2}); px(ox, oy, 5, 5 + v % 2, {1, 0.9, 0.4})
             elseif id == 26 then
                 for y = 0, TS - 1 do for x = 0, TS - 1 do px(ox, oy, x, y, {0, 0, 0}, 0) end end
                 for y = 3, 9 do for x = 0, 9 do
@@ -721,7 +746,8 @@ end
 -- =====================================================================
 local IN = {act = {}, ant = {}, pres = {}, t = {}, ultimo = 0}
 local TECLAS = {izq = {"left", "a"}, der = {"right", "d"}, arriba = {"up", "w"}, abajo = {"down", "s"},
-    a = {"z", "space"}, b = {"x"}, x = {"c"}, y = {"v"}, l1 = {"q"}, r1 = {"e"}, start = {"return", "kpenter"}}
+    a = {"z", "space"}, b = {"x"}, x = {"c"}, y = {"v"}, l1 = {"q"}, r1 = {"e"}, start = {"return", "kpenter"},
+    l2 = {"f"}, r2 = {"r"}}   -- (idea de Maximo) gatillos: R2 rompe, L2 pone
 local BOTONES = {izq = "dpleft", der = "dpright", arriba = "dpup", abajo = "dpdown", a = "a", b = "b", x = "x", y = "y",
     l1 = "leftshoulder", r1 = "rightshoulder", start = "start"}
 function IN.leer(dt)
@@ -730,19 +756,32 @@ function IN.leer(dt)
     IN.ultimo = ahora
     local js = love.joystick.getJoysticks()
     local ax, ay = 0, 0
+    local rx, ry = 0, 0
     for _, j in ipairs(js) do
         if j:isGamepad() then
             if j:isGamepadDown("back") and j:isGamepadDown("start") then IN.salir = true end
             local a1, a2 = j:getGamepadAxis("leftx"), j:getGamepadAxis("lefty")
             if abs(a1) > abs(ax) then ax = a1 end
             if abs(a2) > abs(ay) then ay = a2 end
+            -- (idea de Maximo) el JOYSTICK DERECHO apunta la herramienta, asi apuntar no te mueve
+            local b1, b2 = j:getGamepadAxis("rightx"), j:getGamepadAxis("righty")
+            if abs(b1) > abs(rx) then rx = b1 end
+            if abs(b2) > abs(ry) then ry = b2 end
         end
     end
+    -- en la PC: I J K L hacen de joystick derecho
+    if love.keyboard.isDown("j") then rx = -1 elseif love.keyboard.isDown("l") then rx = 1 end
+    if love.keyboard.isDown("i") then ry = -1 elseif love.keyboard.isDown("k") then ry = 1 end
+    IN.apunta = (rx * rx + ry * ry) > 0.5 * 0.5 and not salto
+    IN.sx = (rx > 0.38) and 1 or ((rx < -0.38) and -1 or 0)
+    IN.sy = (ry > 0.38) and 1 or ((ry < -0.38) and -1 or 0)
+    if IN.apunta and IN.sx == 0 and IN.sy == 0 then IN.apunta = false end
     for id, ks in pairs(TECLAS) do
         local d = love.keyboard.isDown(unpack(ks))
         if not d then
             for _, j in ipairs(js) do
-                if j:isGamepad() and j:isGamepadDown(BOTONES[id]) then d = true; break end
+                if j:isGamepad() and BOTONES[id] and j:isGamepadDown(BOTONES[id]) then d = true; break end
+                if j:isGamepad() and (id == "l2" or id == "r2") and j:getGamepadAxis(id == "l2" and "triggerleft" or "triggerright") > 0.5 then d = true; break end
             end
         end
         if not d then
@@ -983,6 +1022,21 @@ end
 -- el bloque al que apunta Rami
 function J.objetivo(poner)
     local cx, cab, pie = J.celdas()
+    -- con el joystick derecho: hacia donde lo empujas (8 direcciones)
+    if IN.apunta then
+        if IN.sy < 0 then return cx + IN.sx, cab - 1 end
+        if IN.sy > 0 then return cx + IN.sx, pie + 1 end
+        local ax = cx + IN.sx
+        if poner then
+            if tile(ax, pie) == 0 then return ax, pie end
+            if tile(ax, cab) == 0 then return ax, cab end
+            return ax, pie
+        end
+        if tile(ax, pie) ~= 0 then return ax, pie end
+        if tile(ax, cab) ~= 0 then return ax, cab end
+        if pie ~= cab + 1 and tile(ax, cab + 1) ~= 0 then return ax, cab + 1 end
+        return ax, pie
+    end
     local lr = (IN.act.der and 1 or 0) - (IN.act.izq and 1 or 0)
     if IN.act.arriba and lr == 0 then return cx, cab - 1 end
     if IN.act.abajo and lr == 0 then return cx, pie + 1 end
@@ -1038,7 +1092,7 @@ function J.romper(tx, ty)
     if d.tesoro then J.tesoro(ty - SUP, px, py) end
     -- lo que estaba encima sin piso se cae (hongos, arbustos y faroles)
     local arriba = tile(tx, ty - 1)
-    if arriba == 12 or arriba == 18 or arriba == 24 or arriba == 26 then J.romper(tx, ty - 1) end
+    if arriba == 12 or arriba == 18 or arriba == 24 or arriba == 26 or arriba == 27 or arriba == 28 then J.romper(tx, ty - 1) end
     S.minar = nil
 end
 -- abre un cofre del tesoro: 3 premios segun lo hondo que este
@@ -1067,6 +1121,7 @@ end
 function J.update(dt)
     local mx = (IN.act.der and 1 or 0) - (IN.act.izq and 1 or 0)
     if mx ~= 0 then J.dir = mx end
+    if IN.apunta and IN.sx ~= 0 then J.dir = IN.sx end   -- mira hacia donde apuntas
     J.inv = max(0, J.inv - dt)
     J.empuje = max(0, (J.empuje or 0) - dt)
     if J.empuje <= 0 then J.vx = mx * 70 end
@@ -1094,20 +1149,32 @@ function J.update(dt)
     -- picar, pegar y poner
     J.golpeT = max(0, J.golpeT - dt)
     J.poneT = max(0, J.poneT - dt)
-    if IN.act.b then
+    -- (idea de Maximo) B, el JOYSTICK DERECHO o los GATILLOS (R2 rompe, L2 pone): picar, pegar y poner.
+    -- Lo que empiezas a hacer se queda hasta que sueltas: si estas rompiendo, solo rompe (no vuelve a poner).
+    if IN.act.b or IN.act.r2 or IN.act.l2 then
         J.swing = (J.swing + dt * 7) % 1
+        local sel = Inv.actual()
+        if IN.act.r2 then J.modo = "romper"
+        elseif IN.act.l2 then J.modo = "poner"
+        elseif not J.modo then
+            -- si hay algo enfrente, lo rompes; si no hay nada y traes un bloque, lo pones
+            local tx, ty = J.objetivo(false)
+            J.modo = (sel ~= "mano" and tile(tx, ty) == 0) and "poner" or "romper"
+        end
         local pego = false
-        if J.golpeT <= 0 then
+        if J.modo == "romper" and J.golpeT <= 0 then
             pego = Ene.atacar()
             if pego then J.golpeT = 0.32 end
         end
         if not pego and J.golpeT < 0.2 then
-            local sel = Inv.actual()
-            local tx, ty = J.objetivo(sel ~= "mano")
+            local tx, ty = J.objetivo(J.modo == "poner")
             J.mira = {tx, ty}
             local id = tile(tx, ty)
-            if sel ~= "mano" and id == 0 then
-                if J.poneT <= 0 then J.poner(sel, tx, ty) end
+            if J.modo == "poner" then
+                if sel == "mano" then
+                    if IN.pres.l2 then Fx.avisar("ELIGE UN BLOQUE CON L1/R1 PARA PONERLO", 1.5) end
+                elseif id == 0 and J.poneT <= 0 then J.poner(sel, tx, ty) end
+                S.minar = nil
             elseif id ~= 0 then
                 J.picar(tx, ty, dt)
             else
@@ -1118,6 +1185,12 @@ function J.update(dt)
         J.swing = 0
         S.minar = nil
         J.mira = nil
+        J.modo = nil
+        -- con el joystick derecho solo apuntas: el cuadrito te dice donde va a romper o poner
+        if IN.apunta then
+            local sel = Inv.actual()
+            J.mira = {J.objetivo(sel ~= "mano")}
+        end
     end
     -- tomar jugo
     if IN.pres.y then
@@ -1438,7 +1511,16 @@ end
 -- FABRICAR
 -- =====================================================================
 local Fab = {sel = 1, scroll = 0}
+-- hay una MESA o un HORNO cerca de Rami?
+function Fab.cerca(en)
+    if not en then return true end
+    local id = ESTACION[en]
+    local cx, cab, pie = J.celdas()
+    for y = cab - 4, pie + 2 do for x = cx - 5, cx + 5 do if tile(x, y) == id then return true end end end
+    return false
+end
 function Fab.puede(r)
+    if not Fab.cerca(r.en) then return false, (r.en == "horno") and "PONTE CERCA DE UN HORNO" or "PONTE CERCA DE UNA MESA DE TRABAJO" end
     for _, p in ipairs(r.pide) do if Inv.hay(p[1]) < p[2] then return false end end
     if r.pico and S.pico >= r.pico then return false, "YA LO TIENES" end
     if r.espada and S.espada >= r.espada then return false, "YA LO TIENES" end
@@ -1707,7 +1789,7 @@ function Dib.hud()
     end
     -- ayuda al principio
     if S.jugado < 40 then
-        textoCentro("B: PICAR / PONER   A: SALTAR   X: FABRICAR   START: PAUSA", H - 34, 1, C.blanco, 0.75)
+        textoCentro("R2: ROMPER   L2: PONER   JOYSTICK DERECHO: APUNTAR   A: SALTAR   X: FABRICAR", H - 34, 1, C.blanco, 0.75)
     end
     -- aviso
     if Fx.aviso then
@@ -1736,6 +1818,10 @@ function Dib.fabricarCaja()
         local ok = Fab.puede(r)
         if k == Fab.sel then lg.setColor(0.55, 0.36, 0.2, 0.6); lg.rectangle("fill", 13, y - 2, 192, 16) end
         texto(r.n, 16, y, 1, ok and C.verde or C.gris)
+        if r.en then
+            local s = (r.en == "horno") and "HORNO" or "MESA"
+            texto(s, 202 - textoAncho(s), y, 1, Fab.cerca(r.en) and C.amarillo or C.rojo)
+        end
         local x = 16
         for _, p in ipairs(r.pide) do
             local tengo = Inv.hay(p[1])
@@ -1769,9 +1855,9 @@ function Dib.pausaCaja()
     Dib.panel(30, 30, W - 60, H - 60)
     textoArcoiris("PAUSA", 40, 3)
     local l = {
-        "CRUCETA: CAMINAR Y APUNTAR",
-        "A: SALTAR    B: PICAR, PEGAR O PONER",
-        "ARRIBA/ABAJO + B: PICAR ARRIBA O ABAJO",
+        "CRUCETA O JOYSTICK IZQUIERDO: CAMINAR",
+        "JOYSTICK DERECHO: APUNTAR   R2: ROMPER   L2: PONER",
+        "A: SALTAR    B: PICAR AL FRENTE (+ARRIBA/ABAJO)",
         "L1/R1: ELEGIR BLOQUE    X: FABRICAR",
         "Y: TOMAR JUGO DE BAYAS (+3 VIDA)",
         "SELECT: MENU RAPIDO (GUARDAR, SALIR)",
