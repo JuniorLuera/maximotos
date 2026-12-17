@@ -5,7 +5,7 @@ Ideas de Maximoto100 y su papá.
 
 | Juego | Versión | Qué es |
 |---|---|---|
-| Minero Galáctico | 1.8 | Minería en planetas, planetas gigantes, parásito, escape en película |
+| Minero Galáctico | 1.9 | Minería en planetas redondos (les das la vuelta), planetas gigantes, parásito, escape en película |
 | Excavabot | 1.7 | Excava hacia abajo y vende minerales |
 | Salto Maximot | 1.6 | Plataformas: 3 mundos y 12 niveles |
 | Galaxia Maximot | 1.4 | Naves, aliens, jefes y cofres |

@@ -2258,7 +2258,9 @@ end
 -- MINA (aterrizar en un planeta)
 -- =====================================================================
 local function letra(c, r)
-    if c < 1 or c > COLS or r > mina.prof then return "b" end
+    -- if c < 1 or c > COLS or r > mina.prof then return "b" end   (antes: a los lados habia pared)
+    c = (c - 1) % COLS + 1   -- (idea de Maximo) EL PLANETA ES REDONDO: la columna 0 es la ultima
+    if r > mina.prof then return "b" end
     if r < 1 then return "." end
     return mina.mapa[r][c]
 end
@@ -2534,6 +2536,7 @@ local function tiempoCavar(ch)
 end
 
 local function sacarCuadro(c, r, porDinamita)
+    c = (c - 1) % COLS + 1   -- planeta redondo
     local ch = letra(c, r)
     if ch == "." or ch == "b" then return end
     local q = CUADRO[ch]
@@ -2595,7 +2598,7 @@ local function sacarCuadro(c, r, porDinamita)
             sonar(SFX.boom)
             for dr = -1, 1 do for dc = -1, 1 do
                 local l = letra(c + dc, r + dr)
-                if (l == "t" or l == "r" or l == "h") and r + dr >= SUP then mina.mapa[r + dr][c + dc] = "." end
+                if (l == "t" or l == "r" or l == "h") and r + dr >= SUP then mina.mapa[r + dr][(c + dc - 1) % COLS + 1] = "." end
             end end
         end
         chispazo(cx, cy, 14, {C.verde, C.amarillo, C.blanco})
@@ -2622,7 +2625,10 @@ local function sacarCuadro(c, r, porDinamita)
 end
 
 local function intentarCavar(c, r, dir)
-    if c < 1 or c > COLS or r < SUP then return false end
+    -- if c < 1 or c > COLS or r < SUP then return false end   (antes)
+    if r < SUP then return false end
+    local cReal = c                 -- para moverse (puede ser 0 o COLS + 1 en la orilla)
+    c = (c - 1) % COLS + 1          -- planeta redondo: el cuadro de verdad
     local ch = letra(c, r)
     if ch == "." then return false end
     local q = CUADRO[ch]
@@ -2635,7 +2641,7 @@ local function intentarCavar(c, r, dir)
         end
         return false
     end
-    local x1, y1 = (c - 1) * T + 1, (r - 1) * T + 1
+    local x1, y1 = (cReal - 1) * T + 1, (r - 1) * T + 1
     if dir ~= "abajo" then y1 = j.y end
     j.dig = {c = c, r = r, t = 0, dur = tiempoCavar(ch), x0 = j.x, y0 = j.y, x1 = x1, y1 = y1, dir = dir, son = 0}
     j.vx, j.vy = 0, 0
@@ -4837,9 +4843,9 @@ function Dib.mina()
                 lote:add(qHueco[pt][v], x, y)
                 local m = 0
                 if arriba and arriba[c] ~= "." then m = 1 end
-                if c == COLS or fila[c + 1] ~= "." then m = m + 2 end
+                if fila[c % COLS + 1] ~= "." then m = m + 2 end   -- planeta redondo (antes: c == COLS or fila[c + 1])
                 if not abajo or abajo[c] ~= "." then m = m + 4 end
-                if c == 1 or fila[c - 1] ~= "." then m = m + 8 end
+                if fila[(c - 2) % COLS + 1] ~= "." then m = m + 8 end
                 if m > 0 then lote:add(QH[m], x, y) end
             else
                 local qq = QUAD[ch]
@@ -4852,9 +4858,9 @@ function Dib.mina()
                     lote:add(qq[pt][v], x, y)
                     local m = 0
                     if arriba and arriba[c] == "." then m = 1 end
-                    if c < COLS and fila[c + 1] == "." then m = m + 2 end
+                    if fila[c % COLS + 1] == "." then m = m + 2 end
                     if abajo and abajo[c] == "." then m = m + 4 end
-                    if c > 1 and fila[c - 1] == "." then m = m + 8 end
+                    if fila[(c - 2) % COLS + 1] == "." then m = m + 8 end
                     if m > 0 then lote:add(QB[m], x, y) end
                     if r == SUP then
                         lote:add(QUAD.cima[pt][v], x, y)
@@ -8642,12 +8648,17 @@ end
 --  * Cada actualizacion: subir Taller.NV.VER y poner arriba lo nuevo (v = VER).
 -- =====================================================================
 -- Taller.NV = {VER = 11}   (antes)
-Taller.NV = {VER = 12}
+-- Taller.NV = {VER = 12}   (antes)
+Taller.NV = {VER = 13}
 local function nvRoca(x, y)
     color({0.25, 0.1, 0.15}); love.graphics.rectangle("fill", x - 4, y - 4, 8, 8)
     color(C.rojo); love.graphics.rectangle("fill", x - 2, y - 2, 2, 2); love.graphics.rectangle("fill", x + 1, y + 1, 2, 1)
 end
 Taller.NV.LISTA = {
+    {v = 13, col = C.cian,     t = "EL PLANETA ES REDONDO",     d = "CAMINA HACIA UN LADO Y DARAS LA VUELTA AL PLANETA",
+        i = function(x, y) color(C.cian); love.graphics.circle("line", x, y, 4); love.graphics.rectangle("fill", x + 3, y - 1, 2, 2) end},
+    {v = 13, col = C.rojo,     t = "ESCAPE COMO PELICULA",      d = "LA NAVE VIENE AL FRENTE Y EL PLANETA EXPLOTA AL FONDO",
+        i = function(x, y) color(C.negro); love.graphics.rectangle("fill", x - 5, y - 4, 10, 2); love.graphics.rectangle("fill", x - 5, y + 2, 10, 2); color(C.naranja); love.graphics.circle("fill", x + 2, y, 2) end},
     {v = 12, col = C.naranja,  t = "PLANETAS GIGANTES ANCHOS",  d = "3 PANTALLAS DE ANCHO. LA CAMARA TE SIGUE A LOS LADOS",
         i = function(x, y) color(C.naranja); texto("<", x - 5, y - 2, 1, C.naranja); texto(">", x + 2, y - 2, 1, C.naranja) end},
     {v = 12, col = C.rojo,     t = "ESCAPE CON EXPLOSION",      d = "TU ROBOT SUBE A LA NAVE Y EL PLANETA EXPLOTA ATRAS. 5 TIPOS",
@@ -8780,15 +8791,21 @@ Gig.anchoAct = Mina.actualizar
 function Mina.actualizar(dt)
     Gig.anchoAct(dt)
     if not mina or not j then return end
-    local obj = max(0, min(COLS * T - W, j.x + 3 - W / 2))
+    -- local obj = max(0, min(COLS * T - W, j.x + 3 - W / 2))   (antes: la camara paraba en las orillas)
+    local ancho = COLS * T
+    -- (idea de Maximo) planeta redondo: si sales por un lado, entras por el otro
+    if j.x + 3 < 0 then j.x = j.x + ancho; G.camX = (G.camX or 0) + ancho
+    elseif j.x + 3 >= ancho then j.x = j.x - ancho; G.camX = (G.camX or 0) - ancho end
+    local obj = j.x + 3 - W / 2
     local cx = G.camX or 0
     if abs(obj - cx) > W then cx = obj end   -- teleporte: la camara salta
     G.camX = cx + (obj - cx) * min(1, dt * 8)
 end
 Gig.anchoDib = Dib.mina
 function Dib.mina()
-    local cx = floor((G.camX or 0) + 0.5)
-    if COLS <= 25 then cx = 0 end
+    -- local cx = floor((G.camX or 0) + 0.5)   (antes)
+    -- if COLS <= 25 then cx = 0 end           (antes)
+    local cx = G.camDib or floor((G.camX or 0) + 0.5)
     G.camXi = cx
     if cx == 0 then return Gig.anchoDib() end
     love.graphics.push()
@@ -8799,13 +8816,14 @@ end
 Gig.anchoHud = Dib.hudMina
 function Dib.hudMina()
     Gig.anchoHud()
-    if not mina or COLS <= 25 then return end
-    -- flechitas: hay mas planeta a los lados
+    if not mina then return end
     local a = 0.5 + 0.4 * sin(tiempo * 4)
-    if (G.camXi or 0) > 2 then texto("<", 1, 96, 1, C.amarillo, a) end
-    if (G.camXi or 0) < COLS * T - W - 2 then texto(">", W - 5, 96, 1, C.amarillo, a) end
-    -- la nave se quedo a la izquierda
-    if metros() < 3 and (G.camXi or 0) > 30 then texto("< NAVE", 2, 30, 1, C.amarillo, a) end
+    -- (antes) flechitas < > en las orillas: ya no hay orillas, el planeta es redondo
+    -- la nave: por el lado mas corto
+    local ancho = COLS * T
+    local d = (30 - (j.x + 3) + ancho / 2) % ancho - ancho / 2
+    if metros() < 3 and d < -W / 2 then texto("< NAVE", 2, 30, 1, C.amarillo, a)
+    elseif metros() < 3 and d > W / 2 then texto("NAVE >", W - 26, 30, 1, C.amarillo, a) end
 end
 
 -- ---------------------------------------------------------------- MUSICA DE PERSECUCION
@@ -8912,7 +8930,7 @@ function Dib.mina()
     local lg = love.graphics
     local cam = floor(G.camY + 0.5)
     local cx = G.camXi or 0
-    if COLS > 25 and cx > 0 then lg.push(); lg.translate(-cx, 0) end
+    if cx ~= 0 then lg.push(); lg.translate(-cx, 0) end   -- (antes: solo gigantes y cx positivo)
     for _, p in ipairs(G.derr) do
         local x, y = floor(p.x), floor(p.y - cam)
         if p.aviso > 0 then
@@ -8926,7 +8944,7 @@ function Dib.mina()
             color(C.negro, 0.3); lg.rectangle("fill", x + 1, y + s - 2, s - 2, 1)
         end
     end
-    if COLS > 25 and cx > 0 then lg.pop() end
+    if cx ~= 0 then lg.pop() end
 end
 
 -- ---------------------------------------------------------------- ESCAPE ANIMADO
@@ -9674,9 +9692,9 @@ function Dib.mina()
     local p = mina and mina.parasito
     if not p then return end
     local cx = G.camXi or 0
-    if COLS > 25 and cx > 0 then love.graphics.push(); love.graphics.translate(-cx, 0) end
+    if cx ~= 0 then love.graphics.push(); love.graphics.translate(-cx, 0) end   -- (antes: solo gigantes y cx positivo)
     Gig.PA.dibujar(p, floor(G.camY + 0.5))
-    if COLS > 25 and cx > 0 then love.graphics.pop() end
+    if cx ~= 0 then love.graphics.pop() end
 end
 Gig.PA.hudBase = Dib.hudMina
 function Dib.hudMina()
@@ -9819,6 +9837,30 @@ function Dib.tabMejoras()
     end
     pest(38, "DINERO", lob.mejPag == 1)
     pest(102, "GEMAS", lob.mejPag == 2)
+end
+
+-- ---------------------------------------------------------------- (idea de Maximo) EL PLANETA ES REDONDO
+-- Si caminas hacia un lado sales por el otro. En la costura se dibuja la mina 2 veces:
+-- el final de la vuelta a la izquierda y el principio a la derecha.
+Gig.VU = {}
+Gig.VU.dibBase = Dib.mina
+function Dib.mina()
+    if not mina then return Gig.VU.dibBase() end
+    local lg = love.graphics
+    local ancho = COLS * T
+    local cx = floor((G.camX or 0) + 0.5) % ancho
+    local resto = ancho - cx           -- cuanto de esta vuelta cabe en la pantalla
+    if resto >= W then
+        G.camDib = cx; Gig.VU.dibBase(); G.camDib = nil
+        return
+    end
+    local sx = floor(lg.transformPoint(resto, 0) + 0.5)
+    lg.setScissor(0, 0, max(0, sx), H)
+    G.camDib = cx; Gig.VU.dibBase()
+    lg.setScissor(max(0, sx), 0, W, H)
+    G.camDib = cx - ancho; Gig.VU.dibBase()
+    lg.setScissor()
+    G.camDib = nil
 end
 
 -- MaximotOS: MENU RAPIDO (SELECT en la consola, F1 en la PC): seguir, guardar, cargar, brillo, volumen, salir, apagar
