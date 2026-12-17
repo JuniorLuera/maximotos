@@ -573,10 +573,99 @@ portadas.robofabrica = function()
     pie()
 end
 
+portadas.raizprofunda = function()
+    -- (idea de Maximo) RAIZ PROFUNDA: arbol gigante hueco, cuevas y raices
+    degradado(0, 120, hex("5aa9ec"), hex("bfe3ff"))
+    circ(170, 30, 14, hex("fff3b0", 0.35)); circ(170, 30, 10, hex("fff6c8"))
+    for x = 0, W, 2 do R(x, 92 - math.sin(x * 0.03) * 10 - math.sin(x * 0.08) * 4, 2, 40, hex("8fa6cf")) end
+    nube(20, 40, 1); nube(130, 58, 0.8)
+    -- tierra y cueva
+    R(0, 118, W, 82, hex("6a4426")); R(0, 116, W, 4, hex("4fae45"))
+    for x = 0, W, 3 do R(x, 113 + (x * 7) % 3, 1, 3, hex("5cc24f")) end
+    R(0, 150, W, 50, hex("2c2a33"))
+    for i, c in ipairs({ { 20, 160 }, { 60, 172 }, { 150, 165 }, { 178, 176 }, { 110, 180 } }) do
+        R(c[1] - 3, c[2], 7, 3, hex("55ffd0")); R(c[1], c[2] + 3, 1, 4, hex("e6f5e6")); circ(c[1], c[2] + 1, 6, hex("55ffd0", 0.18))
+    end
+    -- raices
+    for i = 0, 4 do
+        local x = 88 + i * 6
+        for k = 0, 22 do R(x + math.sin(k * 0.3 + i) * k * 0.9 * ((i % 2) * 2 - 1), 118 + k * 2, 4, 3, hex("a07d4f")) end
+    end
+    -- el tronco hueco con su cuarto iluminado
+    R(70, 30, 60, 88, hex("5a3a20")); R(74, 34, 52, 82, hex("7a5230"))
+    R(80, 60, 40, 56, hex("3b2414"))
+    R(80, 88, 40, 3, hex("c4915a")); R(84, 74, 4, 4, hex("ffd96a")); R(112, 74, 4, 4, hex("ffd96a"))
+    circ(86, 76, 7, hex("ffd96a", 0.25)); circ(114, 76, 7, hex("ffd96a", 0.25))
+    for y = 62, 114, 3 do R(98, y, 4, 1, hex("c4915a")) end
+    R(97, 60, 1, 56, hex("8a6238")); R(102, 60, 1, 56, hex("8a6238"))
+    -- copa redonda
+    for _, h in ipairs({ { 100, 26, 36 }, { 62, 40, 20 }, { 138, 40, 20 } }) do circ(h[1], h[2], h[3], hex("2f8a3a")); circ(h[1] - 5, h[2] - 5, h[3] * 0.7, hex("47ac4a")) end
+    -- el explorador con su linterna
+    local NINO = {
+        "..hhh..",
+        ".hhhhh.",
+        ".ppppp.",
+        ".pkpkp.",
+        ".ppppp.",
+        "..vvv..",
+        ".vvvvv.",
+        "p.vvv.p",
+        "..aaa..",
+        "..a.a..",
+    }
+    mapa(NINO, { h = hex("5a3418"), p = hex("f2c09a"), k = hex("1a1a24"), v = hex("4cb35a"), a = hex("3f63c0") }, 112, 100, 2)
+    R(116, 100, 4, 2, hex("fff27a"))
+    titulo("RAIZ", 4, 5, { hex("7be05a"), hex("b8e04a"), hex("f0c040"), hex("e08a3a") })
+    titulo("PROFUNDA", 42, 3, hex("fff0c8"))
+    pie()
+end
+
+portadas.cubolandia = function()
+    -- (idea de Maximo) CUBOLANDIA MAXIMOT: islitas de cubos flotando entre nubes
+    degradado(0, H, hex("6cb4f5"), hex("d8efff"))
+    nube(10, 150, 1.2); nube(150, 70, 1); nube(160, 160, 0.9)
+    local function cubo(cx, cy, top, lado)
+        local l2 = { lado[1] * 0.78, lado[2] * 0.78, lado[3] * 0.78, 1 }
+        local l3 = { lado[1] * 0.62, lado[2] * 0.62, lado[3] * 0.62, 1 }
+        col(top); G.polygon("fill", cx, cy, cx + 10, cy + 5, cx, cy + 10, cx - 10, cy + 5)
+        col(l2); G.polygon("fill", cx - 10, cy + 5, cx, cy + 10, cx, cy + 20, cx - 10, cy + 15)
+        col(l3); G.polygon("fill", cx, cy + 10, cx + 10, cy + 5, cx + 10, cy + 15, cx, cy + 20)
+    end
+    local verde, tierra, piedra = hex("58c24a"), hex("8a5a32"), hex("9aa0ad")
+    local ox, oy = 100, 96
+    for z = -3, 1 do
+        for s = -8, 8 do
+            for u = -4, 4 do
+                local v = s - u
+                if v >= -4 and v <= 4 then
+                    local d = u * u + v * v
+                    local lim = 18 + z * 4
+                    if d <= lim then
+                        local x, y = ox + (u - v) * 10, oy + (u + v) * 5 - z * 10
+                        if z == 1 then cubo(x, y, verde, tierra) elseif z >= -1 then cubo(x, y, tierra, tierra) else cubo(x, y, piedra, piedra) end
+                    end
+                end
+            end
+        end
+    end
+    -- arbolito, cristales y el cofre
+    for z = 2, 4 do cubo(ox - 20, oy - 10 - z * 10 + 10, hex("c9a06a"), hex("7a5230")) end
+    for _, c in ipairs({ { -30, -40 }, { -20, -45 }, { -10, -40 }, { -20, -35 }, { -20, -55 } }) do cubo(ox + c[1], oy + c[2] - 10, hex("4fbf55"), hex("3c9a44")) end
+    cubo(ox + 24, oy - 18, hex("7fefff"), hex("49c6e6")); cubo(ox + 24, oy - 28, hex("7fefff"), hex("49c6e6"))
+    cubo(ox + 4, oy - 6, hex("c08af0"), hex("8a4fc0")); R(ox + 3, oy - 2, 2, 12, hex("ffd23f"))
+    -- islitas lejanas
+    cubo(30, 120, hex("fffefa"), hex("e0e4ee")); cubo(40, 125, hex("ffd23f"), hex("c99a20"))
+    cubo(168, 118, hex("f2dc95"), hex("d8b86a")); cubo(178, 113, hex("7fefff"), hex("49c6e6"))
+    titulo("CUBOLANDIA", 6, 3, { hex("ff6b6b"), hex("ffa94d"), hex("ffd23f"), hex("69db7c"), hex("4dabf7"), hex("b197fc") })
+    titulo("MAXIMOT", 32, 4, hex("ffffff"))
+    pie()
+end
+
 -- ---------------------------------------------------------- guardar
 -- (antes) local orden = { "maxitron", "kartsmaximot", "saltomaximot", "galaxiamaximot", "excavabot", "minerogalactico", "aspirabot", "nevabot", "comandomaximot", "maxiaventura" }
 -- (antes) local orden = { "maxitron", "kartsmaximot", "saltomaximot", "galaxiamaximot", "excavabot", "minerogalactico", "aspirabot", "nevabot", "comandomaximot", "maxiaventura", "princesaaurora" }
-local orden = { "maxitron", "kartsmaximot", "saltomaximot", "galaxiamaximot", "excavabot", "minerogalactico", "aspirabot", "nevabot", "comandomaximot", "maxiaventura", "princesaaurora", "robofabrica" }
+-- (antes) local orden = { "maxitron", "kartsmaximot", "saltomaximot", "galaxiamaximot", "excavabot", "minerogalactico", "aspirabot", "nevabot", "comandomaximot", "maxiaventura", "princesaaurora", "robofabrica" }
+local orden = { "maxitron", "kartsmaximot", "saltomaximot", "galaxiamaximot", "excavabot", "minerogalactico", "aspirabot", "nevabot", "comandomaximot", "maxiaventura", "princesaaurora", "robofabrica", "raizprofunda", "cubolandia" }
 local guardadas = {}
 
 function love.load()
