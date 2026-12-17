@@ -7919,7 +7919,10 @@ function Mina.generar(nodo)
     local de = (save.galaxia or 1) * 1000 + save.sector
     if save.cofresMinaDe ~= de then save.cofresMinaDe, save.cofresMina = de, ";" end
     local g = love.math.newRandomGenerator((nodo.semilla or 1) + 777)
-    local cuantos = 1 + ((nodo.prof or 0) >= 150 and 1 or 0) + (nodo.gigante and 3 or 0) + (nodo.cometa and 1 or 0)
+    -- local cuantos = 1 + ((nodo.prof or 0) >= 150 and 1 or 0) + (nodo.gigante and 3 or 0) + (nodo.cometa and 1 or 0)   (antes)
+    -- (idea de Maximo) en los COMETAS hay MUCHOS cofres: 6 en un cometa, 10 en el HALLEY
+    local halley = nodo.cometa and nodo.tc and nodo.tc.id == "halley"
+    local cuantos = 1 + ((nodo.prof or 0) >= 150 and 1 or 0) + (nodo.gigante and 3 or 0) + (nodo.cometa and (halley and 9 or 5) or 0)
     local cand = {}
     local arenaA, arenaB = m.robot and m.robot.a0 - 1 or -1, m.robot and m.robot.piso or -1
     for r = SUP + 8, m.prof - 8 do
@@ -7939,6 +7942,9 @@ function Mina.generar(nodo)
         local epi = leg + min(0.3, d / 1200)
         local rar = epi + 0.3
         local r = (x < leg) and 4 or ((x < epi) and 3 or ((x < rar) and 2 or 1))
+        -- (idea de Maximo) en el HALLEY no hay comunes: salen RAROS y EPICOS, y rara vez LEGENDARIO (6%)
+        if halley then r = (x < 0.06) and 4 or ((x < 0.45) and 3 or 2)
+        elseif nodo.cometa and r == 1 and x < 0.6 then r = 2 end   -- en los otros cometas casi no hay comunes
         if not Taller.CM.tomado(nodo, k) then m.cofres[#m.cofres + 1] = {c = p[1], r = p[2], rar = r, k = k} end
     end
     return m
@@ -8651,12 +8657,17 @@ end
 -- Taller.NV = {VER = 11}   (antes)
 -- Taller.NV = {VER = 12}   (antes)
 -- Taller.NV = {VER = 13}   (antes)
-Taller.NV = {VER = 14}
+-- Taller.NV = {VER = 14}   (antes)
+Taller.NV = {VER = 15}
 local function nvRoca(x, y)
     color({0.25, 0.1, 0.15}); love.graphics.rectangle("fill", x - 4, y - 4, 8, 8)
     color(C.rojo); love.graphics.rectangle("fill", x - 2, y - 2, 2, 2); love.graphics.rectangle("fill", x + 1, y + 1, 2, 1)
 end
 Taller.NV.LISTA = {
+    {v = 15, col = C.azul,     t = "COFRES EN LOS COMETAS",     d = "6 COFRES EN CADA COMETA Y 10 EN EL HALLEY",
+        i = function(x, y) Dib.cofreDibujo(x, y, RAREZAS[3].col, 0.5, false) end},
+    {v = 15, col = C.amarillo, t = "HALLEY: RAROS Y EPICOS",    d = "Y A VECES... UN COFRE LEGENDARIO!",
+        i = function(x, y) Dib.cofreDibujo(x, y, RAREZAS[4].col, 0.5, false) end},
     {v = 14, col = C.amarillo, t = "ACTUALIZACION 2.0!",        d = "PERKS NUEVOS, COMBOS Y TODO MAS RAPIDO",
         i = function(x, y) texto("2.0", x - 6, y - 2, 1, C.amarillo) end},
     {v = 14, col = C.verde,    t = "PERK REGENERA",             d = "SI NO TE PEGAN, TU ROBOT SE CURA SOLITO",
@@ -8747,7 +8758,8 @@ function Taller.NV.dibujar()
         texto(ch, 100 - textoAncho(tt) / 2 + textoAncho(tt:sub(1, k - 1)), 11 + floor(sin(tiempo * 5 + k * 0.5) * 1.5), 1, ARCOIRIS[(k + floor(tiempo * 4)) % 6 + 1])
     end
     -- textoCentro("MINERO GALACTICO  VERSION " .. Taller.NV.VER, 21, 1, C.gris)   (antes)
-    textoCentro("MINERO GALACTICO  VERSION 2.0", 21, 1, C.gris)   -- (2.0) la version que sale en el menu de la consola
+    -- textoCentro("MINERO GALACTICO  VERSION 2.0", 21, 1, C.gris)   -- (2.0) la version que sale en el menu de la consola   (antes)
+    textoCentro("MINERO GALACTICO  VERSION 2.1", 21, 1, C.gris)
     local s = G.nuevo.s
     for k = 1, Taller.NV.FILAS do
         local it = Taller.NV.LISTA[s + k]
@@ -9868,10 +9880,17 @@ function Dib.mina()
         return
     end
     local sx = floor(lg.transformPoint(resto, 0) + 0.5)
+    -- (arreglo, aviso de Maximo) el robot en la costura se cortaba con una linea: en cada mitad
+    -- se dibujaba solo en su lado. Ahora en cada mitad se pone del lado que se ve, y se ve completo.
+    local jx = j and j.x
     lg.setScissor(0, 0, max(0, sx), H)
+    if jx and jx < ancho / 2 then j.x = jx + ancho end   -- (arreglo) en la mitad izquierda (el final de la vuelta)
     G.camDib = cx; Gig.VU.dibBase()
+    if jx then j.x = jx end
     lg.setScissor(max(0, sx), 0, W, H)
+    if jx and jx > ancho / 2 then j.x = jx - ancho end   -- (arreglo) en la mitad derecha (el principio de la vuelta)
     G.camDib = cx - ancho; Gig.VU.dibBase()
+    if jx then j.x = jx end
     lg.setScissor()
     G.camDib = nil
 end

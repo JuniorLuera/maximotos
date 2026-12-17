@@ -5,7 +5,7 @@ Ideas de Maximoto100 y su papá.
 
 | Juego | Versión | Qué es |
 |---|---|---|
-| Minero Galáctico | 2.0 | Minería en planetas redondos, perks REGENERA/GASOLINERO/VELOZ y combos |
+| Minero Galáctico | 2.1 | Minería en planetas redondos, perks, combos y muchos cofres en los cometas |
 | Excavabot | 2.0 | Excava y vende minerales; radar, combo minero, cajas sorpresa y turbo taladro |
 | Salto Maximot | 2.0 | Plataformas: 3 mundos, 12 niveles y menú de mejoras |
 | Galaxia Maximot | 2.0 | Naves, aliens y jefes; impulso, crono, tormenta y cometa de la suerte |
