@@ -36,6 +36,7 @@ local P = {x = 96, y = 80, w = 8, h = 8, dir = 1, anim = 0, atk = 0, inv = 0, kb
 local ARTE, Lz, TIL, Q = {}, {}, {}, {}
 local Mundo, Maz, Area, Jug, Ene, Jefe, Proj, Part, Pick = {}, {}, {}, {}, {}, {}, {}, {}, {}
 local UI, Sav, Ent, Snd, Dib = {}, {}, {}, {}, {}
+local V2 = {super = 0, comboN = 0, comboT = -9}   -- (2.0) cosas nuevas de la ACTUALIZACION 2.0
 local ATLAS
 
 local function clamp(v, a, b) if v < a then return a elseif v > b then return b end return v end
@@ -783,6 +784,12 @@ S.chispa = {
     ".w.",
 }
 S.px = {"W"}
+-- (2.0) iconos de las MEJORAS de la tienda y la SUPER CHISPA
+S.v2_botas = {"........", ".kkk....", ".kbbk...", ".kbbk.kk", ".kbbbkck", "kbbbbbbk", "kwwwwwwk", ".kkkkkk."}
+S.v2_iman = {"kkk..kkk", "kwk..kwk", "krk..krk", "krk..krk", "krrkkrrk", "krrrrrrk", ".krrrrk.", "..kkkk.."}
+S.v2_rayo = {"....kkk.", "...kyYk.", "..kyYk..", ".kyyyyk.", "..kkyk..", "..kyk...", ".kyk....", ".kk....."}
+S.v2_trebol = {".kk..kk.", "kllkkllk", "kllllllk", ".kllllk.", "kllllllk", "kllkkllk", ".kk.kk..", "....k..."}
+S.v2_super = {"...y...", "..yYy..", "yyYWYyy", ".yYWYy.", "..yYy..", ".yy.yy.", "y.....y"}
 
 -- variantes de color por region para los enemigos
 local VARIANTE = {
@@ -1443,10 +1450,15 @@ local RASGOS = {
 
 local CUEVAS = {
     inicio = {npc = "abuelo", regalo = {"gemas", 20}, texto = "HOLA MAXI! SOY EL ROBOT ABUELO. EL REY SOMBRA SE LLEVO LAS 8 ESTRELLAS DEL VALLE. / LA PRIMERA MAZMORRA ESTA ARRIBA A LA IZQUIERDA, EN EL BOSQUE. / TOMA ESTAS GEMAS PARA LAS TIENDAS. MIRA EL MAPA CON X. SUERTE!"},
-    tienda1 = {npc = "tendero", tienda = {"corazones", "pocion", "bombas", "flechas"}},
-    tienda2 = {npc = "tendero", tienda = {"corazones", "bombas", "flechas", "pocion"}},
-    tienda3 = {npc = "tendero", tienda = {"pocion", "corazones", "flechas", "bombas"}},
-    tienda4 = {npc = "tendero", tienda = {"piezaT", "pocion", "bombas", "flechas"}},
+    -- tienda1 = {npc = "tendero", tienda = {"corazones", "pocion", "bombas", "flechas"}},   (antes)
+    -- tienda2 = {npc = "tendero", tienda = {"corazones", "bombas", "flechas", "pocion"}},   (antes)
+    -- tienda3 = {npc = "tendero", tienda = {"pocion", "corazones", "flechas", "bombas"}},   (antes)
+    -- tienda4 = {npc = "tendero", tienda = {"piezaT", "pocion", "bombas", "flechas"}},   (antes)
+    -- (2.0) cada tienda vende una MEJORA nueva
+    tienda1 = {npc = "tendero", tienda = {"corazones", "pocion", "bombas", "flechas", "v2botas"}},
+    tienda2 = {npc = "tendero", tienda = {"corazones", "bombas", "flechas", "pocion", "v2iman"}},
+    tienda3 = {npc = "tendero", tienda = {"pocion", "corazones", "flechas", "bombas", "v2suerte"}},
+    tienda4 = {npc = "tendero", tienda = {"piezaT", "pocion", "bombas", "flechas", "v2rayo"}},
     pieza1 = {npc = "abuelo", regalo = {"pieza", "pz1"}, texto = "ENCONTRASTE MI CUEVA SECRETA! TOMA ESTA PIEZA DE CORAZON. CON 4 PIEZAS GANAS UN CORAZON."},
     pieza2 = {npc = "abuelo", regalo = {"pieza", "pz2"}, texto = "UNA BOMBA ABRIO MI PUERTA! TE REGALO UNA PIEZA DE CORAZON."},
     pieza3 = {npc = "abuelo", regalo = {"pieza", "pz3"}, texto = "EL DESIERTO ES DURO. LLEVATE ESTA PIEZA DE CORAZON."},
@@ -1471,6 +1483,11 @@ local PRODUCTOS = {
     bombas = {nombre = "4 BOMBAS", precio = 15, icono = "i_bombas", requiere = "bombas"},
     flechas = {nombre = "10 FLECHAS", precio = 15, icono = "i_flecha", requiere = "arco"},
     piezaT = {nombre = "PIEZA DE CORAZON", precio = 100, icono = "pieza", unaVez = "pz8"},
+    -- (2.0) MEJORAS: se compran una vez y duran para siempre (se guardan como banderas)
+    v2botas = {nombre = "BOTAS VELOCES", precio = 60, icono = "v2_botas", unaVez = "v2botas", info = "CAMINAS MAS RAPIDO"},
+    v2iman = {nombre = "IMAN DE GEMAS", precio = 80, icono = "v2_iman", unaVez = "v2iman", info = "LAS GEMAS VIENEN A TI"},
+    v2suerte = {nombre = "TREBOL DE SUERTE", precio = 100, icono = "v2_trebol", unaVez = "v2suerte", info = "LOS ENEMIGOS SUELTAN MAS COSAS"},
+    v2rayo = {nombre = "RAYO DE ESPADA", precio = 150, icono = "v2_rayo", unaVez = "v2rayo", info = "CORAZONES LLENOS: LA ESPADA DISPARA"},
 }
 
 -- mazmorras: rejilla doble. Salas en posiciones pares, puertas entre ellas en impares.
@@ -2243,6 +2260,14 @@ function PF.magia(p, dt)
     if Proj.golpea(p.x, p.y, 3, 3, "magia", p.vx, p.vy) then Part.estallido(p.x, p.y, "c", 6); p.activo = false end
     if rnd() < 0.5 then Part.nueva(p.x, p.y, 0, 0, 0.25, "c", 1, 0) end
 end
+-- (2.0) RAYO DE ESPADA: sale de la espada cuando tus corazones estan llenos
+function PF.rayoesp(p, dt)
+    p.x = p.x + p.vx * dt; p.y = p.y + p.vy * dt
+    local ch = Area.tileEn(p.x, p.y)
+    if not Area.pasa(ch, "bala") or fuera(p) or p.t > 0.8 then Part.estallido(p.x, p.y, "Y", 5); p.activo = false; return end
+    if Proj.golpea(p.x, p.y, 3, p.dano, "espada", p.vx, p.vy) then Part.estallido(p.x, p.y, "y", 6); p.activo = false; return end
+    if rnd() < 0.4 then Part.nueva(p.x, p.y, 0, 0, 0.2, "Y", 1, 0) end
+end
 function PF.bomba(p, dt)
     if p.t >= 1.4 then p.activo = false; Proj.explotar(p.x, p.y) end
 end
@@ -2322,6 +2347,7 @@ function Proj.dibujar(ox, oy)
             elseif tp == "bumeran" then sprC((floor(p.t * 12) % 2 == 0) and "bum1" or "bum2", p.x + ox, p.y + oy)
             elseif tp == "fuego" or tp == "llama" then sprC((floor(p.t * 10) % 2 == 0) and "fuego1" or "fuego2", p.x + ox, p.y + oy)
             elseif tp == "magia" then sprC("magia", p.x + ox, p.y + oy)
+            elseif tp == "rayoesp" then sprC("chispa", p.x + ox, p.y + oy, false, (floor(p.t * 16) % 2 == 0) and 3 or 2)   -- (2.0)
             elseif tp == "bomba" then
                 sprC((p.t > 0.9 and floor(p.t * 12) % 2 == 0) and "bomba2" or "bomba1", p.x + ox, p.y + oy)
             elseif tp == "explosion" then
@@ -2354,12 +2380,18 @@ function Pick.nuevo(tipo, x, y, vida)
 end
 function Pick.limpiar() for i = #Pick.lista, 1, -1 do Pick.lista[i] = nil end end
 local PK_SPR = {gema = "gema", gemaAzul = "gemaAzul", gemaRoja = "gemaRoja", corazon = "cor_lleno", bombas = "i_bombas", flechas = "i_flecha",
-    llave = "i_llave", contenedor = "contenedor", pieza = "pieza", estrella = "estrella"}
+    llave = "i_llave", contenedor = "contenedor", pieza = "pieza", estrella = "estrella", superchispa = "v2_super"}   -- (2.0) + SUPER CHISPA
+V2.GEMAS = {gema = true, gemaAzul = true, gemaRoja = true}
 function Pick.actualizar(dt)
     local l = Pick.lista
     for i = #l, 1, -1 do
         local k = l[i]
         k.t = k.t + dt
+        if V2.iman and V2.GEMAS[k.tipo] and not k.llevado and not k.tomado then   -- (2.0) IMAN DE GEMAS
+            local dx, dy = P.x + 4 - k.x, P.y + 4 - k.y
+            local d2 = dx * dx + dy * dy
+            if d2 < 45 * 45 and d2 > 1 then local d = sqrt(d2); k.x = k.x + dx / d * 95 * dt; k.y = k.y + dy / d * 95 * dt end
+        end
         if k.tomado or (k.vida and k.t > k.vida and not k.llevado) then table.remove(l, i)
         elseif not k.llevado and not k.abierto and k.t > 0.25 and Jug.toca(k.x - 5, k.y - 5, 10, 10) then Pick.tomar(k) end
     end
@@ -2394,6 +2426,10 @@ function Pick.tomar(k)
         Sav.guardar()
     elseif t == "pieza" then Jug.pieza(k.flag)
     elseif t == "estrella" then Jug.estrella(G.area.n)
+    elseif t == "superchispa" then   -- (2.0) SUPER CHISPA: 8 segundos invencible, rapido y los enemigos que tocas reciben golpe
+        V2.super = 8
+        Snd.sonar(SFX.secreto)
+        UI.pista("SUPER CHISPA! ERES INVENCIBLE UN RATO", 2.5)
     end
 end
 function Pick.dibujar(ox, oy)
@@ -2406,7 +2442,8 @@ function Pick.dibujar(ox, oy)
                 lg.setColor(1, 1, 1, 1)
                 if k.tipo == "cofre" then sprC(k.abierto and "cofreA" or "cofre", k.x + ox, k.y + oy)
                 else
-                    local bob = (k.tipo == "estrella" or k.tipo == "contenedor" or k.tipo == "llave") and floor(sin(k.t * 4) * 2) or 0
+                    -- local bob = (k.tipo == "estrella" or k.tipo == "contenedor" or k.tipo == "llave") and floor(sin(k.t * 4) * 2) or 0   (antes)
+            local bob = (k.tipo == "estrella" or k.tipo == "contenedor" or k.tipo == "llave" or k.tipo == "superchispa") and floor(sin(k.t * 4) * 2) or 0   -- (2.0)
                     sprC(PK_SPR[k.tipo], k.x + ox, k.y + oy + bob)
                     if k.tipo == "estrella" and floor(k.t * 6) % 3 == 0 then sprC("chispa", k.x + ox + 6, k.y + oy - 5 + bob) end
                 end
@@ -2474,6 +2511,12 @@ function Jug.atacar()
     G.cuentaAtaques = (G.cuentaAtaques or 0) + 1
     Snd.sonar(SFX.espada)
     Jug.golpeEspada()
+    -- (2.0) RAYO DE ESPADA (mejora de la tienda): con los corazones llenos la espada lanza un rayo
+    if flag("v2rayo") and save.vida >= save.corMax and Proj.cuenta("rayoesp") == 0 then
+        local dx, dy = DX[P.dir], DY[P.dir]
+        Proj.nuevo("rayoesp", P.x + 4 + dx * 8, P.y + 4 + dy * 8, dx * 170, dy * 170, true, save.it.espada2 and 2 or 1)
+        Snd.sonar(SFX.magia)
+    end
 end
 function Jug.golpeEspada()
     local x, y, w, h = Jug.cajaEspada()
@@ -2594,7 +2637,9 @@ function Jug.actualizar(dt)
     if e.arriba then vy = vy - 1 end
     if e.abajo then vy = vy + 1 end
     if vx ~= 0 and vy ~= 0 then vx, vy = vx * 0.7071, vy * 0.7071 end
-    local vel = 62
+    -- local vel = 62   (antes)
+    local vel = flag("v2botas") and 74 or 62   -- (2.0) BOTAS VELOCES
+    if V2.super > 0 then vel = vel * 1.25 end   -- (2.0) SUPER CHISPA
     if P.atk > 0.04 then vel = 0 elseif P.carga > 0.1 then vel = 38 end
     P.movio = false
     if vx ~= 0 or vy ~= 0 then
@@ -2674,6 +2719,7 @@ end
 
 function Jug.danar(d, fx, fy)
     if P.inv > 0 or P.dios or G.celebra or G.scroll or G.fade or G.estado ~= "juego" then return end
+    if V2.super > 0 then return end   -- (2.0) SUPER CHISPA: nada te hace dano
     if save.dif == 1 then d = max(1, ceil(d / 2)) end
     if save.it.escudo then d = max(1, floor(d / 2)) end   -- ESCUDO ECO
     save.vida = save.vida - d
@@ -2914,7 +2960,10 @@ function Ene.actualizar(dt)
             else
                 IA[e.tipo](e, dt)
             end
-            if not e.oculto and e.aturdido <= 0 and Jug.toca(e.x, e.y, e.w, e.h) then Jug.danar(e.dano, e.x + e.w / 2, e.y + e.h / 2) end
+            -- if not e.oculto and e.aturdido <= 0 and Jug.toca(e.x, e.y, e.w, e.h) then Jug.danar(e.dano, e.x + e.w / 2, e.y + e.h / 2) end   (antes)
+            if not e.oculto and V2.super > 0 and Jug.toca(e.x, e.y, e.w, e.h) then   -- (2.0) con SUPER CHISPA los enemigos que tocas reciben golpe
+                Ene.herir(e, 2, "giro", e.x + e.w / 2 - P.x - 4, e.y + e.h / 2 - P.y - 4)
+            elseif not e.oculto and e.aturdido <= 0 and Jug.toca(e.x, e.y, e.w, e.h) then Jug.danar(e.dano, e.x + e.w / 2, e.y + e.h / 2) end
         end
     end
     local j = 0
@@ -2956,7 +3005,11 @@ function Ene.matar(e)
         UI.pista("VENCISTE AL MINI JEFE!", 2)
         return
     end
+    V2.combo(cx, cy)   -- (2.0) COMBO
     local r = rnd()
+    local suerte = flag("v2suerte")
+    if rnd() < (suerte and 0.06 or 0.03) then Pick.nuevo("superchispa", cx, cy, 8); return end   -- (2.0) SUPER CHISPA (rara)
+    if suerte then r = r * 0.7 end   -- (2.0) TREBOL DE SUERTE: sueltan mas cosas
     local pc = (save.dif == 1) and 0.22 or 0.12
     if r < pc then Pick.nuevo("corazon", cx, cy, 8)
     elseif r < pc + 0.25 then Pick.nuevo("gema", cx, cy, 8)
@@ -3911,7 +3964,8 @@ function UI.comprar()
     local id = tn.lista[tn.sel]
     local p = PRODUCTOS[id]
     if p.requiere and not save.it[p.requiere] then UI.tiendaMsg("AUN NO TIENES CON QUE USARLO"); Snd.sonar(SFX.no); return end
-    if p.unaVez and flag(p.unaVez) then UI.tiendaMsg("YA NO QUEDAN"); Snd.sonar(SFX.no); return end
+    -- if p.unaVez and flag(p.unaVez) then UI.tiendaMsg("YA NO QUEDAN"); Snd.sonar(SFX.no); return end   (antes)
+    if p.unaVez and flag(p.unaVez) then UI.tiendaMsg(p.info and "YA ES TUYA!" or "YA NO QUEDAN"); Snd.sonar(SFX.no); return end   -- (2.0)
     if id == "pocion" and save.pociones >= 3 then UI.tiendaMsg("YA LLEVAS 3 POCIONES"); Snd.sonar(SFX.no); return end
     if id == "corazones" and save.vida >= save.corMax then UI.tiendaMsg("TUS CORAZONES YA ESTAN LLENOS"); Snd.sonar(SFX.no); return end
     if id == "bombas" and save.bombas >= save.maxBombas then UI.tiendaMsg("YA NO TE CABEN MAS BOMBAS"); Snd.sonar(SFX.no); return end
@@ -3922,7 +3976,9 @@ function UI.comprar()
     elseif id == "pocion" then save.pociones = save.pociones + 1; if not save.eq then save.eq = "pocion" end
     elseif id == "bombas" then save.bombas = min(save.maxBombas, save.bombas + 4)
     elseif id == "flechas" then save.flechas = min(save.maxFlechas, save.flechas + 10)
-    elseif id == "piezaT" then G.estado = "juego"; Jug.pieza(p.unaVez); return end
+    elseif id == "piezaT" then G.estado = "juego"; Jug.pieza(p.unaVez); return
+    elseif p.info then marcar(p.unaVez); V2.revisar()   -- (2.0) MEJORA comprada: dura para siempre
+    end
     UI.tiendaMsg("GRACIAS! COMPRASTE " .. p.nombre)
     Snd.sonar(SFX.acepta)
     G.compras = (G.compras or 0) + 1
@@ -3998,6 +4054,7 @@ function Juego.actualizar(dt)
         if G.cuevaHablar <= 0 then G.cuevaHablar = nil; Cueva.hablar(); return end
     end
     Ent.leer()
+    V2.paso(dt)   -- (2.0)
     Jug.actualizar(dt)
     if G.estado ~= "juego" or G.fade or G.scroll then return end
     Proj.actualizar(dt)
@@ -4036,6 +4093,7 @@ function Dib.escena()
         Jug.dibujar(ox, oy)
         Proj.dibujar(ox, oy)
         Part.dibujar(ox, oy)
+        V2.dibujar(ox, oy)   -- (2.0) textos de COMBO
     end
     lg.setColor(1, 1, 1, 1)
     Dib.hud()
@@ -4172,20 +4230,24 @@ function Dib.tienda()
     textoC("TIENDA DEL ROBOT", 100, 44, 1, "y")
     for i, id in ipairs(tn.lista) do
         local p = PRODUCTOS[id]
-        local y = 56 + (i - 1) * 18
+        -- local y = 56 + (i - 1) * 18   (antes: 4 cosas)
+        local y = 54 + (i - 1) * 15   -- (2.0) 5 cosas por tienda
         local puede = not p.requiere or save.it[p.requiere]
         local agotado = p.unaVez and flag(p.unaVez)
-        if i == tn.sel then color("P"); rect(20, y - 2, 160, 16); color("y"); rect(20, y - 2, 2, 16) end
+        -- if i == tn.sel then color("P"); rect(20, y - 2, 160, 16); color("y"); rect(20, y - 2, 2, 16) end   (antes)
+        if i == tn.sel then color("P"); rect(20, y - 2, 160, 14); color("y"); rect(20, y - 2, 2, 14) end   -- (2.0)
         lg.setColor(1, 1, 1, (puede and not agotado) and 1 or 0.35)
         sprC(p.icono, 31, y + 6)
         spr("gema", 146, y + 2)
         texto(puede and p.nombre or "???", 42, y + 4, 1, (puede and not agotado) and "w" or "g")
         texto(agotado and "-" or num(p.precio), 154, y + 4, 1, "y")
     end
-    if tn.msg and tn.msgT > 0 then textoC(tn.msg, 100, 132, 1, "c")
+    local pSel = PRODUCTOS[tn.lista[tn.sel]]
+    if tn.msg and tn.msgT > 0 then textoC(tn.msg, 100, 133, 1, "c")
+    elseif pSel.info and not flag(pSel.unaVez) then textoC(pSel.info, 100, 133, 1, "c")   -- (2.0) que hace la MEJORA
     else
-        lg.setColor(1, 1, 1, 1); spr("gema", 70, 130)
-        texto("TIENES", 40, 132, 1, "w"); texto(num(save.gemas), 78, 132, 1, "y"); texto("GEMAS", 96, 132, 1, "w")
+        lg.setColor(1, 1, 1, 1); spr("gema", 70, 131)
+        texto("TIENES", 40, 133, 1, "w"); texto(num(save.gemas), 78, 133, 1, "y"); texto("GEMAS", 96, 133, 1, "w")
     end
     textoC("A COMPRAR    B SALIR", 100, 148, 1, "u")
 end
@@ -4441,6 +4503,7 @@ function Dib.titulo()
         textoC("A SI      B NO", 100, 103, 1, "y")
     end
     textoC("A JUGAR    X BORRAR    SELECT+START SALIR", 100, 186, 1, "u")
+    texto("V2.0", 181, 2, 1, "u")   -- (2.0)
 end
 function Dib.dificultad()
     lg.setColor(1, 1, 1, 1)
@@ -4650,7 +4713,8 @@ function Ent.leer()
     local e = G.ent
     local a = kd("z") or kd("space")
     local ar, ab, iz, de = kd("up"), kd("down"), kd("left"), kd("right")
-    local sticks = love.joystick.getJoysticks()
+    -- local sticks = love.joystick.getJoysticks()   (antes: una tabla nueva cada cuadro)
+    local sticks = V2.sticks   -- (2.0) lista guardada; cambia solo al conectar o quitar un control
     for i = 1, #sticks do
         local js = sticks[i]
         if js:isGamepad() then
@@ -4668,7 +4732,8 @@ function Ent.leer()
 end
 local function selectApretado()
     if kd("escape") then return true end
-    local sticks = love.joystick.getJoysticks()
+    -- local sticks = love.joystick.getJoysticks()   (antes)
+    local sticks = V2.sticks   -- (2.0)
     for i = 1, #sticks do if sticks[i]:isGamepad() and sticks[i]:isGamepadDown("back") then return true end end
     return false
 end
@@ -4829,6 +4894,50 @@ end
 -- =====================================================================
 -- LOVE: cargar, actualizar, dibujar
 -- =====================================================================
+-- =====================================================================
+-- (2.0) ACTUALIZACION 2.0: SUPER CHISPA, COMBO, MEJORAS de la tienda
+-- =====================================================================
+V2.sticks = {}
+function V2.revisarSticks() V2.sticks = love.joystick.getJoysticks() end
+function love.joystickadded() V2.revisarSticks() end
+function love.joystickremoved() V2.revisarSticks() end
+V2.revisarSticks()
+function V2.revisar() V2.iman = save and save.f.v2iman or false end
+V2.COLS = {"y", "c", "m", "l", "Y"}
+V2.TXT = {}   -- textos de COMBO ya armados (no se crean cada vez)
+V2.flot = {s = nil, t = 0, x = 0, y = 0, col = "y"}
+function V2.paso(dt)
+    V2.revisar()
+    if V2.super > 0 then
+        V2.super = max(0, V2.super - dt)
+        if rnd() < 0.6 then
+            local a = rnd() * pi * 2
+            Part.nueva(P.x + 4 + cos(a) * 6, P.y + 4 + sin(a) * 6, cos(a) * 12, sin(a) * 12 - 10, 0.35, V2.COLS[rnd(#V2.COLS)], 1, 0)
+        end
+        if V2.super == 0 then UI.pista("SE ACABO LA SUPER CHISPA", 1.5) end
+    end
+    if V2.flot.t > 0 then V2.flot.t = V2.flot.t - dt; V2.flot.y = V2.flot.y - 14 * dt end
+end
+-- vences enemigos seguidos (menos de 2.5 seg entre uno y otro): COMBO X3, X4... y gemas de premio
+function V2.combo(x, y)
+    if G.t - V2.comboT < 2.5 then V2.comboN = V2.comboN + 1 else V2.comboN = 1 end
+    V2.comboT = G.t
+    local n = V2.comboN
+    if n >= 3 then
+        local k = min(n, 30)
+        local t = V2.TXT[k]
+        if not t then t = "COMBO X" .. k .. "!"; V2.TXT[k] = t end
+        local f = V2.flot
+        f.s, f.t, f.x, f.y, f.col = t, 1.1, clamp(x - floor(textoAncho(t, 1) / 2), 2, PW - textoAncho(t, 1) - 2), max(2, y - 12), V2.COLS[(k - 3) % #V2.COLS + 1]
+        Pick.nuevo((n >= 6) and "gemaAzul" or "gema", x, y - 6, 8)
+        Part.estallido(x, y, "Y", 8)
+    end
+end
+function V2.dibujar(ox, oy)
+    local f = V2.flot
+    if f.t > 0 and f.s then textoB(f.s, floor(f.x) + ox, floor(f.y) + oy, 1, f.col, "x") end
+end
+
 function love.load()
     lg.setDefaultFilter("nearest", "nearest")
     love.graphics.setLineStyle("rough")

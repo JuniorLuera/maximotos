@@ -2899,6 +2899,7 @@ end
 -- un paso del jugador. inp = {izq, der, saltar (mantenido), saltoPulsado, correr}
 local function pasoJugador(p, inp, dt, ev)
     local dir = (inp.der and 1 or 0) - (inp.izq and 1 or 0)
+    if (p.paredT or 0) > 0 then p.paredT = p.paredT - dt; dir = p.paredDir end   -- (2.0) SALTO EN PARED: un momentito sales despedido
     local vmax = inp.correr and FIS.corre or FIS.camina
     if (p.zapatos or 0) > 0 then vmax = vmax * 1.35 end   -- MaximotOS: SUPER ZAPATOS
     vmax = vmax * (p.velX or 1)   -- MaximotOS: habilidad del personaje (DINO corre mas)
@@ -2931,6 +2932,12 @@ local function pasoJugador(p, inp, dt, ev)
     elseif p.buffer > 0 and not p.suelo and p.nadar then   -- MaximotOS: en el agua nadas (saltas en el aire)
         p.vy = -FIS.doble * 0.7; p.buffer = 0; p.cortado = false; p.resorteo = false
         ev.salto = "doble"
+    elseif p.buffer > 0 and not p.suelo and p.pared and NV.paredJunto(p) ~= 0 then   -- (2.0) SALTO EN PARED (mejora)
+        local lado = NV.paredJunto(p)
+        p.vy = -FIS.salto * 0.92 * (p.saltoX or 1); p.vx = -lado * FIS.corre
+        p.paredT, p.paredDir, p.mira = 0.14, -lado, -lado
+        p.buffer = 0; p.cortado = false; p.resorteo = false; p.dobleUsado = false
+        ev.salto = "doble"
     -- elseif p.buffer > 0 and not p.suelo and p.poder == "propulsor" and not p.dobleUsado then
     elseif p.buffer > 0 and not p.suelo and (p.poder == "propulsor" or p.dobleSiempre) and not p.dobleUsado then
         p.vy = -FIS.doble; p.dobleUsado = true; p.buffer = 0; p.cortado = false; p.resorteo = false
@@ -2957,7 +2964,7 @@ local function pasoJugador(p, inp, dt, ev)
     if p.machucon then p.vx = 0; p.vy = 340 end   -- MaximotOS: MACHUCON (abajo en el aire): cae rapido y rompe
     moverCuerpo(p, dt, ev)
     p.suelo = ev.suelo
-    if ev.suelo then p.resorteo = false end
+    if ev.suelo then p.resorteo = false; p.combo = 0 end   -- (2.0) al pisar el suelo se acaba el COMBO
     if ev.resorte then
         p.vy = -FIS.resorte; p.suelo = false; p.resorteo = true; p.coyote = 0
     end
@@ -2977,6 +2984,7 @@ local function porDefecto()
         s.niveles[i] = {hecho = false, gemas = {false, false, false}, mejor = 0, secreto = false, estrellas = {false, false, false}}
     end
     s.armas, s.vistas = {}, {}   -- MaximotOS: armas compradas y armas ya encontradas (s.arma = la que llevas)
+    s.mejoras = {}   -- (2.0) MEJORAS compradas en el menu MEJORAS
     return s
 end
 
@@ -3048,6 +3056,7 @@ local function cargarGuardado()
     save.omega = d.omega == true   -- MaximotOS: ya venciste a OMEGA VOLTIO
     save.omegaVeces = entero(d.omegaVeces, 0, 9999, 0)
     NV.cargarArmas(d)   -- MaximotOS: armas (los guardados viejos no las traen)
+    NV.cargarMejoras(d)   -- (2.0) MEJORAS (los guardados viejos no las traen: quedan vacias)
     if type(d.niveles) == "table" then
         for i = 1, #NIVELES do
             local n = d.niveles[i]
@@ -3150,6 +3159,7 @@ local function aplicarHabilidad(p)
     p.jetMax, p.jetFuel = h.jet, h.jet
     if h.escudo then p.escudo = true end
     NV.aplicarArma(p)   -- MaximotOS: el arma que elegiste en ARMAS
+    NV.aplicarMejoras(p)   -- (2.0) MEJORAS compradas
 end
 -- y cada mundo tiene su power-up (sale de los bloques X, a veces en vez del doble salto)
 local PODER_MUNDO = {"zapatos", "iman", "paraguas", "traje", "jetpack"}
@@ -3749,6 +3759,7 @@ local function tocarEnemigo(e, dt)
         j.machucon = false   -- MaximotOS
         sonar(SFX.pisar)
         chispazo(e.x + 4, e.y + 3, 8)
+        NV.combo(e)   -- (2.0) COMBO de pisotones y PISOTON DE ORO
     else
         danar()
     end
@@ -5144,8 +5155,13 @@ local function actualizarJuego(dt)
     end
     if nivel.puertaTesoro and chocan(j, nivel.puertaTesoro) then entrarTesoro(); return end
     -- brillito junto a los bloques invisibles (pista chiquita)
+    --[==[ (antes) creaba una tabla vacia y una lista de color en cada cuadro
     for _, q in ipairs(nivel.qs or {}) do
         if q.pista and (nivel.mapa[q.r][q.c] == "Q" or nivel.mapa[q.r][q.c] == "W") and math.abs(j.x - q.x) < 50 and rnd() < 0.02 then chispazo(q.x + 5, q.y + 5, 1, {C.blanco}) end
+    end
+    ]==]
+    for _, q in ipairs(nivel.qs or NV.VACIO) do   -- (2.0) sin tablas nuevas cada cuadro
+        if q.pista and (nivel.mapa[q.r][q.c] == "Q" or nivel.mapa[q.r][q.c] == "W") and math.abs(j.x - q.x) < 50 and rnd() < 0.02 then chispazo(q.x + 5, q.y + 5, 1, NV.COL_BLANCO) end
     end
     -- if nivel.puertaSecreta and chocan(j, nivel.puertaSecreta) then entrarSalaSecreta(); return end
     if nivel.puertaSecreta and chocan(j, nivel.puertaSecreta) and not NV.portalCerrado() then entrarSalaSecreta(); return end   -- MaximotOS
@@ -5903,6 +5919,82 @@ function NV.accionArmas(a)
     end
 end
 
+-- =====================================================================
+-- (2.0) ACTUALIZACION 2.0: MEJORAS (se compran con chispas y duran para siempre),
+--       SALTO EN PARED, COMBO de pisotones y PISOTON DE ORO
+-- =====================================================================
+NV.MEJORAS = {
+    {id = "iman", spr = "iman", nombre = "IMAN DE CHISPAS", txt = "LAS CHISPAS CERCA VIENEN A TI", costo = 300},
+    {id = "pared", spr = "zapatos", nombre = "SALTO EN PARED", txt = "PEGADO A UNA PARED EN EL AIRE: A", costo = 500},
+    {id = "oro", spr = "estrella", nombre = "PISOTON DE ORO", txt = "CADA ENEMIGO PISADO: +2 CHISPAS", costo = 400},
+    {id = "escudo", spr = "escudo", nombre = "ESCUDO INICIAL", txt = "EMPIEZAS CADA NIVEL CON ESCUDO", costo = 800},
+}
+menu.mejoras = 1
+for _, m in ipairs(NV.MEJORAS) do m.costoTxt = m.costo .. " CHISPAS" end   -- se arma una vez
+NV.colCombo = {C.amarillo, C.naranja, C.blanco}
+NV.VACIO, NV.COL_BLANCO = {}, {C.blanco}   -- (2.0) tablas fijas (antes se creaban cada cuadro)
+
+function NV.cargarMejoras(d)
+    save.mejoras = save.mejoras or {}
+    for _, m in ipairs(NV.MEJORAS) do
+        if type(d.mejoras) == "table" and d.mejoras[m.id] == true then save.mejoras[m.id] = true end
+    end
+end
+
+function NV.aplicarMejoras(p)
+    local m = save and save.mejoras
+    if not m then return end
+    if m.iman then p.imanChico = true end
+    if m.escudo then p.escudo = true end
+    p.pared = m.pared == true
+    p.pisotonOro = m.oro == true
+end
+
+-- -1 = pared a la izquierda, 1 = a la derecha, 0 = no hay pared pegada
+function NV.paredJunto(p)
+    if hayColision(p.x - 1.5, p.y + 1, p.w, p.h - 3) then return -1 end
+    if hayColision(p.x + 1.5, p.y + 1, p.w, p.h - 3) then return 1 end
+    return 0
+end
+
+-- pisaste un enemigo sin tocar el suelo: COMBO X2, X3... cada vez da mas chispas
+NV.TXT_COMBO = {}
+function NV.combo(e)
+    j.combo = (j.combo or 0) + 1
+    local extra = j.pisotonOro and 2 or 0
+    if j.combo >= 2 then
+        extra = extra + j.combo
+        local n = math.min(j.combo, 20)
+        local t = NV.TXT_COMBO[n]
+        if not t then t = "COMBO X" .. n .. "!"; NV.TXT_COMBO[n] = t end
+        flotante(t, e.x - 14, e.y - 10, NV.colCombo[(n - 2) % 3 + 1])
+        chispazo(e.x + 4, e.y + 3, 6 + n, NV.colCombo)
+        if j.combo >= 3 then temblor = math.max(temblor, 0.08) end
+    end
+    if extra > 0 then
+        run.chispas = run.chispas + extra
+        if extra >= 2 and j.combo < 2 then flotante("+2", e.x, e.y - 8, C.amarillo) end
+    end
+end
+
+function NV.accionMejoras(a)
+    local n = #NV.MEJORAS
+    if a == "arriba" then menu.mejoras = (menu.mejoras - 2) % n + 1; sonar(SFX.menu)
+    elseif a == "abajo" then menu.mejoras = menu.mejoras % n + 1; sonar(SFX.menu)
+    elseif a == "atras" or a == "start" then estado = "titulo"; sonar(SFX.menu)
+    elseif a == "aceptar" then
+        local it = NV.MEJORAS[menu.mejoras]
+        if save.mejoras[it.id] then sonar(SFX.menu)
+        elseif save.chispas >= it.costo then
+            save.chispas = save.chispas - it.costo
+            save.mejoras[it.id] = true
+            sonar(SFX.compra); guardar()
+        else
+            sonar(SFX.golpe)
+        end
+    end
+end
+
 -- ------------------------------------------------------------------ menus y controles
 local ultimo = {}
 local mapaNodos = {}
@@ -6003,7 +6095,8 @@ end
 
 -- local TITULO_OPS = {"JUGAR", "COLORES", "AJUSTES", "SALIR"}   (antes)
 -- local TITULO_OPS = {"JUGAR", "TORRE OMEGA", "COLORES", "AJUSTES", "SALIR"}   -- MaximotOS: TORRE OMEGA   (antes)
-local TITULO_OPS = {"JUGAR", "TORRE OMEGA", "ARMAS", "COLORES", "AJUSTES", "SALIR"}   -- MaximotOS: + ARMAS
+-- local TITULO_OPS = {"JUGAR", "TORRE OMEGA", "ARMAS", "COLORES", "AJUSTES", "SALIR"}   -- MaximotOS: + ARMAS (antes)
+local TITULO_OPS = {"JUGAR", "TORRE OMEGA", "ARMAS", "MEJORAS", "COLORES", "AJUSTES", "SALIR"}   -- (2.0) + MEJORAS
 local AJUSTES_OPS = {"SONIDO", "BORRAR PROGRESO", "VOLVER"}
 local PAUSA_OPS = {"SEGUIR", "REINICIAR NIVEL", "SALIR AL MAPA"}
 
@@ -6026,6 +6119,7 @@ local function accion(a)
             elseif op == "TORRE OMEGA" then   -- MaximotOS
                 if NV.omegaAbierta() then NV.iniciarOmega() else sonar(SFX.golpe) end
             elseif op == "ARMAS" then estado = "armas"   -- MaximotOS
+            elseif op == "MEJORAS" then estado = "mejoras"   -- (2.0)
             elseif op == "COLORES" then estado = "colores"
             elseif op == "AJUSTES" then estado = "ajustes"; menu.borrar = 0
             elseif op == "SALIR" then love.event.quit() end
@@ -6104,6 +6198,8 @@ local function accion(a)
         end
     elseif estado == "armas" then   -- MaximotOS
         NV.accionArmas(a)
+    elseif estado == "mejoras" then   -- (2.0)
+        NV.accionMejoras(a)
     end
 end
 
@@ -7857,8 +7953,10 @@ local function dibujarTitulo()
         -- MaximotOS: 5 opciones (TORRE OMEGA): un poco mas juntas para que quepan
         -- local y = 62 + (i - 1) * 12   (antes)
         -- panel(56, y, 88, 11, sel and C.amarillo or C.oscuro)
-        local y = 61 + (i - 1) * 10   -- MaximotOS: 6 opciones (ARMAS)
-        panel(56, y, 88, 9, sel and C.amarillo or C.oscuro)
+        -- local y = 61 + (i - 1) * 10   -- MaximotOS: 6 opciones (ARMAS) (antes)
+        -- panel(56, y, 88, 9, sel and C.amarillo or C.oscuro)   (antes)
+        local y = 61 + (i - 1) * 9   -- (2.0) 7 opciones (MEJORAS): un poquito mas juntas
+        panel(56, y, 88, 8, sel and C.amarillo or C.oscuro)
         y = y - 1
         if op == "TORRE OMEGA" and not NV.omegaAbierta() then
             textoCentro("OMEGA: GANA 5 RETOS", y + 3, 1, sel and C.amarillo or C.gris)
@@ -7873,6 +7971,7 @@ local function dibujarTitulo()
     textoCentro("AYUDA A MAXI A LLEGAR A SU TORRE!", 176, 1, C.blanco)
     -- antes: botones({{"+", "ELEGIR"}, {"A", "ACEPTAR"}}, 189)
     botones(NV.bl("+|ELEGIR|A|ACEPTAR"), 189)
+    texto("V2.0", 180, 2, 1, C.gris)   -- (2.0)
 end
 
 -- MaximotOS: menu ARMAS (comprar con chispas y elegir cual llevas a los niveles)
@@ -7903,6 +8002,30 @@ function NV.dibujarArmas()
     textoCentro(save.vistas[a.id] and a.txt or "???", 153, 1, C.cian)
     textoCentro("LLEVAS UNA EN CADA NIVEL", 165, 1, C.blanco)
     botones(NV.bl("+|ELEGIR|A|ACEPTAR|B|VOLVER"), 189)
+end
+
+-- (2.0) menu MEJORAS (desde el titulo)
+function NV.dibujarMejoras()
+    dibujarFondo(2, tiempo * 15)
+    color(C.negro, 0.55); love.graphics.rectangle("fill", 0, 0, W, 20)
+    textoCentro("MEJORAS", 3, 1, C.amarillo)
+    textoCentro(NV.num("CHISPAS ", save.chispas), 12, 1, C.blanco)
+    for k, m in ipairs(NV.MEJORAS) do
+        local y = 24 + (k - 1) * 31
+        local sel = k == menu.mejoras
+        local tuya = save.mejoras[m.id]
+        panel(6, y, 188, 28, sel and C.amarillo or (tuya and C.verde or C.oscuro))
+        love.graphics.setColor(1, 1, 1, 1)
+        love.graphics.draw(SPR[m.spr], 12, y + 6, 0, 2, 2)
+        texto(m.nombre, 34, y + 5, 1, C.blanco)
+        if tuya then texto("YA ES TUYA!", 34, y + 16, 1, C.verde)
+        else texto(m.costoTxt, 34, y + 16, 1, (save.chispas >= m.costo) and C.amarillo or C.gris) end
+    end
+    local m = NV.MEJORAS[menu.mejoras]
+    panel(6, 148, 188, 28, C.oscuro)
+    textoCentro(m.txt, 153, 1, C.cian)
+    textoCentro("DURAN PARA SIEMPRE", 165, 1, C.blanco)
+    botones(NV.bl("+|ELEGIR|A|COMPRAR|B|VOLVER"), 189)
 end
 
 local function dibujarColores()
@@ -8062,6 +8185,7 @@ function love.draw()
     elseif estado == "titulo" then dibujarTitulo()
     elseif estado == "colores" then dibujarColores()
     elseif estado == "armas" then NV.dibujarArmas()   -- MaximotOS
+    elseif estado == "mejoras" then NV.dibujarMejoras()   -- (2.0)
     elseif estado == "ajustes" then dibujarAjustes()
     elseif estado == "final" then dibujarFinal()
     end

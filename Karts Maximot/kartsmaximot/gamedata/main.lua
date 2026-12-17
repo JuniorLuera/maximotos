@@ -2081,9 +2081,11 @@ local function dibujarSprite(img, sx, sy, ss, clip, alfa, rot, flip)
     lg.setColor(1, 1, 1, alfa or 1)
     if sy > clip then
         if (rot or 0) ~= 0 then
-            lg.setScissor(0, 0, math.floor(W * RES + 0.5), math.max(0, math.floor(clip * RES)))
+            -- lg.setScissor(0, 0, math.floor(W * RES + 0.5), math.max(0, math.floor(clip * RES)))   (antes)
+            lg.setScissor(MX.tijX or 0, MX.tijY or 0, math.floor(W * RES + 0.5), math.max(0, math.floor(clip * RES)))   -- (2.0) dibujo directo
             lg.draw(ATLAS, img.q, sx, sy, rot, ss * (flip or 1), ss, iw / 2, ih)
-            lg.setScissor()
+            -- lg.setScissor()   (antes)
+            if MX.tijW then lg.setScissor(MX.tijX, MX.tijY, MX.tijW, MX.tijH) else lg.setScissor() end   -- (2.0)
             return
         end
         local vis = (clip - (sy - h)) / ss
@@ -2663,7 +2665,8 @@ local function cerebroIA(r, dt, P)
             local usar = false
             -- if o == "turbo" or o == "escudo" or o == "cohete" or o == "tormenta" then usar = rnd() < 0.5
             -- MaximotOS: cada estilo usa los objetos a su manera (antes la ESTRELLA nunca la usaban)
-            if o == "turbo" or o == "escudo" or o == "cohete" or o == "tormenta" or o == "estrella" then usar = rnd() < es.uso
+            -- if o == "turbo" or o == "escudo" or o == "cohete" or o == "tormenta" or o == "estrella" then usar = rnd() < es.uso   (antes)
+            if o == "turbo" or o == "escudo" or o == "cohete" or o == "tormenta" or o == "estrella" or o == "dorado" then usar = rnd() < es.uso   -- (2.0) TURBO DORADO
             elseif o == "resorte" then usar = rnd() < es.uso * 0.6 or r.tObj > 10
             elseif o == "iman" or o == "globo" then
                 usar = r.tObj > 12
@@ -2830,6 +2833,7 @@ local function fisica(r, c, dt, P)
                     r.turbo = math.max(r.turbo, MX.TURBO_NV[nv])   -- antes: ({0.5, 0.95, 1.5})[nv]
                     r.miniturbos = (r.miniturbos or 0) + 1
                     if r.humano then sonar("miniturbo") end
+                    if nv >= 4 and MX.V2 then MX.V2.ultra(r) end   -- (2.0) ULTRA TURBO
                 end
                 r.derrape, r.carga = 0, 0
             else
@@ -3632,6 +3636,7 @@ function MX.mapaCanvas(P, tam)
     local cv = lg.getCanvas()
     lg.push("all")
     lg.setCanvas(m.c)
+    lg.setScissor()   -- (2.0) con el dibujo directo hay tijera puesta; el mapa chiquito no la usa
     lg.clear(0, 0, 0, 0)
     lg.origin()
     lg.scale(RES, RES)
@@ -4878,13 +4883,18 @@ function MX.menuObjetos()
     dibujarFondoMenu(0.75)
     titulo("OBJETOS")
     for i, id in ipairs(ORDEN_ICONOS) do
-        local col, fila = (i - 1) % 5, math.floor((i - 1) / 5)
-        local x, y = 8 + col * 37, 24 + fila * 33
-        local cx = x + 17.5
+        -- local col, fila = (i - 1) % 5, math.floor((i - 1) / 5)   (antes)
+        -- local x, y = 8 + col * 37, 24 + fila * 33   (antes)
+        -- local cx = x + 17.5   (antes)
+        local col, fila = (i - 1) % 6, math.floor((i - 1) / 6)   -- (2.0) 16 objetos: 6 por fila
+        local x, y = 8 + col * 31, 24 + fila * 33
+        local cx = x + 14.5
         local sel = i == G.sel
         local ab = MX.objAbierto(id)
-        local nuevo = MX.OBJ_REQ[id] ~= nil
-        panel(x, y, 35, 31, sel and C.amarillo or (nuevo and C.cian or C.oscuro))
+        -- local nuevo = MX.OBJ_REQ[id] ~= nil   (antes)
+        local nuevo = MX.OBJ_REQ[id] ~= nil or id == "dorado"   -- (2.0)
+        -- panel(x, y, 35, 31, sel and C.amarillo or (nuevo and C.cian or C.oscuro))   (antes)
+        panel(x, y, 29, 31, sel and C.amarillo or (nuevo and C.cian or C.oscuro))   -- (2.0)
         if ab then dibujarIcono(id, cx, y + 13, 17)
         else centro("?", y + 7, 2, C.gris, 1, cx) end
         if nuevo then centro(ab and "NUEVO" or "???", y + 24, 0.7, ab and C.cian or C.gris, 1, cx) end
@@ -4897,6 +4907,7 @@ function MX.menuObjetos()
         centro(d[1], 147, 0.9, C.blanco)
         centro(d[2], 158, 0.9, C.blanco)
         if MX.OBJ_REQ[id] then centro("OBJETO NUEVO!", 170, 0.75, C.cian) end
+        if id == "dorado" then centro("NUEVO EN LA VERSION 2.0!", 170, 0.75, C.oro) end   -- (2.0)
     else
         local n = MX.OBJ_REQ[id]
         centro("OBJETO SECRETO", 132, 1.3, C.gris)
@@ -4922,6 +4933,7 @@ local function dibujarMenus()
         dspr(img, W / 2, 140 + math.sin(G.reloj * 6), 0, 2.2, 2.2, img.w / 2, img.h)
         if math.floor(G.reloj * 2) % 2 == 0 then centro(usaTeclado and "PRESIONA ESPACIO" or "PRESIONA A", 158, 1, C.amarillo) end
         centro("JUEGO ORIGINAL PARA MAXIMOTOS", 186, 1, C.gris)
+        derecha("V2.0", W - 3, 3, 1, C.cian)   -- (2.0)
     elseif e == "menu" then
         dibujarFondoMenu()
         -- textoArco("KARTS MAXIMOT", 10, 2, G.reloj * 0.3)
@@ -5434,7 +5446,8 @@ function MX.accion(a)
         if a == "arriba" or a == "abajo" then mover(a, #MX.LOGROS)
         elseif a == "atras" then volverMenu("LOGROS") end
     elseif e == "objetos" then   -- MaximotOS (contenido nuevo)
-        if a == "izq" or a == "der" or a == "arriba" or a == "abajo" then mover(a, #ORDEN_ICONOS, 5)
+        -- if a == "izq" or a == "der" or a == "arriba" or a == "abajo" then mover(a, #ORDEN_ICONOS, 5)   (antes)
+        if a == "izq" or a == "der" or a == "arriba" or a == "abajo" then mover(a, #ORDEN_ICONOS, 6)   -- (2.0) 6 por fila
         elseif a == "atras" then volverMenu("OBJETOS") end
     elseif e == "ajustes" then
         if a == "arriba" or a == "abajo" then mover(a, #AJUSTES)
@@ -5741,6 +5754,146 @@ local function stickMenus()
     end
 end
 
+-- ===================================================================== (2.0) ACTUALIZACION 2.0
+-- ULTRA TURBO (derrapa mucho rato: chispas arcoiris), REBUFO (ve pegadito detras de otro kart y te da turbo),
+-- objeto nuevo TURBO DORADO (turbos sin fin por 6 segundos) y 3 logros nuevos.
+-- Todo vive en MX.V2 (asi no se pasa del limite de variables locales de Lua).
+MX.V2 = {}
+do
+    local V = MX.V2
+    -- ULTRA TURBO: nivel 4 del derrape
+    -- (antes) nivelCarga: 0.7 / 1.5 / 2.6 = niveles 1, 2 y 3
+    nivelCarga = function(c) return c >= 3.6 and 4 or (c >= 2.6 and 3 or (c >= 1.5 and 2 or (c >= 0.7 and 1 or 0))) end
+    COL_CARGA[4] = {1, 1, 1}   -- arcoiris (cambia de color en cada cuadro)
+    MX.TURBO_NV[4] = 2.0
+    function V.ultra(r)
+        r.turbo = math.max(r.turbo, MX.TURBO_NV[4])
+        if r.humano then
+            aviso("ULTRA TURBO!", C.rosa, 1.2)
+            MX.stat("ultra", 1)
+            sonar("turbo")
+            V.ultraT = 0.7
+        end
+    end
+
+    -- TURBO DORADO: objeto nuevo
+    MAPAS_ICONO.dorado = {
+        "Yy....Yy..w.", ".Yy....Yywww", "..Yy....Yyw.", "...Yf....Yf.", "....Yf....Yf",
+        "...Yf....Yf.", "..Yy....Yy..", ".Yy....Yy...", "Yy....Yy....",
+    }
+    ORDEN_ICONOS[#ORDEN_ICONOS + 1] = "dorado"
+    NOMBRE_OBJ.dorado = "TURBO DORADO"
+    MX.DESC_OBJ.dorado = {"TURBOS SIN FIN", "POR 6 SEGUNDOS"}
+    PESOS[3][#PESOS[3] + 1] = {"dorado", 1}
+    PESOS[4][#PESOS[4] + 1] = {"dorado", 2}
+    PESOS[5][#PESOS[5] + 1] = {"dorado", 3}
+    V.DORADO_T = 6
+    MX.USAR_NUEVO.dorado = function(r)
+        if (r.doradoT or 0) <= 0 then
+            r.doradoT = V.DORADO_T
+            if r.humano then aviso("TURBO DORADO!", C.oro, 1); MX.stat("dorados", 1) end
+        end
+        r.turbo = math.max(r.turbo, 1.0)
+        sonar("turbo", r)
+    end
+    V.usarBase = usarObjeto
+    usarObjeto = function(r)
+        local o = r.obj
+        V.usarBase(r)
+        -- mientras dure el TURBO DORADO lo puedes seguir usando
+        if o == "dorado" and (r.doradoT or 0) > 0 then r.obj, r.cant = "dorado", 1 end
+    end
+
+    -- cada cuadro de la carrera: tiempo del dorado y el REBUFO
+    V.actBase = actualizarCarrera
+    actualizarCarrera = function(dt)
+        V.actBase(dt)
+        if G.estado ~= "carrera" or G.cuenta > 0 then return end
+        V.ultraT = math.max(0, (V.ultraT or 0) - dt)
+        for _, r in ipairs(G.corredores) do
+            if (r.doradoT or 0) > 0 then
+                r.doradoT = r.doradoT - dt
+                if r.doradoT <= 0 then
+                    r.doradoT = 0
+                    if r.obj == "dorado" then r.obj, r.cant = nil, 0 end
+                end
+            end
+        end
+        -- REBUFO: si vas rapido y pegadito detras de otro kart un ratito, te da un turbo
+        local j = G.jugador
+        if not j or j.fin or j.fueraPos then return end
+        local cerca = false
+        if j.v > VMAX * 0.55 and (j.aire or 0) <= 0 and j.giroGolpe <= 0 then
+            for _, q in ipairs(G.corredores) do
+                if q ~= j and not q.fueraPos and not q.fin then
+                    local d = q.dist - j.dist
+                    if d > 200 and d < 1400 and math.abs(q.x - j.x) < 0.22 then cerca = true; break end
+                end
+            end
+        end
+        if cerca then j.rebufo = (j.rebufo or 0) + dt
+        else j.rebufo = math.max(0, (j.rebufo or 0) - dt * 2) end
+        if j.rebufo >= 1.3 then
+            j.rebufo = 0
+            j.turbo = math.max(j.turbo, 0.9)
+            sonar("miniturbo")
+            aviso("REBUFO!", C.cian, 0.9)
+            MX.stat("rebufos", 1)
+        end
+    end
+
+    -- dibujos: rayas de viento del REBUFO y orillas arcoiris del ULTRA TURBO
+    V.efBase = MX.dibujarEfectos
+    MX.dibujarEfectos = function(P, tema, j)
+        V.efBase(P, tema, j)
+        local c4 = COL_CARGA[4]
+        c4[1], c4[2], c4[3] = arcoiris(G.reloj * 3)
+        local rb = j.rebufo or 0
+        if rb > 0.15 then
+            local a = math.min(1, rb / 1.3)
+            lg.setColor(1, 1, 1, 0.8 * a)
+            for k = 1, 16 do
+                local x = 2 + (k * 41.7) % 58
+                if k % 2 == 0 then x = W - x end
+                local y = HOR - 10 + (k * 23.3 + G.reloj * 420) % (H - HOR + 10)
+                rect(x, y, 1, 10 + a * 10)
+            end
+        end
+        if (V.ultraT or 0) > 0 then
+            local a = V.ultraT / 0.7
+            lg.setColor(c4[1], c4[2], c4[3], 0.7 * a)
+            rect(0, 0, W, 3); rect(0, H - 3, W, 3); rect(0, 3, 3, H - 6); rect(W - 3, 3, 3, H - 6)
+        end
+    end
+    V.hudBase = MX.hud
+    MX.hud = function(P, j)
+        V.hudBase(P, j)
+        -- tiempo que le queda al TURBO DORADO (barrita dorada en la casilla del objeto)
+        if (j.doradoT or 0) > 0 then
+            lg.setColor(0, 0, 0, 0.6); rect(5, 25, 24, 3)
+            color(C.oro); rect(5, 26, 24 * j.doradoT / V.DORADO_T, 1)
+        end
+        -- la barra del derrape se llena de arcoiris hasta el ULTRA TURBO
+        if j.derrape ~= 0 and j.carga > 2.6 then
+            local c4 = COL_CARGA[4]
+            lg.setColor(c4[1], c4[2], c4[3], 1)
+            rect(W - 46, H - 18, 42 * math.min(1, (j.carga - 2.6) / 1.0), 4)
+            if j.carga >= 3.6 then textoBorde("ULTRA!", W - 47, H - 28, 1, c4) end
+        end
+    end
+
+    -- logros nuevos
+    MX.LOGROS[#MX.LOGROS + 1] = {id = "ultra", nombre = "ULTRA TURBO", txt = "DERRAPA HASTA EL ARCOIRIS", premio = 30, ok = function() return save.stats.ultra >= 1 end}
+    MX.LOGROS[#MX.LOGROS + 1] = {id = "rebufos", nombre = "CAZA REBUFOS", txt = "HAZ 10 REBUFOS", premio = 30, ok = function() return save.stats.rebufos >= 10 end}
+    MX.LOGROS[#MX.LOGROS + 1] = {id = "dorado", nombre = "TODO DE ORO", txt = "USA EL TURBO DORADO", premio = 20, ok = function() return save.stats.dorados >= 1 end}
+    -- guardado viejo: los contadores nuevos empiezan en 0
+    V.validarBase = MX.validarGuardado
+    MX.validarGuardado = function()
+        V.validarBase()
+        for _, k in ipairs({"ultra", "rebufos", "dorados"}) do save.stats[k] = entero(save.stats[k], 0, 0, 99999999) end
+    end
+end
+
 -- ------------------------------------------------------------------ LOVE
 function love.load()
     lg.setDefaultFilter("nearest", "nearest")
@@ -5787,10 +5940,12 @@ function love.resize(w, h)
     escala = s  -- MaximotOS: llena toda la pantalla (720 / 200 = 3.6)
     -- local nuevo = (escala >= 2) and math.min(6, math.floor(escala)) or 1
     local nuevo = (escala >= 2) and math.min(6, escala) or 1  -- MaximotOS: se dibuja directo a la resolucion de la pantalla
-    if nuevo ~= RES or not canvas then
-        RES = nuevo
-        canvas = lg.newCanvas(math.floor(W * RES + 0.5), math.floor(H * RES + 0.5))
-    end
+    -- if nuevo ~= RES or not canvas then   (antes)
+    --     RES = nuevo   (antes)
+    --     canvas = lg.newCanvas(math.floor(W * RES + 0.5), math.floor(H * RES + 0.5))   (antes)
+    -- end   (antes)
+    -- (2.0) el canvas grande solo se hace si de verdad se usa (cuando la escala es chiquita); si no, se dibuja directo
+    if nuevo ~= RES then RES = nuevo; canvas = nil end
     offX = math.floor((w - W * escala) / 2)
     offY = math.floor((h - H * escala) / 2)
 end
@@ -5817,9 +5972,26 @@ function love.update(dt)
 end
 
 function love.draw()
-    lg.setCanvas(canvas)
-    lg.clear(C.fondo[1], C.fondo[2], C.fondo[3], 1)
-    lg.push("all")
+    -- lg.setCanvas(canvas)   (antes)
+    -- lg.clear(C.fondo[1], C.fondo[2], C.fondo[3], 1)   (antes)
+    -- lg.push("all")   (antes)
+    -- (2.0) optimizado: si el canvas iba a salir del mismo tamano en la pantalla, se dibuja DIRECTO en la pantalla
+    -- (antes se dibujaba todo en un canvas y luego el canvas en la pantalla: una pasada completa de mas para la consola)
+    local directo = math.abs(RES - escala) < 0.0001
+    if directo then
+        lg.clear(C.fondo[1], C.fondo[2], C.fondo[3], 1)
+        MX.tijX, MX.tijY = offX, offY
+        MX.tijW, MX.tijH = math.floor(W * RES + 0.5), math.floor(H * RES + 0.5)
+        lg.push("all")
+        lg.setScissor(MX.tijX, MX.tijY, MX.tijW, MX.tijH)   -- nada se sale del cuadro del juego
+        lg.translate(offX, offY)
+    else
+        if not canvas then canvas = lg.newCanvas(math.floor(W * RES + 0.5), math.floor(H * RES + 0.5)) end
+        MX.tijX, MX.tijY, MX.tijW, MX.tijH = 0, 0, nil, nil
+        lg.setCanvas(canvas)
+        lg.clear(C.fondo[1], C.fondo[2], C.fondo[3], 1)
+        lg.push("all")
+    end
     lg.scale(RES, RES)
     lg.setLineStyle("rough")
     local e = G.estado
@@ -5840,10 +6012,22 @@ function love.draw()
     elseif e == "trofeo" then dibujarTrofeoFinal()
     else dibujarMenus() end
     lg.pop()
-    lg.setCanvas()
-    lg.clear(0, 0, 0, 1)
-    lg.setColor(1, 1, 1)
-    lg.draw(canvas, offX, offY, 0, escala / RES, escala / RES)
+    -- lg.setCanvas()   (antes)
+    -- lg.clear(0, 0, 0, 1)   (antes)
+    -- lg.setColor(1, 1, 1)   (antes)
+    -- lg.draw(canvas, offX, offY, 0, escala / RES, escala / RES)   (antes)
+    if directo then   -- (2.0) bordes negros (como antes)
+        local w, h = lg.getDimensions()
+        lg.setColor(0, 0, 0, 1)
+        if offX > 0 then lg.rectangle("fill", 0, 0, offX, h); lg.rectangle("fill", offX + MX.tijW, 0, w, h) end
+        if offY > 0 then lg.rectangle("fill", 0, 0, w, offY); lg.rectangle("fill", 0, offY + MX.tijH, w, h) end
+        lg.setColor(1, 1, 1)
+    else
+        lg.setCanvas()
+        lg.clear(0, 0, 0, 1)
+        lg.setColor(1, 1, 1)
+        lg.draw(canvas, offX, offY, 0, escala / RES, escala / RES)
+    end
 end
 
 -- MaximotOS: MENU RAPIDO (SELECT en la consola, F1 en la PC): seguir, guardar, cargar, brillo, volumen, salir, apagar

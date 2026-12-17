@@ -69,15 +69,36 @@ local GLIFOS = {
     ["%"]={"101","001","010","100","101"}, ["("]={"01","10","10","10","01"}, [")"]={"10","01","01","01","10"},
 }
 local ARTE = {fuente = nil, raro = "[^ ]"}
+ARTE.limpios, ARTE.nLimpios = {}, 0   -- (2.0) textos ya revisados
 
+-- local function textoAncho(s, t)   (antes: media el texto con la fuente en cada llamada)
+--     return max(0, ARTE.fuente:getWidth(s) - 1) * (t or 1)
+-- end
+-- (2.0) el ancho de cada texto se mide una vez y se recuerda
+ARTE.anchos, ARTE.nAnchos = {}, 0
 local function textoAncho(s, t)
-    return max(0, ARTE.fuente:getWidth(s) - 1) * (t or 1)
+    local w = ARTE.anchos[s]
+    if not w then
+        w = max(0, ARTE.fuente:getWidth(s) - 1)
+        ARTE.nAnchos = ARTE.nAnchos + 1
+        if ARTE.nAnchos > 600 then ARTE.anchos, ARTE.nAnchos = {}, 1 end   -- que no crezca sin fin
+        ARTE.anchos[s] = w
+    end
+    return w * (t or 1)
 end
 
 local function texto(s, x, y, t, col, a)
     t = t or 1
     if col then color(col, a) end
-    if s:find(ARTE.raro) then s = s:gsub(ARTE.raro, " ") end
+    -- if s:find(ARTE.raro) then s = s:gsub(ARTE.raro, " ") end   (antes: se revisaba cada texto en cada cuadro)
+    local limpio = ARTE.limpios[s]   -- (2.0) cada texto se revisa una sola vez
+    if not limpio then
+        limpio = s:find(ARTE.raro) and s:gsub(ARTE.raro, " ") or s
+        ARTE.nLimpios = ARTE.nLimpios + 1
+        if ARTE.nLimpios > 600 then ARTE.limpios, ARTE.nLimpios = {}, 1 end
+        ARTE.limpios[s] = limpio
+    end
+    s = limpio
     x, y = floor(x), floor(y)
     if x < 0 or y < 0 or x + textoAncho(s, t) > W or y + 5 * t > H then
         if DBG.n < 60 then DBG.n = DBG.n + 1; DBG.fuera[DBG.n] = s .. " @" .. x .. "," .. y end
@@ -280,6 +301,8 @@ local TALLER = {
     {id = "botas", nombre = "BOTAS TURBO", desc = "CORRES MAS RAPIDO", precios = {25, 50, 90}, icono = "botas"},
     {id = "corazon", nombre = "CORAZON", desc = "EMPIEZAS CON UNA VIDA MAS", precios = {40, 100}, icono = "corazon"},
     {id = "iman", nombre = "IMAN", desc = "LAS MONEDAS VUELAN HACIA TI", precios = {30, 70}, icono = "iman"},
+    -- (2.0) BOTAS RESORTE: en el aire aprieta A otra vez y saltas de nuevo
+    {id = "resorte", nombre = "BOTAS RESORTE", desc = "EN EL AIRE APRIETA A OTRA VEZ: DOBLE SALTO", precios = {60}, icono = "resorte"},
     {id = "bombas", nombre = "BOMBA DE NIEVE", desc = "CON X O Y CONGELAS A TODOS. PUEDES TENER 3", precio = 20, max = 3, icono = "bombaN", consumible = true},
     -- armas nuevas (se cambian con L y R)
     {id = "triple", nombre = "ARMA: TRIPLE", desc = "3 TIROS A LA VEZ. CAMBIA DE ARMA CON L Y R", precios = {50}, icono = "armaT", arma = 2},
@@ -302,6 +325,7 @@ local POCIONES = {
     {nombre = "GLOBO!", col = "v", c = C.verde},
     {nombre = "ESCUDO!", col = "p", c = C.morado},
     {nombre = "TODO LENTO!", col = "c", c = C.cian},
+    {nombre = "MONEDAS X2!", col = "o", c = C.naranja},   -- (2.0) cada moneda vale 2 por un ratito
 }
 local LETRAS = {"F", "R", "I", "O"}
 local FRUTAS = {
@@ -341,6 +365,7 @@ local function porDefecto()
     for i = 1, NZONAS do s.jefes[i] = false end
     -- campos nuevos: armas compradas (0 o 1) y el arma elegida
     s.triple = 0; s.granizo = 0; s.ventisca = 0; s.bumeran = 0; s.arma = 1
+    s.resorte = 0   -- (2.0) las partidas viejas no lo tienen: empieza en 0
     return s
 end
 local function guardar()
@@ -354,10 +379,15 @@ local function guardar()
     -- (antes)     save.monedas, save.dif, save.maxPiso, table.concat(est), table.concat(jf), save.poder, save.alcance, save.botas,
     -- (antes)     save.corazon, save.iman, save.bombas, tostring(save.sinFin), save.recordSF, save.recordPts,
     -- (antes)     tostring(save.sonido), tostring(save.musica), save.finales)
-    local s = string.format("return {version=1,monedas=%d,dif=%d,maxPiso=%d,estrellas=%q,jefes=%q,poder=%d,alcance=%d,botas=%d,corazon=%d,iman=%d,bombas=%d,sinFin=%s,recordSF=%d,recordPts=%d,sonido=%s,musica=%s,finales=%d,triple=%d,granizo=%d,ventisca=%d,bumeran=%d,arma=%d}",
+    -- (antes) local s = string.format("return {version=1,monedas=%d,dif=%d,maxPiso=%d,estrellas=%q,jefes=%q,poder=%d,alcance=%d,botas=%d,corazon=%d,iman=%d,bombas=%d,sinFin=%s,recordSF=%d,recordPts=%d,sonido=%s,musica=%s,finales=%d,triple=%d,granizo=%d,ventisca=%d,bumeran=%d,arma=%d}",
+    -- (antes)     save.monedas, save.dif, save.maxPiso, table.concat(est), table.concat(jf), save.poder, save.alcance, save.botas,
+    -- (antes)     save.corazon, save.iman, save.bombas, tostring(save.sinFin), save.recordSF, save.recordPts,
+    -- (antes)     tostring(save.sonido), tostring(save.musica), save.finales, save.triple, save.granizo, save.ventisca, save.bumeran, save.arma)
+    -- (2.0) + resorte (BOTAS RESORTE)
+    local s = string.format("return {version=1,monedas=%d,dif=%d,maxPiso=%d,estrellas=%q,jefes=%q,poder=%d,alcance=%d,botas=%d,corazon=%d,iman=%d,bombas=%d,sinFin=%s,recordSF=%d,recordPts=%d,sonido=%s,musica=%s,finales=%d,triple=%d,granizo=%d,ventisca=%d,bumeran=%d,arma=%d,resorte=%d}",
         save.monedas, save.dif, save.maxPiso, table.concat(est), table.concat(jf), save.poder, save.alcance, save.botas,
         save.corazon, save.iman, save.bombas, tostring(save.sinFin), save.recordSF, save.recordPts,
-        tostring(save.sonido), tostring(save.musica), save.finales, save.triple, save.granizo, save.ventisca, save.bumeran, save.arma)
+        tostring(save.sonido), tostring(save.musica), save.finales, save.triple, save.granizo, save.ventisca, save.bumeran, save.arma, save.resorte)
     love.filesystem.write(ARCH, s)
     love.filesystem.write(ARCH2, s)   -- copia de respaldo
 end
@@ -695,6 +725,8 @@ function ARTE.defs()
         if circ(x, y, 8.5, 8.5, 9) and not circ(x, y, 8.5, 8.5, 8) then return "c" end
         if circ(x, y, 5, 5, 1.2) then return "w" end
     end, {borde = false})
+    -- (2.0) icono de las BOTAS RESORTE
+    S("resorte", {"rrrrrrr", ".ggggg.", "g.....g", ".ggggg.", "g.....g", ".ggggg.", "GGGGGGG"})
     S("p1", {"w"}, {borde = false})
     S("p2", {"ww", "ww"}, {borde = false})
     -- cuadros de cada zona: plataforma y pared
@@ -2022,7 +2054,9 @@ function Juego.recoger(p)
         elseif k == 4 then P.globoT = 6; P.combo = 0
         -- (antes) else P.escudoT = 10 end
         elseif k == 5 then P.escudoT = 10
-        else G.lentoT = 8 end
+        -- (antes) else G.lentoT = 8 end
+        elseif k == 6 then G.lentoT = 8
+        else G.dobleT = 10 end   -- (2.0) MONEDAS X2
         textoFlotante(POCIONES[k].nombre, P.x + 4, P.y - 10, POCIONES[k].c)
         sonar(SFX.pocion)
     elseif p.tipo == "letra" then
@@ -2998,7 +3032,9 @@ function Dibujo.loteJuego()
                 local atascado = e.nieve >= D.nieve * 0.5
                 if atascado then cuadro = 1 end
                 if e.tipo == "arana" and e.nieve <= 0 then caja(floor(e.x) + 5, TOP, 1, max(0, floor(e.y) - TOP + 1), 0.85, 0.95, 1, 0.6) end
-                spr(an[cuadro], e.x - 1, e.y - 1, e.dir < 0)
+                -- spr(an[cuadro], e.x - 1, e.y - 1, e.dir < 0)   (antes)
+                if e.dorado then spr(an[cuadro], e.x - 1, e.y - 1, e.dir < 0, 1, 0.82, 0.25)   -- (2.0) ENEMIGO DORADO
+                else spr(an[cuadro], e.x - 1, e.y - 1, e.dir < 0) end
                 if e.nieve > 0 then
                     local L = min(3, floor(e.nieve / D.nieve * 3) + 1)
                     spr(NOM.nieve[L], e.x - 1, e.y - 1)
@@ -3006,7 +3042,9 @@ function Dibujo.loteJuego()
             elseif est == "bola" then
                 local dx = 0
                 if e.bolaT < 1.6 then dx = (floor(e.bolaT * 20) % 2 == 0) and -1 or 1 end
-                spr(NOM.bola[e.tipo], e.x - 1 + dx, e.y - 1)
+                -- spr(NOM.bola[e.tipo], e.x - 1 + dx, e.y - 1)   (antes)
+                if e.dorado then spr(NOM.bola[e.tipo], e.x - 1 + dx, e.y - 1, false, 1, 0.9, 0.45)   -- (2.0) bola dorada
+                else spr(NOM.bola[e.tipo], e.x - 1 + dx, e.y - 1) end
             elseif est == "rodando" then
                 sprRot(NOM.bola[e.tipo], e.x + 6, e.y + 6, e.giro)
             else
@@ -3085,6 +3123,8 @@ function Dibujo.hudTextos()
     texto(HUD.bomS, 174, 9, 1, C.hielo)
     if G.vidas > 5 then texto(HUD.vidS, 12, 9, 1, C.blanco) end
     if G.lentoT > 0 and (G.lentoT > 2 or floor(G.lentoT * 8) % 2 == 0) then texto("LENTO", 128, 9, 1, C.cian) end
+    -- (2.0) MONEDAS X2
+    if (G.dobleT or 0) > 0 and (G.dobleT > 2 or floor(G.dobleT * 8) % 2 == 0) then texto("X2", 150, 9, 1, C.naranja) end
 end
 
 local function estrellasFila(n, cx, y)
@@ -3170,9 +3210,11 @@ function Dibujo.gameover()
     if G.goT > 0.8 then botones(BOT.menuA, 160) end
 end
 
+ARTE.colsTitulo = {C.hielo, C.cian, C.azul, C.blanco, C.cian, C.hielo, C.azul}   -- (2.0)
 local function tituloGrande(s, y, t)
     local x = floor((W - textoAncho(s, t)) / 2)
-    local cols = {C.hielo, C.cian, C.azul, C.blanco, C.cian, C.hielo, C.azul}
+    -- local cols = {C.hielo, C.cian, C.azul, C.blanco, C.cian, C.hielo, C.azul}   (antes: tabla nueva en cada cuadro)
+    local cols = ARTE.colsTitulo   -- (2.0)
     for i = 1, #s do
         local ch = s:sub(i, i)
         local dy = floor(sin(tiempo * 2.5 + i * 0.8) * 1.5)
@@ -3217,9 +3259,15 @@ function Dibujo.titulo()
         end
         textoCentro(s, y, 1, col)
     end
-    textoCentro("RECORD " .. save.recordPts .. "   MONEDAS " .. save.monedas, 160, 1, C.amarillo)
+    -- textoCentro("RECORD " .. save.recordPts .. "   MONEDAS " .. save.monedas, 160, 1, C.amarillo)   (antes: se armaba en cada cuadro)
+    if HUD.tRec ~= save.recordPts or HUD.tMon ~= save.monedas then   -- (2.0) solo cuando cambia
+        HUD.tRec, HUD.tMon = save.recordPts, save.monedas
+        HUD.tRecS = "RECORD " .. save.recordPts .. "   MONEDAS " .. save.monedas
+    end
+    textoCentro(HUD.tRecS, 160, 1, C.amarillo)
     local ayuda = (OPCIONES[G.sel] == "DIFICULTAD") and BOT.dif or BOT.elegir
     botones(ayuda, 188)
+    texto("V2.0", W - 18, 2, 1, C.blanco)   -- (2.0) la version, chiquita
 end
 
 -- (antes) Dibujo.zonas de 5 zonas
@@ -3495,6 +3543,173 @@ function love.draw()
     lg.clear(0, 0, 0, 1)
     lg.setColor(1, 1, 1, 1)
     lg.draw(canvas, offX, offY, 0, escala, escala)
+end
+
+-- =====================================================================
+-- (2.0) ACTUALIZACION 2.0: DOBLE SALTO, ENEMIGO DORADO, POCION MONEDAS X2,
+-- GRITOS DE COMBO y musica que se prepara sin trabar el juego
+-- (se envuelven las funciones de antes: X.base = F; function F(...) ... end)
+-- =====================================================================
+G.dobleT = 0; G.gritoT = 0; G.gritoTxt = ""
+Juego.GRITOS = {[3] = "GENIAL!", [4] = "INCREIBLE!", [5] = "FANTASTICO!", [6] = "SUPER NEVABOT!"}
+
+-- BOTAS RESORTE: en el aire, A otra vez = un segundo salto (uno por salto)
+Jugador.saltarBase = Jugador.saltar
+function Jugador.saltar()
+    if not P.muerto and P.globoT <= 0 and not P.suelo and P.coyote <= 0 and (save.resorte or 0) >= 1 and not P.dobleUsado then
+        P.dobleUsado = true
+        P.vy = SALTO * 0.9; P.vioA = false; P.bufSalto = 0
+        sonar(SFX.salto, 1.35)
+        estallido(P.x + 4, P.y + P.h, 6, 1, 1, 1, 40, 0.3)
+        return
+    end
+    Jugador.saltarBase()
+end
+Jugador.actualizarBase = Jugador.actualizar
+function Jugador.actualizar(dt)
+    Jugador.actualizarBase(dt)
+    if P.suelo or P.globoT > 0 then P.dobleUsado = false end
+end
+
+-- ENEMIGO DORADO: a veces uno de los enemigos del piso brilla de oro y suelta 5 monedas
+Ene.nuevoBase = Ene.nuevo
+function Ene.nuevo(tipo, x, y, minion)
+    local e = Ene.nuevoBase(tipo, x, y, minion)
+    if e then e.dorado = false end
+    return e
+end
+Juego.ponerEnemigosBase = Juego.ponerEnemigos
+function Juego.ponerEnemigos(n)
+    Juego.ponerEnemigosBase(n)
+    if rnd() < 0.35 then
+        local k = rnd(1, #ENE)
+        for i = 0, #ENE - 1 do
+            local e = ENE[(k + i - 1) % #ENE + 1]
+            if e.activo and not e.minion then e.dorado = true; break end
+        end
+    end
+end
+function Juego.premioDorado(e)
+    if not e.dorado then return end
+    e.dorado = false
+    for i = 1, 5 do Juego.premio("moneda", e.x + i, e.y) end
+    textoFlotante("DORADO! +5", e.x + 5, e.y - 20, C.amarillo)
+    estallido(e.x + 5, e.y + 5, 14, 1, 0.85, 0.25, 80, 0.6)
+    sonar(SFX.letra, 1.2)
+end
+Ene.actualizarBase = Ene.actualizar
+function Ene.actualizar(e, dt)
+    Ene.actualizarBase(e, dt)
+    if e.dorado and e.activo and rnd() < 0.1 then   -- brillitos dorados
+        particula(e.x + rnd() * e.w, e.y + rnd() * e.h, 0, -12, 0.4, 1, 0.9, 0.3, 0, 1)
+    end
+end
+
+-- golpes de bola: premio dorado y GRITOS de combo
+Ene.golpearBase = Ene.golpear
+function Ene.golpear(f, fuente, dir)
+    Ene.golpearBase(f, fuente, dir)
+    Juego.premioDorado(f)
+    local c = fuente.combo
+    if c >= 3 then
+        G.gritoTxt = Juego.GRITOS[min(c, 6)]; G.gritoT = 1.3
+        if c >= 4 then G.flash = max(G.flash, 0.12) end
+    end
+end
+Bola.romperBase = Bola.romper
+function Bola.romper(e)
+    Bola.romperBase(e)
+    Juego.premioDorado(e)
+end
+
+-- POCION MONEDAS X2
+Juego.recogerBase = Juego.recoger
+function Juego.recoger(p)
+    local moneda = p.tipo == "moneda"
+    Juego.recogerBase(p)
+    if moneda and G.dobleT > 0 then
+        save.monedas = min(999999, save.monedas + 1)
+        G.monedasRun = G.monedasRun + 1
+    end
+end
+Juego.actualizarBase = Juego.actualizar
+function Juego.actualizar(dt)
+    Juego.actualizarBase(dt)
+    G.dobleT = max(0, G.dobleT - dt)
+    G.gritoT = max(0, G.gritoT - dt)
+end
+Juego.cargarPisoBase = Juego.cargarPiso
+function Juego.cargarPiso(n)
+    G.dobleT = 0; G.gritoT = 0
+    Juego.cargarPisoBase(n)
+end
+Dibujo.juegoBase = Dibujo.juego
+function Dibujo.juego()
+    Dibujo.juegoBase()
+    if G.gritoT > 0 and G.fase ~= "resultado" then
+        local col = ARTE.colsTitulo[floor(tiempo * 12) % #ARTE.colsTitulo + 1]
+        if G.gritoTxt == "SUPER NEVABOT!" or G.gritoTxt == "FANTASTICO!" then col = (floor(tiempo * 12) % 2 == 0) and C.amarillo or C.naranja end
+        textoCentroSombra(G.gritoTxt, 30 - floor(max(0, G.gritoT - 1.1) * 20), 2, col)
+    end
+end
+
+-- MUSICA: antes cada cancion se armaba de golpe la primera vez que sonaba (la consola se trababa
+-- un ratito al entrar a una zona nueva). Ahora, mientras estas en los menus, se arman poquito a poco.
+function MUS.armarPoco(p)
+    return coroutine.create(function()
+        local sr = 16000
+        local spp = floor(sr * 60 / p.bpm / 4)
+        local n = spp * #p.mel
+        local sd = love.sound.newSoundData(n, sr, 16, 1)
+        local i, ph1, ph2 = 0, 0, 0
+        for s = 1, #p.mel do
+            local m = p.mel[s]
+            local b = p.bajo[floor((s - 1) / 4) + 1] or 0
+            local f1 = (m > 0) and (440 * 2 ^ ((m - 69) / 12) / sr) or 0
+            local f2 = (b > 0) and (440 * 2 ^ ((b - 69) / 12) / sr) or 0
+            for k = 0, spp - 1 do
+                local env = 1 - k / spp * 0.75
+                local v = 0
+                if f1 > 0 then ph1 = (ph1 + f1) % 1; v = ((ph1 < 0.3) and 0.3 or -0.3) * env end
+                if f2 > 0 then ph2 = (ph2 + f2) % 1; v = v + (abs(ph2 * 4 - 2) - 1) * 0.34 end
+                if s % 2 == 1 and k < spp * 0.12 then v = v + (rnd() * 2 - 1) * 0.05 end
+                sd:setSample(i, v * p.vol)
+                i = i + 1
+            end
+            if s % 2 == 0 then coroutine.yield() end   -- un pedacito por cuadro
+        end
+        local src = love.audio.newSource(sd, "static")
+        src:setLooping(true)
+        return src
+    end)
+end
+MUS.ORDEN = {"z1", "taller", "jefe", "z2", "z3", "z4", "z5", "z6"}
+MUS.precargaI = 1
+function MUS.precargar()
+    if MUS.co then
+        local ok, src = coroutine.resume(MUS.co)
+        if not ok then MUS.co = nil; return end
+        if coroutine.status(MUS.co) == "dead" then
+            if src and not MUS.fuentes[MUS.coNombre] then MUS.fuentes[MUS.coNombre] = src end
+            MUS.co = nil
+        end
+        return
+    end
+    while MUS.precargaI <= #MUS.ORDEN do
+        local nombre = MUS.ORDEN[MUS.precargaI]
+        MUS.precargaI = MUS.precargaI + 1
+        if not MUS.fuentes[nombre] and PISTAS[nombre] then
+            MUS.co = MUS.armarPoco(PISTAS[nombre]); MUS.coNombre = nombre
+            return
+        end
+    end
+end
+-- se avanza en los menus (titulo, zonas, taller, estrellas), donde un cuadro mas lento no se nota
+Juego.actualizarAmbienteBase = Juego.actualizarAmbiente
+function Juego.actualizarAmbiente(dt)
+    Juego.actualizarAmbienteBase(dt)
+    local e = G.estado
+    if save and save.musica and (e == "titulo" or e == "zonas" or e == "taller" or e == "estrellas") then MUS.precargar() end
 end
 
 -- MaximotOS: MENU RAPIDO (SELECT en la consola, F1 en la PC): seguir, guardar, cargar, brillo, volumen, salir, apagar

@@ -12,6 +12,8 @@
 --   * CONTENIDO NUEVO: mundo 7 NUBES (jefe REY TRUENO), enemigos ERIZO,
 --     SAPO, NUBE GRUNONA, ABEJA y ESCUDITO, armas COHETE, CONGELADOR,
 --     DRON AMIGO y ESTRELLA (L1/R1 eligen, X/Y usan), poderes TRIPLE y VELOZ
+--   * VERSION 2.0: ALAS (doble salto), GELATINA DORADA (lluvia de monedas),
+--     poder RELOJ (tiempo lento), GORROS en el taller y RACHA de capturas
 --
 -- Consola: cruceta/stick camina, A salta (abajo+A baja de la plataforma),
 --          B mantener = aspirar, soltar = disparar la bola,
@@ -54,6 +56,16 @@ local ARCOIRIS = {C.rojo, C.naranja, C.amarillo, C.verde, C.azul, C.morado}
 local function color(c, a) lg.setColor(c[1], c[2], c[3], a or 1) end
 
 local Arte = {}
+-- (2.0) GORROS para el robot (se compran en el TALLER, pestana GORROS). El 1 es "sin gorro".
+Arte.GORROS = {
+    {nombre = "SIN GORRO", precio = 0},
+    {nombre = "GORRA",     precio = 80,  spr = "gorra"},
+    {nombre = "LAZO",      precio = 80,  spr = "lazo"},
+    {nombre = "CHEF",      precio = 120, spr = "chef"},
+    {nombre = "HELICE",    precio = 150, spr = "helice"},
+    {nombre = "MAGO",      precio = 200, spr = "mago"},
+    {nombre = "CORONA",    precio = 400, spr = "coronaG"},
+}
 
 -- ------------------------------------------------------------------ fuente pixel 3x5 (la de los juegos Maximoto)
 local GLIFOS = {
@@ -200,6 +212,10 @@ function cargarSonidos()
     SFX.aire    = generar(0.5, function(t, p) return ruido() * (0.6 + 0.4 * sin(p * 40)) end, 0.05)
     SFX.aire:setLooping(true)
     SFX.bala    = generar(0.1, function(t, p) return cuadrada(900 - 500 * p, t) end, 0.05)
+    -- (2.0) doble salto, gelatina dorada y reloj
+    SFX.salto2  = generar(0.16, function(t, p) return cuadrada(520 + 900 * p, t) * ((floor(p * 6) % 2 == 0) and 1 or 0.6) end, 0.07)
+    SFX.dorada  = generar(0.6, function(t, p) return cuadrada(({1318, 1568, 1760, 2093, 1760, 2093})[min(6, floor(p * 6) + 1)], t) end, 0.07)
+    SFX.reloj   = generar(0.5, function(t, p) return cuadrada((floor(p * 8) % 2 == 0) and 1046 or 784, t) * ((floor(p * 16) % 2 == 0) and 1 or 0) end, 0.07)
 end
 
 local voces = {}
@@ -343,6 +359,8 @@ local ENEMIGOS = {
     nube       = {nombre = "NUBE GRUNONA", vel = 26, peso = 0.9, puntos = 250, vuela = true}, -- te tira gotas desde arriba
     abeja      = {nombre = "ABEJA",      vel = 34, peso = 0.8, puntos = 250, vuela = true}, -- zumba y se lanza contra ti
     escudito   = {nombre = "ESCUDITO",   vel = 22, peso = 1.2, puntos = 300},              -- con escudo: aspiralo por la espalda
+    -- (2.0) GELATINA DORADA: sale a veces, huye de ti y no hace dano. Si la atrapas: lluvia de monedas
+    dorada     = {nombre = "GELATINA DORADA", vel = 46, peso = 0.75, puntos = 1000},
 }
 
 local DULCES = {
@@ -351,9 +369,10 @@ local DULCES = {
 }
 
 -- (antes) local PODERES = {"turbo", "tanque", "escudo", "iman", "bomba", "corazon"}
-local PODERES = {"turbo", "tanque", "escudo", "iman", "bomba", "corazon", "triple", "veloz", "cohete"}
+-- (antes) local PODERES = {"turbo", "tanque", "escudo", "iman", "bomba", "corazon", "triple", "veloz", "cohete"}
+local PODERES = {"turbo", "tanque", "escudo", "iman", "bomba", "corazon", "triple", "veloz", "cohete", "reloj"}   -- (2.0) RELOJ
 local NOMBRE_PODER = {turbo = "ASPIRADORA TURBO!", tanque = "TANQUE GRANDE!", escudo = "ESCUDO!", iman = "IMAN!", bomba = "+1 BOMBA", corazon = "+1 CORAZON",
-    triple = "BOLA TRIPLE!", veloz = "SUPER VELOZ!", cohete = "+1 COHETE"}
+    triple = "BOLA TRIPLE!", veloz = "SUPER VELOZ!", cohete = "+1 COHETE", reloj = "TIEMPO LENTO!"}
 
 local PALABRA = {"S", "U", "P", "E", "R"}
 
@@ -364,6 +383,8 @@ local MEJORAS = {
     {id = "botas",    nombre = "BOTAS",     max = 3, precios = {60, 150},           desc = "SALTAS MAS ALTO."},
     {id = "corazon",  nombre = "CORAZONES", max = 3, precios = {150, 350},          desc = "EMPIEZAS CADA ETAPA CON UN CORAZON MAS."},
     {id = "iman",     nombre = "IMAN",      max = 4, precios = {50, 110, 200},      desc = "JALA MONEDAS Y DULCES DESDE MAS LEJOS."},
+    -- (2.0) ALAS: doble salto (las partidas viejas empiezan en NV 1 = sin alas)
+    {id = "alas",     nombre = "ALAS",      max = 2, precios = {220},               desc = "DOBLE SALTO! EN EL AIRE PULSA A OTRA VEZ."},
 }
 local OBJETOS = {
     {id = "bombas",  nombre = "BOMBA",      precio = 60,  max = 9, desc = "X O Y: EXPLOTA, TUMBA A LOS CERCANOS Y MAREA A LOS DEMAS."},
@@ -422,6 +443,7 @@ function porDefecto()
     for _, m in ipairs(MEJORAS) do s[m.id] = 1 end
     -- NUEVO: armas nuevas, arma elegida y final del mundo 7
     s.cohetes, s.hielos, s.drones, s.invencibles, s.arma, s.finVisto2 = 0, 0, 0, 0, 1, false
+    s.gorro, s.gorros = 1, {true}   -- (2.0) gorros
     return s
 end
 
@@ -442,9 +464,13 @@ local function textoGuardado()
     end
     -- (antes) for _, k in ipairs({"monedas", "vidas", "dif", "musica", "sonido", "pintura", "bombas", "escudos",
     -- (antes)     "recordSinFin", "olaSinFin", "puntos", "mundo", "sinFin", "finVisto"}) do poner(k, save[k]) end
+    -- (antes) for _, k in ipairs({"monedas", "vidas", "dif", "musica", "sonido", "pintura", "bombas", "escudos",
+    -- (antes)     "recordSinFin", "olaSinFin", "puntos", "mundo", "sinFin", "finVisto",
+    -- (antes)     "cohetes", "hielos", "drones", "invencibles", "arma", "finVisto2"}) do poner(k, save[k]) end
     for _, k in ipairs({"monedas", "vidas", "dif", "musica", "sonido", "pintura", "bombas", "escudos",
         "recordSinFin", "olaSinFin", "puntos", "mundo", "sinFin", "finVisto",
-        "cohetes", "hielos", "drones", "invencibles", "arma", "finVisto2"}) do poner(k, save[k]) end
+        "cohetes", "hielos", "drones", "invencibles", "arma", "finVisto2", "gorro"}) do poner(k, save[k]) end   -- (2.0) gorro
+    poner("gorros", bits(save.gorros, #Arte.GORROS))   -- (2.0)
     for _, m in ipairs(MEJORAS) do poner(m.id, save[m.id]) end
     local e = {}
     for i = 1, TOTAL_ETAPAS do e[i] = tostring(save.estrellas[i] or 0) end
@@ -509,6 +535,10 @@ function cargarGuardado()
     save.invencibles = entero(d.invencibles, 0, 5, 0)
     save.arma = entero(d.arma, 1, #ARMAS, 1)
     save.finVisto2 = d.finVisto2 == true
+    -- (2.0) gorros (si no estan: sin gorro)
+    save.gorros = leerBits(d.gorros, #Arte.GORROS); save.gorros[1] = true
+    save.gorro = entero(d.gorro, 1, #Arte.GORROS, 1)
+    if not save.gorros[save.gorro] then save.gorro = 1 end
     return true
 end
 end -- guardado
@@ -957,6 +987,14 @@ local SPR = {
         estrellaI = {"...mm...", "...mm...", "mmmwmmmm", ".mmmmmm.", "..mmmm..", ".mmmmmm.", "mm....mm", "........"},
         triple  = {"..cc....", ".cwcc...", ".cccc.cc", "..cc.cwc", "cc...ccc", "cwc...cc", "ccc.....", ".c......"},
         veloz   = {"........", "....rr..", "yy.rrrr.", "...rrrrr", "yy.rrrr.", "...rwr..", "yy.k.k..", "........"},
+        -- (2.0) poder RELOJ y los GORROS del robot
+        reloj   = {"..yyyy..", ".ywwkwy.", "ywwwkwwy", "ywwwkkwy", "ywwwwwwy", ".ywwwwy.", "..yyyy..", "........"},
+        gorra   = {"...rrrr...", "..rrwrrr..", ".rrrrrrrr.", ".RRRRRRRRR"},
+        lazo    = {"mm...mm", "mmmRmmm", "mm...mm"},
+        chef    = {".wwwwww.", "wwwwwwww", "wwwwwwww", ".wwwwww.", ".gggggg."},
+        helice  = {"yyy.yyy", "...G...", ".rrbbb.", "rrrbbbb"},
+        mago    = {".....p..", "....pp..", "...ppp..", "...pyp..", "..ppppp.", "..ppypp.", ".ppppppp", "PPPPPPPP"},
+        coronaG = {"y..y..y", "yy.y.yy", "yyyyyyy", "yrybyry", "YYYYYYY"},
     },
 }
 local ORDEN_ROBOT = {"idle", "paso1", "paso2", "salto", "aspira"}
@@ -1195,6 +1233,11 @@ function Arte.crearAtlas()
             Arte.ene[tipo][k] = registrar(tipo .. k, 12, 12, function(ox, oy) pintarFilas(SPR[nombre][k], ox, oy) end)
         end
     end
+    -- (2.0) la GELATINA DORADA: el dibujo de la gelatina pintado de oro
+    Arte.ene.dorada = {}
+    for k = 1, 2 do
+        Arte.ene.dorada[k] = registrar("dorada" .. k, 12, 12, function(ox, oy) pintarFilas(SPR.gelatina[k], ox, oy, {l = PAL.y, L = PAL.Y}) end)
+    end
     -- dulces e iconos
     Arte.dulce = {}
     for i, d in ipairs(DULCES) do
@@ -1296,6 +1339,15 @@ end
 local function pixel(x, y, w, h, r, g, b, a)
     lote:setColor(r, g, b, a or 1)
     lote:add(Arte.s.px.q, floor(x), floor(y), 0, w, h)
+end
+-- (2.0) pone el gorro sobre un robot dibujado con spr(robot, x, y, flip, ..., esc)
+function Arte.ponerGorro(x, y, flip, esc, g, a)
+    local gr = Arte.GORROS[g or save.gorro or 1]
+    if not gr or not gr.spr then return end
+    local h = Arte.s[gr.spr]
+    esc = esc or 1
+    -- la cabeza del robot esta centrada en x + 7 (con o sin voltear) y empieza en y + 3
+    spr(h, x + 7 * esc - h.w * esc / 2, y + (5 - h.h) * esc, flip, 1, 1, 1, a or 1, esc)
 end
 
 do -- fondos
@@ -1779,6 +1831,7 @@ local function derrotar(e, combo, desdeX)
     local mult = max(1, combo or 1)
     puntos(d.puntos * mult, e.x, e.y - 4, (mult > 1) and C.amarillo or C.blanco)
     explosion(e.x + 5, e.y + 5, 12, C.blanco, 70)
+    if e.tipo == "dorada" then NV.premioDorado(e.x + 5, e.y + 5) end   -- (2.0)
     G.vencidos = G.vencidos + 1
     local m = MUNDOS[N.mundo]
     local id = m.dulces[rnd(1, #m.dulces)]
@@ -1842,6 +1895,7 @@ local function herir()
     j.cor = j.cor - 1
     j.inv = 1.6
     G.sinDanio = false
+    G.racha = 0   -- (2.0) un golpe corta la RACHA
     G.temblor = 0.25
     sonar(SFX.danio)
     explosion(j.x + 4, j.y + 5, 10, C.rojo, 60)
@@ -1990,8 +2044,14 @@ local function actualizarJugador(dt)
         elseif j.coyote > 0 then
             j.vy = -velSalto(); j.suelo = false; j.coyote = 0; j.buffer = 0
             sonar(SFX.salto)
+        elseif save.alas >= 2 and not j.dobleUsado and e.salto and not j.saltoAnt then   -- (2.0) ALAS: doble salto
+            j.vy = -velSalto() * 0.92; j.dobleUsado = true; j.buffer = 0; j.alaT = 0.4
+            explosion(j.x + 4, j.y + j.h, 8, C.blanco, 35)
+            sonar(SFX.salto2)
         end
     end
+    if j.suelo then j.dobleUsado = false end   -- (2.0)
+    j.reloj = max(0, (j.reloj or 0) - dt); j.alaT = max(0, (j.alaT or 0) - dt)   -- (2.0)
     if not e.salto and j.vy < -90 then j.vy = j.vy * 0.82 end   -- salto corto si sueltas A
     j.saltoAnt = e.salto
     moverCuerpo(j, dt, gravedad(), j.bajar > 0)
@@ -2056,6 +2116,16 @@ function NV.vuelaNuevo(e, dt, v)
 end
 
 function NV.sueloNuevo(e, dt, v)
+    if e.tipo == "dorada" then   -- (2.0) la GELATINA DORADA huye de ti dando brincos
+        e.dir = (j.x + j.w / 2 > e.x + 5) and -1 or 1
+        e.vx = e.dir * v
+        e.tSalto = e.tSalto - dt
+        if e.tSalto <= 0 then
+            e.tSalto = 0.7 + rnd() * 0.9
+            e.vy = -velSalto() * ((rnd() < 0.4) and 1 or 0.6)
+        end
+        return true
+    end
     if e.tipo ~= "rana" then return false end
     -- el SAPO espera y luego salta hacia donde estas
     e.vx = 0
@@ -2114,10 +2184,12 @@ local function actualizarEnemigo(e, dt)
             G.capturas = G.capturas + 1
             sonar(SFX.captura)
             flotar("TANQUE " .. j.nt .. "/" .. capacidad(), j.x - 6, j.y - 8, C.cian)
+            NV.sumarRacha(e)   -- (2.0) RACHA de capturas
         end
         return
     end
     e.vida = e.vida + dt
+    if e.tipo == "dorada" and NV.doradaSeVa(e) then return end   -- (2.0) la GELATINA DORADA se escapa
     if not e.enojado and e.vida > dif().enojo and not G.sinFin then
         e.enojado = true
         flotar("GRR!", e.x - 2, e.y - 6, C.rojo)
@@ -2156,6 +2228,7 @@ local function actualizarEnemigo(e, dt)
     end
     local quieto = e.enHaz or e.aturdido > 0
     local v = d.vel * dif().vel * (e.enojado and 1.6 or 1) * (G.sinFin and (1 + min(0.6, G.ola * 0.03)) or 1)
+    if j.reloj > 0 then v = v * 0.45 end   -- (2.0) RELOJ: todos van lentos
     if d.vuela then
         if quieto then e.vx, e.vy = e.vx * 0.9, e.vy * 0.9
         elseif e.tipo == "fantasmita" then
@@ -2224,7 +2297,8 @@ local function actualizarEnemigo(e, dt)
     end
     -- tocar al jugador
     if (j.estrella or 0) > 0 and toca(e, j) then derrotar(e, 2); return end   -- NUEVO: ESTRELLA
-    if e.succ < 0.25 and e.aturdido <= 0 and toca(e, j) then herir() end
+    -- (antes) if e.succ < 0.25 and e.aturdido <= 0 and toca(e, j) then herir() end
+    if e.succ < 0.25 and e.aturdido <= 0 and e.tipo ~= "dorada" and toca(e, j) then herir() end   -- (2.0) la dorada no lastima
 end
 
 -- ------------------------------------------------------------------ bolas
@@ -2236,6 +2310,7 @@ local function reventarBola(b)
         b.kills = b.kills + 1
         local d = ENEMIGOS[b.tipos[k]]
         puntos(d.puntos, nil)
+        if b.tipos[k] == "dorada" then NV.premioDorado(cx, cy) end   -- (2.0)
         G.vencidos = G.vencidos + 1
         local m = MUNDOS[N.mundo]
         soltarItem("dulce", m.dulces[rnd(1, #m.dulces)], cx - 4, cy - 4, (rnd() - 0.5) * 100, -140)
@@ -2321,7 +2396,9 @@ local function recoger(it)
         -- NUEVOS poderes
         elseif p == "triple" then j.triple = 15
         elseif p == "veloz" then j.veloz = 12
-        elseif p == "cohete" then save.cohetes = min(9, save.cohetes + 1) end
+        -- (antes) elseif p == "cohete" then save.cohetes = min(9, save.cohetes + 1) end
+        elseif p == "cohete" then save.cohetes = min(9, save.cohetes + 1)
+        elseif p == "reloj" then j.reloj = 10; sonar(SFX.reloj) end   -- (2.0) RELOJ: 10 segundos de tiempo lento
         avisar(NOMBRE_PODER[p], C.cian, 1.6)
         sonar(SFX.poder)
         G.poderes = G.poderes + 1
@@ -2790,7 +2867,8 @@ function E.actualizarJefe(dt)
         if not b.escondido and toca(b, j) then herir() end
         return
     end
-    COMPORTA[b.tipo](b, dt, f2)
+    -- (antes) COMPORTA[b.tipo](b, dt, f2)
+    COMPORTA[b.tipo](b, (j.reloj > 0) and dt * 0.6 or dt, f2)   -- (2.0) con el RELOJ el jefe tambien va lento
     -- ayudantes: siempre hay algo que aspirar para tener "balas"
     b.tMin = b.tMin - dt
     local vivos = enemigosVivos()
@@ -2823,6 +2901,7 @@ local function reiniciarJugador()
     j.turbo, j.iman, j.bajar, j.anim, j.buffer, j.coyote = 0, 0, 0, 0, 0, 0
     j.tanqueGrande = false
     j.triple, j.veloz, j.estrella = 0, 0, 0   -- NUEVO
+    j.reloj, j.alaT, j.dobleUsado = 0, 0, false   -- (2.0)
     NV.dron.t = 0
     j.escudo = false
     j.aspirando = false
@@ -2977,6 +3056,71 @@ function E.terminar()
     tocarMusica("titulo")
 end
 
+-- ------------------------------------------------------------------ (2.0) GELATINA DORADA y RACHA de capturas
+function NV.premioDorado(x, y)
+    for k = 1, 10 do soltarItem("moneda", 1, x - 3, y - 3, (rnd() - 0.5) * 150, -120 - rnd() * 90) end
+    explosion(x, y, 24, C.amarillo, 90)
+    avisar("GELATINA DORADA! +MONEDAS", C.amarillo, 2)
+    sonar(SFX.dorada)
+end
+
+-- se va sola si tardas mucho (pero no mientras la estas aspirando); brilla con chispas
+function NV.doradaSeVa(e)
+    if rnd() < 0.2 then particula(e.x + rnd(0, 10), e.y + rnd(0, 10), 0, -12, 0.5, C.amarillo, 0, 1) end
+    if e.vida > 14 and e.succ < 0.3 then
+        e.muerto = true
+        explosion(e.x + 5, e.y + 5, 16, C.amarillo, 50)
+        flotar("ADIOS!", e.x - 4, e.y - 6, C.amarillo)
+        return true
+    end
+    return false
+end
+
+function NV.sumarRacha(e)
+    G.racha = (G.racha or 0) + 1
+    if G.racha % 5 == 0 then   -- cada 5 capturas sin que te peguen: burbuja de premio
+        avisar(numTxt("rachaAv", G.racha, "RACHA DE ") .. "! PREMIO", C.verde, 1.6)
+        soltarItem("poder", rnd(1, #PODERES), max(T, min(W - T - 11, j.x - 1)), max(OY + 2, j.y - 24), 0, -30)
+        sonar(SFX.letra)
+    end
+end
+
+function NV.v2Actualizar(dt)
+    if G.fase ~= "jugando" then return end
+    -- la gelatina dorada aparece a veces, a media etapa
+    if (G.tDorada or 0) > 0 then
+        G.tDorada = G.tDorada - dt
+        if G.tDorada <= 0 and #enemigos > 0 then
+            local x, y = lugarAparicion(rnd(1, 12))
+            nuevoEnemigo("dorada", x, y)
+            avisar("UNA GELATINA DORADA! ATRAPALA", C.amarillo, 2)
+            sonar(SFX.dorada)
+        end
+    end
+    -- si ya solo queda ella, se va pronto (asi la etapa no se queda esperando)
+    local dorada, otros = nil, false
+    for k = 1, #enemigos do
+        local e = enemigos[k]
+        if not e.muerto then
+            if e.tipo == "dorada" then dorada = e else otros = true end
+        end
+    end
+    if dorada and not otros and dorada.vida < 11 then dorada.vida = 11 end
+end
+
+NV.iniciarBase = E.iniciar
+function E.iniciar(m, e, sinFin)
+    G.tDorada = 0
+    NV.iniciarBase(m, e, sinFin)
+    if not G.sinFin and e >= 2 and e < ETAPAS and rnd() < 0.35 then G.tDorada = 4 + rnd() * 8 end
+    if not G.sinFin or G.ola == 1 then G.racha = 0 end
+end
+NV.olaBase = E.olaEnemigos
+function E.olaEnemigos()
+    NV.olaBase()
+    if G.ola % 3 == 2 then G.tDorada = 3 + rnd() * 5 end
+end
+
 local function chorroParticulas()
     local nx, ny = boquilla()
     local L = largoHaz()
@@ -3018,6 +3162,7 @@ function E.actualizar(dt)
     if G.estado ~= "juego" then return end
     NV.actualizarMisiles(dt)   -- NUEVO
     NV.actualizarDron(dt)
+    NV.v2Actualizar(dt)        -- (2.0) gelatina dorada
     actualizarParticulas(dt)
     if j.aspirando then chorroParticulas() end
     if G.fase == "jugando" then
@@ -3064,6 +3209,22 @@ local function botonTxt(b, txt, x, y)
     texto(txt, x + wb + 3, y, 1, C.blanco)
     return wb + 3 + textoAncho(txt)
 end
+-- (2.0) listas de botones hechas una sola vez (antes se creaba una tabla nueva en cada cuadro)
+Dib.PIE_ELEGIR = {"A", "ELEGIR"}
+Dib.PIE_AJUSTES = {"A", "CAMBIAR", "B", "VOLVER"}
+Dib.PIE_LISTO = {"A", "LISTO"}
+Dib.PIE_MAPA = {"A", "JUGAR", "X", "TALLER", "B", "MENU"}
+Dib.PIE_COMPRAR = {"A", "COMPRAR", "B", "SALIR", "L1/R1", "PESTANA"}
+Dib.PIE_PONER = {"A", "PONER", "B", "SALIR", "L1/R1", "PESTANA"}
+Dib.PIE_PAUSA = {"A", "ELEGIR", "START", "SEGUIR"}
+Dib.PIE_CONTINUAR = {"A", "CONTINUAR"}
+Dib.OPS_GAMEOVER = {"REINTENTAR", "MAPA"}
+Dib.AVISO_Y = {juego = 30, taller = 125, ajustes = 152}
+Dib.OPS_SINFIN = {"OTRA VEZ", "MENU"}
+Dib.OPS_FINAL = {"SIGUIENTE", "OTRA VEZ", "MAPA"}
+Dib.OPS_NORMAL = {"SIGUIENTE", "OTRA VEZ", "TALLER", "MAPA"}
+Dib.vals = {}
+Dib.env = {desc = nil, lineas = nil}
 local function pieBotones(lista, y)
     -- lista = {"A", "JUGAR", "B", "SALIR"...}: se centra todo
     local total = 0
@@ -3091,6 +3252,15 @@ function Dib.jugador()
         sprPie(s, j.x + j.w / 2 + bx, j.y + j.h + by, j.dir < 0, 0.5 + c[1] * 0.5, 0.5 + c[2] * 0.5, 0.5 + c[3] * 0.5)
     else
         sprPie(s, j.x + j.w / 2 + bx, j.y + j.h + by, j.dir < 0)
+    end
+    Arte.ponerGorro(floor(j.x + j.w / 2 + bx - s.w / 2), floor(j.y + j.h + by - s.h + 1), j.dir < 0)   -- (2.0) GORRO
+    if j.alaT > 0 then   -- (2.0) ALAS: aletean en el doble salto
+        local up = (floor(j.alaT * 20) % 2 == 0) and 0 or 2
+        for lado = -1, 1, 2 do   -- un ala a cada lado
+            local ax = (lado < 0) and (j.x - 7) or (j.x + j.w + 1)
+            pixel(ax, j.y + 1 + up, 6, 2, 1, 1, 1, 0.95)
+            pixel(ax + ((lado < 0) and 2 or 0), j.y + 3 + up, 4, 2, 0.75, 0.9, 1, 0.95)
+        end
     end
     if (j.veloz or 0) > 0 and abs(j.vx) > 20 and floor(tiempo * 20) % 2 == 0 then   -- NUEVO: rayitas de velocidad
         pixel(j.x + ((j.dir > 0) and -6 or (j.w + 2)), j.y + 3, 4, 1, 1, 0.9, 0.3, 0.8)
@@ -3125,6 +3295,8 @@ function Dib.enemigos()
                 local r, g, b = 1, 1, 1
                 if e.enojado then g, b = 0.5, 0.5 end
                 if e.congelado > 0 then r, g, b = 0.55, 0.85, 1 end   -- NUEVO: congelado
+                if j.reloj > 0 then r, g = r * 0.8, g * 0.75 end   -- (2.0) RELOJ: se ven moraditos
+                if e.tipo == "dorada" then local br = 0.9 + sin(tiempo * 10) * 0.1; r, g, b = 1, br, br end   -- (2.0) brilla
                 local sx = 0
                 if e.succ > 0.05 then
                     sx = (floor(tiempo * 40) % 2 == 0) and floor(e.succ * 2) or -floor(e.succ * 2)
@@ -3238,6 +3410,12 @@ function Dib.hudIconos()
     -- NUEVO: poderes nuevos activos
     if (j.triple or 0) > 0 then spr(Arte.s.triple, 142, 8, false, 1, 1, 1, (j.triple < 3 and floor(tiempo * 8) % 2 == 0) and 0.3 or 1) end
     if (j.veloz or 0) > 0 then spr(Arte.s.veloz, 154, 8, false, 1, 1, 1, (j.veloz < 3 and floor(tiempo * 8) % 2 == 0) and 0.3 or 1) end
+    if j.reloj > 0 then   -- (2.0) RELOJ: icono y un marco morado
+        spr(Arte.s.reloj, 189, 18, false, 1, 1, 1, (j.reloj < 3 and floor(tiempo * 8) % 2 == 0) and 0.3 or 1)
+        local a = 0.35 + sin(tiempo * 6) * 0.15
+        pixel(T, OY, W - 2 * T, 1, 0.7, 0.45, 1, a); pixel(T, PISO - 1, W - 2 * T, 1, 0.7, 0.45, 1, a)
+        pixel(T, OY, 1, PISO - OY, 0.7, 0.45, 1, a); pixel(W - T - 1, OY, 1, PISO - OY, 0.7, 0.45, 1, a)
+    end
     if jefe and not jefe.entrando then
         local w = 100
         pixel(50, 18, w, 4, 0.1, 0.05, 0.1, 0.9)
@@ -3250,6 +3428,7 @@ function Dib.hudTextos()
     else texto(G.etiquetaHud or "", 2, 2, 1, C.amarillo) end
     texto(numTxt("pts", (G.sinFin and (G.puntosSF or 0) or 0) + G.puntos), 70, 2, 1, C.blanco)
     texto(numTxt("mon", save.monedas), 160, 2, 1, C.amarillo)
+    if (G.racha or 0) >= 2 then texto(numTxt("racha", G.racha, "RACHA "), 106, 2, 1, C.verde) end   -- (2.0) RACHA
     if not G.sinFin then
         for k = 1, #PALABRA do LETRAS_TXT[2 * k - 1] = save.letras[k] and C.amarillo or C.oscuro end
         lg.setColor(1, 1, 1, 1)
@@ -3311,7 +3490,8 @@ local M = {}
 local TITULO_OPS = {"JUGAR", "SIN FIN", "TALLER", "AJUSTES", "SALIR"}
 local AJUSTES_OPS = {"DIFICULTAD", "MUSICA", "SONIDO", "CONTROLES", "BORRAR PARTIDA", "VOLVER"}
 local PAUSA_OPS = {"SEGUIR", "REINICIAR ETAPA", "SALIR AL MAPA"}
-local TALLER_TABS = {"MEJORAS", "OBJETOS", "PINTURA"}
+-- (antes) local TALLER_TABS = {"MEJORAS", "OBJETOS", "PINTURA"}
+local TALLER_TABS = {"MEJORAS", "OBJETOS", "PINTURA", "GORROS"}   -- (2.0) GORROS
 local NODOS = {{28, 150}, {60, 132}, {40, 104}, {76, 84}, {116, 96}, {148, 124}, {172, 92}, {150, 52}}
 
 local function ir(estado) G.estado = estado; G.menu = 1 end
@@ -3344,7 +3524,8 @@ function M.abrirTaller(desde)
     aireSonando(false)
 end
 
-local function tallerFilas() return (G.tab == 1) and #MEJORAS or ((G.tab == 2) and #OBJETOS or #PINTURAS) end
+-- (antes) local function tallerFilas() return (G.tab == 1) and #MEJORAS or ((G.tab == 2) and #OBJETOS or #PINTURAS) end
+local function tallerFilas() return (G.tab == 1) and #MEJORAS or ((G.tab == 2) and #OBJETOS or ((G.tab == 3) and #PINTURAS or #Arte.GORROS)) end   -- (2.0)
 
 -- nombre, texto de nivel, precio (nil = no se compra), descripcion
 local function tallerInfo(tab, i)
@@ -3362,6 +3543,12 @@ local function tallerInfo(tab, i)
             return o.nombre, "BLOQUEADO", nil, "VENCE AL JEFE DEL MUNDO " .. o.jefe .. " (" .. JEFES[o.jefe].nombre .. ") PARA ABRIR ESTA ARMA."
         end
         return o.nombre, "TIENES " .. n, (n < o.max) and o.precio or nil, o.desc
+    elseif tab == 4 then   -- (2.0) GORROS
+        local g = Arte.GORROS[i]
+        if save.gorros[i] then
+            return g.nombre, (save.gorro == i) and "PUESTO" or "TUYO", nil, (i == 1) and "TU ASPIRABOT SIN GORRO. A PARA QUITARLO." or ("GORRO " .. g.nombre .. ". A PARA PONERLO.")
+        end
+        return g.nombre, "", g.precio, "GORRO " .. g.nombre .. " PARA TU ASPIRABOT. SOLO SE VE BONITO."
     else
         local p = PINTURAS[i]
         if save.pinturas[i] then
@@ -3376,6 +3563,7 @@ local function comprar()
     local _, _, precio = tallerInfo(tab, i)
     if not precio then
         if tab == 3 and save.pinturas[i] then save.pintura = i; sonar(SFX.compra); guardar()
+        elseif tab == 4 and save.gorros[i] then save.gorro = i; sonar(SFX.compra); guardar()   -- (2.0)
         elseif tab == 2 and OBJETOS[i].jefe and not save.jefes[OBJETOS[i].jefe] and save[OBJETOS[i].id] <= 0 then   -- NUEVO
             avisar("VENCE AL JEFE " .. OBJETOS[i].jefe .. " PRIMERO", C.gris, 1.5); sonar(SFX.no)
         else avisar("YA ESTA AL MAXIMO", C.gris, 1.2); sonar(SFX.no) end
@@ -3389,6 +3577,7 @@ local function comprar()
     save.monedas = save.monedas - precio
     if tab == 1 then save[MEJORAS[i].id] = save[MEJORAS[i].id] + 1
     elseif tab == 2 then save[OBJETOS[i].id] = save[OBJETOS[i].id] + 1
+    elseif tab == 4 then save.gorros[i] = true; save.gorro = i   -- (2.0)
     else save.pinturas[i] = true; save.pintura = i end
     sonar(SFX.compra)
     avisar("COMPRADO!", C.verde, 1)
@@ -3533,9 +3722,12 @@ end
 
 function M.opsResultado()
     local r = G.res
-    if r.sinFin then return {"OTRA VEZ", "MENU"} end
-    if r.mundo == #MUNDOS and r.etapa == ETAPAS then return {"SIGUIENTE", "OTRA VEZ", "MAPA"} end
-    return {"SIGUIENTE", "OTRA VEZ", "TALLER", "MAPA"}
+    -- (antes) if r.sinFin then return {"OTRA VEZ", "MENU"} end
+    if r.sinFin then return Dib.OPS_SINFIN end   -- (2.0) sin tablas nuevas en cada cuadro
+    -- (antes) if r.mundo == #MUNDOS and r.etapa == ETAPAS then return {"SIGUIENTE", "OTRA VEZ", "MAPA"} end
+    if r.mundo == #MUNDOS and r.etapa == ETAPAS then return Dib.OPS_FINAL end   -- (2.0)
+    -- (antes) return {"SIGUIENTE", "OTRA VEZ", "TALLER", "MAPA"}
+    return Dib.OPS_NORMAL   -- (2.0)
 end
 
 -- ------------------------------------------------------------------ dibujo de menus
@@ -3566,12 +3758,15 @@ function Dib.titulo()
     local m = floor(tiempo / 10) % #MUNDOS + 1
     fondoMenu(m, 0.35)
     textoArcoiris("ASPIRABOT", 16, 3, true)
-    textoCentro("MAXIMOTO GAMES", 38, 1, C.gris)
+    -- (antes) textoCentro("MAXIMOTO GAMES", 38, 1, C.gris)
+    if save.gorro > 1 then texto("MAXIMOTO GAMES", 104, 38, 1, C.gris)   -- (2.0) a un lado para que no lo tape el gorro
+    else textoCentro("MAXIMOTO GAMES", 38, 1, C.gris) end
     -- el robot aspira gelatinas en un ciclo
     lote:clear()
     local ciclo = tiempo % 3
     local s = Arte.robot[save.pintura].aspira
     spr(s, 52, 50, false, 1, 1, 1, 1, 3)
+    Arte.ponerGorro(52, 50, false, 3)   -- (2.0) GORRO
     local gx = 150 - ciclo * 30
     local esc = 2
     if ciclo > 2.2 then esc = max(0.2, 2 - (ciclo - 2.2) * 2.5) end
@@ -3589,14 +3784,18 @@ function Dib.titulo()
     end
     textoCentro(numTxt("estT", totalEstrellas(), "ESTRELLAS ") .. "/" .. (TOTAL_ETAPAS * 3), 170, 1, C.amarillo)
     textoCentro(numTxt("monT", save.monedas, "MONEDAS "), 178, 1, C.amarillo)
-    pieBotones({"A", "ELEGIR"}, 190)
+    -- (antes) pieBotones({"A", "ELEGIR"}, 190)
+    pieBotones(Dib.PIE_ELEGIR, 190)   -- (2.0) tabla hecha una vez (sin basura)
+    texto("V2.0", W - 2 - textoAncho("V2.0"), 193, 1, C.gris)   -- (2.0)
 end
 
 function Dib.ajustes()
     fondoMenu(4, 0.55)
     textoCentroSombra("AJUSTES", 12, C.amarillo, 2)
     panel(14, 34, 172, 90, C.gris)
-    local vals = {"< " .. DIFS[save.dif].nombre .. " >", save.musica and "SI" or "NO", save.sonido and "SI" or "NO", nil, G.confirmar and "SEGURO? A" or nil, nil}
+    -- (antes) local vals = {"< " .. DIFS[save.dif].nombre .. " >", save.musica and "SI" or "NO", save.sonido and "SI" or "NO", nil, G.confirmar and "SEGURO? A" or nil, nil}
+    local vals = Dib.vals   -- (2.0) la misma tabla siempre
+    vals[1], vals[2], vals[3], vals[4], vals[5], vals[6] = "< " .. DIFS[save.dif].nombre .. " >", save.musica and "SI" or "NO", save.sonido and "SI" or "NO", nil, G.confirmar and "SEGURO? A" or nil, nil
     listaOpciones(AJUSTES_OPS, 42, G.menu, 26, 13, vals)
     if G.menu == 1 then
         textoCentro(DIFS[save.dif].desc, 132, 1, C.blanco)
@@ -3604,7 +3803,8 @@ function Dib.ajustes()
     elseif G.menu == 5 then
         textoCentro("BORRA ESTRELLAS, MONEDAS Y MEJORAS", 132, 1, C.rojo)
     end
-    pieBotones({"A", "CAMBIAR", "B", "VOLVER"}, 188)
+    -- (antes) pieBotones({"A", "CAMBIAR", "B", "VOLVER"}, 188)
+    pieBotones(Dib.PIE_AJUSTES, 188)   -- (2.0)
     if G.ayuda then
         panel(8, 20, 184, 166, C.cian, 0.98)
         textoCentro("CONTROLES", 28, 2, C.amarillo)
@@ -3614,15 +3814,19 @@ function Dib.ajustes()
             {"B MANTENER", "ASPIRAR ENEMIGOS"}, {"B SOLTAR", "DISPARAR LA BOLA"}, {"X O Y", "USAR EL ARMA"},
             {"L1 / R1", "CAMBIAR DE ARMA"},
             {"START", "PAUSA"}, {"SELECT+START", "SALIR"},
+            {"A EN EL AIRE", "DOBLE SALTO (ALAS)"},   -- (2.0)
         }
         for i, l in ipairs(L) do
             -- (antes) texto(l[1], 16, 44 + i * 12, 1, C.cian)
             -- (antes) texto(l[2], 80, 44 + i * 12, 1, C.blanco)
-            texto(l[1], 16, 44 + i * 11, 1, C.cian)
-            texto(l[2], 80, 44 + i * 11, 1, C.blanco)
+            -- (antes) texto(l[1], 16, 44 + i * 11, 1, C.cian)
+            -- (antes) texto(l[2], 80, 44 + i * 11, 1, C.blanco)
+            texto(l[1], 16, 44 + i * 10, 1, C.cian)   -- (2.0) una linea mas (DOBLE SALTO)
+            texto(l[2], 80, 44 + i * 10, 1, C.blanco)
         end
         textoCentro("JUNTA LAS LETRAS S-U-P-E-R: VIDA EXTRA", 160, 1, C.amarillo)
-        pieBotones({"A", "LISTO"}, 174)
+        -- (antes) pieBotones({"A", "LISTO"}, 174)
+        pieBotones(Dib.PIE_LISTO, 174)   -- (2.0)
     end
 end
 
@@ -3666,6 +3870,7 @@ function Dib.mapa()
     end
     local n = NODOS[G.sel]
     sprPie(Arte.robot[save.pintura].idle, n[1], n[2] - 6 + floor(sin(tiempo * 5) * 1.5), false)
+    Arte.ponerGorro(floor(n[1] - 7), floor(n[2] - 6 + floor(sin(tiempo * 5) * 1.5) - 13), false)   -- (2.0) GORRO
     lg.setColor(1, 1, 1, 1)
     lg.draw(lote)
     for e = 1, ETAPAS - 1 do
@@ -3681,7 +3886,8 @@ function Dib.mapa()
         for k = 1, 3 do spr((k <= save.estrellas[idx]) and Arte.s.estrella or Arte.s.estrellaV, 150 + (k - 1) * 12, 163) end
         lg.setColor(1, 1, 1, 1); lg.draw(lote)
     end
-    pieBotones({"A", "JUGAR", "X", "TALLER", "B", "MENU"}, 180)
+    -- (antes) pieBotones({"A", "JUGAR", "X", "TALLER", "B", "MENU"}, 180)
+    pieBotones(Dib.PIE_MAPA, 180)   -- (2.0)
     textoCentro("L1/R1 CAMBIA DE MUNDO", 190, 1, C.gris)
 end
 
@@ -3703,6 +3909,7 @@ function Dib.taller()
     end
     panel(4, 24, 192, 112, C.gris)
     local n = tallerFilas()
+    lote:clear()   -- (2.0) todos los robots/gorros de la lista van en un solo dibujo
     for i = 1, n do
         local nombre, nivel, precio = tallerInfo(G.tab, i)
         local y = 28 + (i - 1) * 12
@@ -3712,22 +3919,39 @@ function Dib.taller()
         end
         local xn = 12
         if G.tab == 3 then
-            lote:clear(); spr(Arte.robot[i].idle, 12, y - 3)
-            lg.setColor(1, 1, 1, 1); lg.draw(lote)
+            -- (antes) lote:clear(); spr(Arte.robot[i].idle, 12, y - 3)
+            -- (antes) lg.setColor(1, 1, 1, 1); lg.draw(lote)
+            spr(Arte.robot[i].idle, 12, y - 3)   -- (2.0) se dibujan todos juntos abajo
+            xn = 28
+        elseif G.tab == 4 then   -- (2.0) GORROS: el dibujo del gorro
+            local gs = Arte.GORROS[i].spr and Arte.s[Arte.GORROS[i].spr]
+            if gs then spr(gs, 19 - gs.w / 2, y + 3 - gs.h / 2) end
             xn = 28
         end
         texto(nombre, xn, y + 1, 1, C.blanco)
         texto(nivel, 100, y + 1, 1, C.cian)
         -- (antes) local ptxt = precio and ("$" .. precio) or ((G.tab == 3) and "" or "MAX")
-        local ptxt = precio and ("$" .. precio) or ((G.tab == 3 or nivel == "BLOQUEADO") and "" or "MAX")
+        -- (antes) local ptxt = precio and ("$" .. precio) or ((G.tab == 3 or nivel == "BLOQUEADO") and "" or "MAX")
+        local ptxt = precio and ("$" .. precio) or ((G.tab >= 3 or nivel == "BLOQUEADO") and "" or "MAX")   -- (2.0)
         local pcol = precio and ((save.monedas >= precio) and C.verde or C.rojo) or C.amarillo
         texto(ptxt, 190 - textoAncho(ptxt), y + 1, 1, pcol)
     end
+    lg.setColor(1, 1, 1, 1); lg.draw(lote)   -- (2.0)
     panel(4, 139, 192, 38, C.gris)
+    if G.tab == 4 then   -- (2.0) asi se ve tu robot con el gorro
+        lote:clear()
+        spr(Arte.robot[save.pintura].idle, 172, 158)
+        Arte.ponerGorro(172, 158, false, 1, G.menu)
+        lg.setColor(1, 1, 1, 1); lg.draw(lote)
+    end
     local _, _, _, desc = tallerInfo(G.tab, G.menu)
-    local lineas = envolver(desc, 180)
+    -- (antes) local lineas = envolver(desc, 180)
+    local env = Dib.env   -- (2.0) el texto se acomoda en lineas solo cuando cambia
+    if env.desc ~= desc or env.ancho ~= ((G.tab == 4) and 140 or 180) then env.desc = desc; env.ancho = (G.tab == 4) and 140 or 180; env.lineas = envolver(desc, env.ancho) end
+    local lineas = env.lineas
     for k = 1, min(4, #lineas) do texto(lineas[k], 10, 143 + (k - 1) * 8, 1, C.blanco) end
-    pieBotones({"A", (G.tab == 3) and "PONER" or "COMPRAR", "B", "SALIR", "L1/R1", "PESTANA"}, 186)
+    -- (antes) pieBotones({"A", (G.tab == 3) and "PONER" or "COMPRAR", "B", "SALIR", "L1/R1", "PESTANA"}, 186)
+    pieBotones((G.tab >= 3) and Dib.PIE_PONER or Dib.PIE_COMPRAR, 186)   -- (2.0) GORROS tambien dice PONER
 end
 
 function Dib.pausa()
@@ -3739,7 +3963,8 @@ function Dib.pausa()
     textoCentro("B SOLTAR: DISPARAR", 125, 1, C.cian)
     -- (antes) textoCentro("X/Y: BOMBA  A: SALTAR", 134, 1, C.cian)
     textoCentro("X/Y: ARMA  L1/R1: CAMBIAR", 134, 1, C.cian)
-    pieBotones({"A", "ELEGIR", "START", "SEGUIR"}, 146)
+    -- (antes) pieBotones({"A", "ELEGIR", "START", "SEGUIR"}, 146)
+    pieBotones(Dib.PIE_PAUSA, 146)   -- (2.0)
 end
 
 function Dib.resultado()
@@ -3782,7 +4007,8 @@ function Dib.resultado()
     end
     local ops = M.opsResultado()
     listaOpciones(ops, 134, G.menu, 60, 10)
-    pieBotones({"A", "ELEGIR"}, 178)
+    -- (antes) pieBotones({"A", "ELEGIR"}, 178)
+    pieBotones(Dib.PIE_ELEGIR, 178)   -- (2.0)
 end
 
 function Dib.gameover()
@@ -3790,11 +4016,14 @@ function Dib.gameover()
     textoCentroSombra("SIN VIDAS", 40, C.rojo, 3)
     lote:clear()
     spr(Arte.robot[save.pintura].salto, 86, 66, floor(tiempo * 2) % 2 == 0, 0.7, 0.7, 0.8, 1, 2)
+    Arte.ponerGorro(86, 66, floor(tiempo * 2) % 2 == 0, 2)   -- (2.0) GORRO
     lg.setColor(1, 1, 1, 1); lg.draw(lote)
     textoCentro("NO PASA NADA, TE DAMOS 3 VIDAS", 104, 1, C.blanco)
     panel(50, 118, 100, 32, C.gris)
-    listaOpciones({"REINTENTAR", "MAPA"}, 124, G.menu, 62, 12)
-    pieBotones({"A", "ELEGIR"}, 170)
+    -- (antes) listaOpciones({"REINTENTAR", "MAPA"}, 124, G.menu, 62, 12)
+    listaOpciones(Dib.OPS_GAMEOVER, 124, G.menu, 62, 12)   -- (2.0)
+    -- (antes) pieBotones({"A", "ELEGIR"}, 170)
+    pieBotones(Dib.PIE_ELEGIR, 170)   -- (2.0)
 end
 
 function Dib.fin()
@@ -3806,10 +4035,12 @@ function Dib.fin()
     -- (antes) for i = 1, 6 do sprCentro(Arte.jefe[i][floor(tiempo * 2 + i) % 2 + 1], 20 + (i - 1) * 32, 90 + sin(tiempo * 2 + i) * 3, 1, 1, 1, 1, 0.75) end
     for i = 1, #JEFES do sprCentro(Arte.jefe[i][floor(tiempo * 2 + i) % 2 + 1], 19 + (i - 1) * 27, 90 + sin(tiempo * 2 + i) * 3, 1, 1, 1, 1, 0.62) end
     spr(Arte.robot[save.pintura].idle, 86, 116, false, 1, 1, 1, 1, 2)
+    Arte.ponerGorro(86, 116, false, 2)   -- (2.0) GORRO
     lg.setColor(1, 1, 1, 1); lg.draw(lote)
     textoCentro(numTxt("finE", totalEstrellas(), "ESTRELLAS ") .. "/" .. (TOTAL_ETAPAS * 3), 150, 1, C.amarillo)
     textoCentro("UN JUEGO ORIGINAL DE MAXIMOTO GAMES", 162, 1, C.cian)
-    pieBotones({"A", "CONTINUAR"}, 182)
+    -- (antes) pieBotones({"A", "CONTINUAR"}, 182)
+    pieBotones(Dib.PIE_CONTINUAR, 182)   -- (2.0)
 end
 
 local function dibujarAviso()
@@ -3817,7 +4048,8 @@ local function dibujarAviso()
     if not a then return end
     local w = textoAncho(a.txt) + 10
     local x = floor((W - w) / 2)
-    local y = ({juego = 30, taller = 125, ajustes = 152})[G.estado] or 92
+    -- (antes) local y = ({juego = 30, taller = 125, ajustes = 152})[G.estado] or 92
+    local y = Dib.AVISO_Y[G.estado] or 92   -- (2.0)
     lg.setColor(0, 0, 0, 0.8); lg.rectangle("fill", x, y, w, 11)
     color(a.col); lg.rectangle("line", x + 0.5, y + 0.5, w - 1, 10)
     texto(a.txt, x + 5, y + 3, 1, a.col)
@@ -4017,11 +4249,16 @@ function love.run()
         end
         local dt = love.timer.step()
         acum = min(acum + dt, PASO * 4)
+        local hubo = false   -- (2.0)
         while acum >= PASO do
             love.update(PASO)
             acum = acum - PASO
+            hubo = true
         end
-        if lg.isActive() then
+        -- (antes) if lg.isActive() then
+        -- (2.0) solo se dibuja si algo cambio: si la pantalla va mas rapido que 60 (o sin vsync)
+        -- ya no se repite el mismo cuadro una y otra vez
+        if hubo and lg.isActive() then
             lg.origin()
             lg.clear(0, 0, 0, 1)
             love.draw()

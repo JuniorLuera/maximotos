@@ -51,6 +51,7 @@ local ARCOIRIS = {C.rojo, C.naranja, C.amarillo, C.verde, C.azul, C.morado}
 local function color(c, a) love.graphics.setColor(c[1], c[2], c[3], a or 1) end
 -- DINERO CON LETRAS (pedido de Maximo): 25000 -> 25K, 2500000 -> 2.5M, mil millones -> B, billones -> T
 local DIN_MAX = 999000000000000   -- el tope de dinero (antes 99999999)
+--[==[ (antes) creaba 5 tablas nuevas cada vez (el HUD la llama en cada cuadro)
 local function din(n)
     n = math.floor(tonumber(n) or 0)
     local neg = n < 0
@@ -73,6 +74,40 @@ local function din(n)
     end
     return neg and ("-" .. s) or s
 end
+]==]
+-- (2.0) lo mismo, pero las letras se hacen una sola vez y se recuerdan los ultimos textos (sin basura en cada cuadro)
+local din = (function()
+    local letras = {{1e12, "T"}, {1e9, "B"}, {1e6, "M"}, {1e3, "K"}}
+    local memo, nMemo = {}, 0
+    return function(n)
+        n = math.floor(tonumber(n) or 0)
+        local ya = memo[n]
+        if ya then return ya end
+        local neg = n < 0
+        local a = neg and -n or n
+        local s
+        if a < 10000 then s = tostring(a)
+        else
+            for k = 1, #letras do
+                local l = letras[k]
+                if a >= l[1] then
+                    local v = a / l[1]
+                    if v < 100 then
+                        v = math.floor(v * 10) / 10
+                        s = (v == math.floor(v)) and string.format("%d", v) or string.format("%.1f", v)
+                    else s = string.format("%d", math.floor(v)) end
+                    s = s .. l[2]
+                    break
+                end
+            end
+        end
+        s = neg and ("-" .. s) or s
+        nMemo = nMemo + 1
+        if nMemo > 300 then memo, nMemo = {}, 1 end   -- que no crezca sin fin
+        memo[n] = s
+        return s
+    end
+end)()
 
 -- ------------------------------------------------------------------ fuente pixel 3x5 (la misma de los otros juegos)
 local GLIFOS = {
@@ -1091,6 +1126,11 @@ local MEJORAS = {
     -- LASER (pedido de Maximo): tus picos y laseres del ESPACIO cavan mas rapido (no cuenta para el PAIS SECRETO)
     {id = "laseresp", nombre = "LASER",    precios = {0, 5000000, 15000000, 40000000, 100000000, 250000000, 600000000, 1500000000, 4000000000, 10000000000},
      val = {0, 10, 20, 30, 40, 50, 60, 70, 85, 100}, txt = "TUS PICOS DEL ESPACIO CAVAN MAS RAPIDO", fmt = "+%d%% DE RAPIDEZ", secreto = 1},
+    -- (2.0) RADAR: una flechita junto al robot apunta al tesoro mas valioso que este cerca.
+    -- secreto = 1: no se pide para abrir el PAIS SECRETO (las partidas que ya lo tenian siguen igual)
+    {id = "radar",    nombre = "RADAR",    precios = {0, 3000, 25000, 200000},
+     val = {0, 7, 11, 16}, txt = "UNA FLECHA TE ENSENA EL TESORO MAS CERCANO", fmt = "%d CUADROS", secreto = 1,
+     nombres = {"SIN RADAR", "RADAR", "RADAR PRO", "SUPER RADAR"}},
 }
 local OBJETOS = {
     {id = "dinamita",  nombre = "DINAMITA",  precio = 60,  max = 9, txt = "B: EXPLOTA LO QUE ESTA ALREDEDOR"},
@@ -1264,7 +1304,11 @@ local function porDefecto()
     return s
 end
 
-local function valorDe(id) for _, m in ipairs(MEJORAS) do if m.id == id then return m.val[save[id]] end end end
+-- local function valorDe(id) for _, m in ipairs(MEJORAS) do if m.id == id then return m.val[save[id]] end end end   (antes)
+-- (2.0) se busca directo por su nombre (se llama muchas veces en cada cuadro)
+MUNDO.MEJ = {}
+for _, m in ipairs(MEJORAS) do MUNDO.MEJ[m.id] = m end
+local function valorDe(id) local m = MUNDO.MEJ[id]; if m then return m.val[save[id]] end end
 
 local function entero(v, min, max, def)
     if type(v) ~= "number" or v ~= v then return def end
@@ -2963,7 +3007,10 @@ local function tiempoCavar(ch)
     local duro = (PA and PA.espacio) and (3 + 0.3 * PA.espacio) or 1
     -- LASER: con un pico del espacio puesto, cada nivel cava mas rapido (+100% = el doble en el nivel 10)
     local laser = (MUNDO.herrDe(save.punta) > 0) and (1 + (valorDe("laseresp") or 0) / 100) or 1
-    return (0.1 + 0.17 * q.dureza) * 3 / (2 + save.taladro) * (RAPIDEZ_PUNTA[save.punta] or 1) * duro / laser
+    -- return (0.1 + 0.17 * q.dureza) * 3 / (2 + save.taladro) * (RAPIDEZ_PUNTA[save.punta] or 1) * duro / laser   (antes)
+    -- (2.0) TURBO TALADRO (sale en las CAJAS SORPRESA): cava 2.5 veces mas rapido un ratito
+    local turbo = (MUNDO.V2 and MUNDO.V2.turboT > 0) and 0.4 or 1
+    return (0.1 + 0.17 * q.dureza) * 3 / (2 + save.taladro) * (RAPIDEZ_PUNTA[save.punta] or 1) * duro / laser * turbo
 end
 
 local function sacarCuadro(c, r, porDinamita)
@@ -3009,6 +3056,7 @@ local function sacarCuadro(c, r, porDinamita)
             end
             flotar("+" .. mi.nombre, cx - textoAncho("+" .. mi.nombre) / 2, cy - 6, mi.col)
             chispazo(cx, cy, 8, {mi.col, C.blanco})
+            if MUNDO.V2 then MUNDO.V2.sumarCombo(mi) end   -- (2.0) COMBO MINERO
             sonar((q.mineral >= 5) and SFX.raro or SFX.mineral)
             -- PUNTA IMAN: se trae los minerales que esten pegados
             if tienePoder("iman") and not porDinamita then
@@ -3125,6 +3173,7 @@ local function sacarCuadro(c, r, porDinamita)
     else
         chispazo(cx, cy, 4, {ZONAS[zonaDe(r - SUP)].tierra, ZONAS[zonaDe(r - SUP)].roca})
         if MUNDO.todos then chispazo(cx, cy, 3, {{1, 0.3, 0.5}, {1, 0.6, 0.75}}) end   -- corazoncitos al cavar
+        if MUNDO.V2 and not porDinamita then MUNDO.V2.sorpresa(r, cx, cy) end   -- (2.0) CAJA SORPRESA
     end
 end
 
@@ -3305,7 +3354,17 @@ local function actualizarRobot(dt)
         d.t = d.t + dt
         d.son = d.son - dt
         if d.son <= 0 then d.son = 0.11; sonar(SFX.cavar) end
-        if rnd() < 0.5 then chispazo((d.c - 1) * T + 4, (d.r - 1) * T + 4, 1, {ZONAS[zonaDe(d.r - SUP)].tierra, C.gris}) end
+        -- if rnd() < 0.5 then chispazo((d.c - 1) * T + 4, (d.r - 1) * T + 4, 1, {ZONAS[zonaDe(d.r - SUP)].tierra, C.gris}) end   (antes: una tabla nueva en cada cuadro)
+        if rnd() < 0.5 then   -- (2.0) la misma tabla de colores se reusa
+            local cc = FX.colsCavar
+            if not cc then cc = {C.gris, C.gris}; FX.colsCavar = cc end
+            cc[1] = ZONAS[zonaDe(d.r - SUP)].tierra
+            chispazo((d.c - 1) * T + 4, (d.r - 1) * T + 4, 1, cc)
+        end
+        -- (2.0) TURBO TALADRO: chispas de colores mientras cavas
+        if MUNDO.V2 and MUNDO.V2.turboT > 0 and rnd() < 0.6 then
+            particula((d.c - 1) * T + 4, (d.r - 1) * T + 4, rnd(-50, 50), rnd(-80, 10), 0.5, ARCOIRIS[rnd(#ARCOIRIS)], 1)
+        end
         local p = math.min(1, d.t / d.dur)
         j.x = d.x0 + (d.x1 - d.x0) * p
         j.y = d.y0 + (d.y1 - d.y0) * p
@@ -4177,6 +4236,7 @@ local function actualizarJuego(dt)
         return
     end
     actualizarRobot(dt)
+    MUNDO.V2.actualizar(dt)   -- (2.0) combo, turbo y radar
     -- ROBOT DE CORAZONES: se cura solo poco a poco
     if MUNDO.todos and j.vida < valorDe("blindaje") then j.vida = math.min(valorDe("blindaje"), j.vida + 1.5 * dt) end
     -- gasolina
@@ -6457,6 +6517,7 @@ local function dibujarMundo()
             end
         end
     end
+    MUNDO.V2.dibujarRadar()   -- (2.0) la flecha del RADAR (se ve aunque este oscuro)
     -- textos flotantes
     -- for _, f in ipairs(flot) do textoSombra(f.txt, f.x, f.y - camY, f.col) end   (antes; ahora con la camara de lado)
     love.graphics.pop()
@@ -6562,6 +6623,7 @@ local function dibujarHUD()
     end
     if m > 0 and estado == "jugando" then dibujarMedidor(m) end
     MUNDO.dibujarHUDNuevo(m)   -- MUNDO PERDIDO: el arma puesta y la vida del jefe
+    if estado == "jugando" then MUNDO.V2.dibujarHUD() end   -- (2.0) COMBO y TURBO
     if j.enZona == "vagoneta" and estado == "jugando" then textoCentroSombra("A: SUBIR EN VAGONETA", 23, C.amarillo) end
     if j.enZona == "bajar" and estado == "jugando" then textoCentroSombra("A: BAJAR AL PUESTO " .. math.max(1, save.puestos or 0), 23, C.amarillo) end
     if poca and m > 0 then textoCentroSombra("POCA GASOLINA! REGRESA ARRIBA", 31, (math.floor(tiempo * 3) % 2 == 0) and C.rojo or C.amarillo) end
@@ -6821,7 +6883,8 @@ local function dibujarTienda()
         panel(math.floor((W - w) / 2), 175, w, 11, aviso.col, C.panel, 0.97)
         textoCentro(aviso.txt, 178, 1, aviso.col)
     end
-    botones({{"A", "COMPRAR"}, {"B", "SALIR"}, {"<>", "PESTANA"}}, 190)
+    -- botones({{"A", "COMPRAR"}, {"B", "SALIR"}, {"<>", "PESTANA"}}, 190)   (antes: tablas nuevas en cada cuadro)
+    botones(MUNDO.V2.BOT_TIENDA, 190)   -- (2.0)
 end
 
 -- ---------------------------------------------- titulo
@@ -6845,7 +6908,8 @@ local function dibujarTitulo()
     -- el robot baja por el tunel
     local yb = 64 + (tiempo * 20) % 128
     dibujarRobot(17, yb, 1, tiempo * 30, true, "abajo", false)
-    if rnd() < 0.5 then chispazo(20, yb + 10, 1, {C.gris, C.naranja}) end
+    -- if rnd() < 0.5 then chispazo(20, yb + 10, 1, {C.gris, C.naranja}) end   (antes: tabla nueva en cada cuadro)
+    if rnd() < 0.5 then chispazo(20, yb + 10, 1, MUNDO.V2.COLS_TITULO) end   -- (2.0)
     for _, p in ipairs(parts) do color(p.col, math.min(1, p.vida * 3)); rect(p.x, p.y, 1, 1) end
     -- logo con sombra
     local s = "EXCAVABOT"
@@ -6882,7 +6946,10 @@ local function dibujarTitulo()
     if save.corazones > 0 then r = r .. "   CORAZONES " .. save.corazones end
     color(C.negro, 0.65); rect(0, 165, W, 11)
     textoCentro(r, 168, 1, C.amarillo)
-    botones({{"A", "ELEGIR"}}, 186)
+    -- botones({{"A", "ELEGIR"}}, 186)   (antes: tablas nuevas en cada cuadro)
+    botones(MUNDO.V2.BOT_ELEGIR, 186)   -- (2.0)
+    -- (2.0) la version, chiquita arriba a la derecha
+    texto("V2.0", W - 19, 3, 1, C.negro, 0.7); texto("V2.0", W - 20, 2, 1, C.blanco)
 end
 
 -- ---------------------------------------------- PAISES: el mapa del mundo
@@ -7346,6 +7413,179 @@ local function dibujarRescate()
     panel(20, 74, 160, 30, C.rojo, C.panel, math.min(0.95, rescate.t))
     textoCentro(rescate.porque, 80, 1, C.rojo)
     textoCentro("LLEGA UN DRON DE RESCATE...", 92, 1, C.blanco)
+end
+
+-- =====================================================================
+-- (2.0) ACTUALIZACION 2.0: COMBO MINERO, CAJAS SORPRESA, TURBO TALADRO y RADAR
+-- (todo vive en MUNDO.V2: el archivo ya tiene casi 200 variables locales)
+-- =====================================================================
+MUNDO.V2 = {
+    combo = 0, comboT = 0, comboGana = 0, comboVer = 0,   -- COMBO MINERO
+    turboT = 0,                                           -- TURBO TALADRO
+    radarT = 0, radarC = nil, radarR = nil, radarCol = C.cian,   -- RADAR: a donde apunta
+    saludo = false,
+    COLS_TITULO = {C.gris, C.naranja}, BOT_ELEGIR = {{"A", "ELEGIR"}}, BOT_TIENDA = {{"A", "COMPRAR"}, {"B", "SALIR"}, {"<>", "PESTANA"}},
+    COLS_CAJA = {C.amarillo, C.naranja, C.blanco, C.cian},
+    TXT_COMBO = {}, TXT_TURBO = {},                       -- textos ya armados (no se crean en cada cuadro)
+}
+
+-- COMBO MINERO: minerales seguidos (menos de 2.5 s entre uno y otro). Desde el X3 cada uno da dinero extra.
+function MUNDO.V2.sumarCombo(mi)
+    local V = MUNDO.V2
+    if V.comboT > 0 then V.combo = V.combo + 1 else V.combo = 1; V.comboGana = 0 end
+    V.comboT = 2.5
+    if V.combo >= 3 then
+        local extra = math.max(1, math.floor(mi.val * 0.1 * math.min(V.combo - 2, 10)))
+        ganar(extra)
+        V.comboGana = math.min(DIN_MAX, V.comboGana + extra)
+        V.comboVer = 0.25   -- el letrero brinca
+        if V.combo % 5 == 0 then
+            sonar(SFX.moneda)
+            avisar("COMBO X" .. V.combo .. "! SUPER MINERO!", C.naranja, 1.6)
+            chispazo(j.x + 3, j.y, 10, ARCOIRIS)
+        end
+    end
+end
+
+-- CAJA SORPRESA: a veces, al cavar tierra o roca, sale una caja con un regalo
+function MUNDO.V2.sorpresa(r, cx, cy)
+    local m = r - SUP
+    if m < 3 or rnd() > 1 / 140 then return end
+    local V = MUNDO.V2
+    -- el dinero depende de lo que valen los minerales de esta hondura (asi sirve en todos los paises)
+    local mejor = 0
+    for k = 1, #MIN do if m >= MIN[k].desde and MIN[k].val > mejor then mejor = MIN[k].val end end
+    local paga = (PAISES[MUNDO.pais] and PAISES[MUNDO.pais].paga) or 1
+    local x = rnd()
+    local txt
+    if x < 0.22 then
+        V.turboT = 12
+        txt = "TURBO TALADRO!"
+    elseif x < 0.37 and (save.dinamita or 0) < 9 then
+        save.dinamita = save.dinamita + 1
+        txt = "+1 DINAMITA!"
+    elseif x < 0.52 and j.gas < valorDe("tanque") * 0.9 then
+        j.gas = valorDe("tanque")
+        txt = "GASOLINA LLENA!"
+    elseif x < 0.67 and j.vida < valorDe("blindaje") then
+        j.vida = valorDe("blindaje")
+        txt = "VIDA LLENA!"
+    else
+        local premio = math.floor((100 + mejor) * 3 * paga)
+        ganar(premio)
+        txt = "+$" .. din(premio)
+    end
+    avisar("CAJA SORPRESA: " .. txt, C.amarillo, 2.5)
+    flotar("SORPRESA!", cx - 16, cy - 14, C.amarillo)
+    chispazo(cx, cy, 18, V.COLS_CAJA)
+    chispazo(cx, cy, 10, ARCOIRIS)
+    sacudir(0.12, 0.35, C.amarillo)
+    sonar(SFX.raro)
+end
+
+-- el tesoro mas valioso dentro del radio del RADAR (se busca 4 veces por segundo, no en cada cuadro)
+function MUNDO.V2.buscarRadar()
+    local V = MUNDO.V2
+    V.radarC, V.radarR = nil, nil
+    local rad = valorDe("radar") or 0
+    if rad <= 0 or metros() < 1 then return end
+    local c0, r0 = math.floor((j.x + 3) / T) + 1, math.floor((j.y + 3) / T) + 1
+    local mejor, md = 0, 0
+    for r = math.max(SUP + 1, r0 - rad), math.min(PROF, r0 + rad) do
+        local fila = mapa[r]
+        if fila then
+            for c = math.max(1, c0 - rad), math.min(COLS, c0 + rad) do
+                local ch = fila[c]
+                local v = 0
+                if ch == "c" then v = 1e15                     -- reliquia
+                elseif ch == "h" then v = 1e14                 -- cofre eclipse
+                elseif ch == "e" then v = 1e3                  -- geoda
+                elseif ch == "o" then v = 60                   -- vasija
+                else
+                    local q = CUADRO[ch]
+                    if q and q.mineral and MIN[q.mineral] then v = MIN[q.mineral].val end
+                end
+                if v > 0 then
+                    local dc, dr = c - c0, r - r0
+                    local d = dc * dc + dr * dr
+                    if d > 0 and d <= rad * rad and (v > mejor or (v == mejor and d < md)) then
+                        mejor, md = v, d
+                        V.radarC, V.radarR = c, r
+                    end
+                end
+            end
+        end
+    end
+    if V.radarC then V.radarCol = (mejor >= 1e14) and C.amarillo or ((mejor >= 1e3) and C.rosa or C.cian) end
+end
+
+function MUNDO.V2.actualizar(dt)
+    local V = MUNDO.V2
+    if not V.saludo then
+        V.saludo = true
+        avisar("NUEVO V2.0: RADAR, COMBOS Y CAJAS SORPRESA!", C.cian, 4)
+    end
+    if V.comboT > 0 then
+        V.comboT = V.comboT - dt
+        if V.comboT <= 0 then V.combo = 0; V.comboGana = 0 end
+    end
+    V.comboVer = math.max(0, V.comboVer - dt)
+    if V.turboT > 0 then
+        V.turboT = V.turboT - dt
+        if V.turboT <= 0 then V.turboT = 0; avisar("SE ACABO EL TURBO", C.gris, 1.2) end
+    end
+    V.radarT = V.radarT - dt
+    if V.radarT <= 0 then V.radarT = 0.25; V.buscarRadar() end
+end
+
+-- la flecha del radar: gira alrededor del robot apuntando al tesoro, y el tesoro brilla si se ve
+function MUNDO.V2.dibujarRadar()
+    local V = MUNDO.V2
+    if not V.radarC or rescate or final then return end
+    local cx, cy = j.x + 3, j.y + 3 - camY
+    local tx, ty = (V.radarC - 1) * T + 4, (V.radarR - 1) * T + 4 - camY
+    local dx, dy = tx - cx, ty - cy
+    local d = math.sqrt(dx * dx + dy * dy)
+    if d < 1 then return end
+    dx, dy = dx / d, dy / d
+    local a = 0.55 + 0.45 * math.sin(tiempo * 6)
+    local col = V.radarCol
+    if d > 12 then
+        local px, py = cx + dx * 9, cy + dy * 9
+        color(C.negro, 0.5 * a)
+        love.graphics.polygon("fill", px + dx * 4 + 0.5, py + dy * 4 + 0.5, px - dy * 3 + 0.5, py + dx * 3 + 0.5, px + dy * 3 + 0.5, py - dx * 3 + 0.5)
+        color(col, a)
+        love.graphics.polygon("fill", px + dx * 4, py + dy * 4, px - dy * 3, py + dx * 3, px + dy * 3, py - dx * 3)
+    end
+    -- el cuadro del tesoro brilla (si esta en la pantalla)
+    if ty > -8 and ty < H + 8 then
+        color(col, 0.35 + 0.4 * a)
+        love.graphics.rectangle("line", tx - 4.5, ty - 4.5, T + 1, T + 1)
+    end
+end
+
+-- COMBO y TURBO arriba a la izquierda (debajo de la barra)
+function MUNDO.V2.dibujarHUD()
+    local V = MUNDO.V2
+    local y = 22
+    if V.combo >= 2 and V.comboT > 0 then
+        local s = V.TXT_COMBO[V.combo]
+        if not s then s = "COMBO X" .. V.combo; V.TXT_COMBO[V.combo] = s end
+        local col = (V.combo >= 10) and ARCOIRIS[math.floor(tiempo * 10) % 6 + 1] or ((V.combo >= 3) and C.naranja or C.blanco)
+        textoSombra(s, 3, y - ((V.comboVer > 0) and 1 or 0), col)
+        -- barrita del tiempo que queda para seguir el combo
+        color(C.negro, 0.6); rect(3, y + 7, 30, 2)
+        color(col); rect(3, y + 7, math.floor(30 * math.min(1, V.comboT / 2.5)), 2)
+        y = y + 11
+    end
+    if V.turboT > 0 then
+        local n = math.ceil(V.turboT)
+        local s = V.TXT_TURBO[n]
+        if not s then s = "TURBO " .. n; V.TXT_TURBO[n] = s end
+        if V.turboT > 2 or math.floor(tiempo * 8) % 2 == 0 then
+            textoSombra(s, 3, y, ARCOIRIS[math.floor(tiempo * 8) % 6 + 1])
+        end
+    end
 end
 
 function love.draw()

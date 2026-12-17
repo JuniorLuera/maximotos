@@ -416,7 +416,9 @@ function S.texto()
         else p[#p + 1] = k .. "=" .. tostring(v) .. "," end
     end
     for _, k in ipairs({"dif", "vidas", "tornillos", "total", "fortaleza", "final", "baterias", "bateriasArma", "blindaje",
-        "cargaRapida", "ahorro", "iman", "botas", "helice", "sonido", "musica", "compras", "vencidos", "muertes", "sel", "extra"}) do poner(k, s[k]) end
+        -- "cargaRapida", "ahorro", "iman", "botas", "helice", "sonido", "musica", "compras", "vencidos", "muertes", "sel", "extra"}) do poner(k, s[k]) end   (antes)
+        "cargaRapida", "ahorro", "iman", "botas", "helice", "sonido", "musica", "compras", "vencidos", "muertes", "sel", "extra",
+        "dobleSalto", "escudoIni", "mejorCombo"}) do poner(k, s[k]) end   -- (2.0) campos nuevos
     poner("jefes", bits(s.jefes, 8))
     poner("estrellas", bits(s.estrellas, NIVELES * 3))
     poner("medallas", bits(s.medallas, #MEDALLAS))
@@ -4001,7 +4003,8 @@ local function rect(l, x, y, w, h, c, a)
     l:add(SPR.pix.q, x, y, 0, w, h)
 end
 function DIB.llenarAnim(cam)
-    local l = ART.loteAnim
+    -- local l = ART.loteAnim   (antes)
+    local l = ART.lote   -- (2.0) optimizado: lo animado y los objetos van en el MISMO lote (una llamada menos a la tarjeta de video)
     l:clear()
     l:setColor(1, 1, 1, 1)
     local c0, c1 = floor(cam / T) + 1, floor((cam + W) / T) + 1
@@ -4098,7 +4101,7 @@ function DIB.heroeSpr()
 end
 function DIB.llenarLote(cam)
     local l = ART.lote
-    l:clear()
+    -- l:clear()   (antes) (2.0): ahora sigue llenando el lote que empezo DIB.llenarAnim
     l:setColor(1, 1, 1, 1)
     local f = floor(G.t * 6) % 2 + 1
     -- objetos
@@ -4220,7 +4223,7 @@ function DIB.mundo()
     local k0, k1 = floor(cam / (16 * T)) + 1, floor((cam + W) / (16 * T)) + 1
     for k = k0, k1 do local l = N.lotes[k]; if l then lg.draw(l) end end
     DIB.llenarAnim(cam)
-    lg.draw(ART.loteAnim)
+    -- lg.draw(ART.loteAnim)   (antes)
     DIB.llenarLote(cam)
     lg.draw(ART.lote)
     lg.pop()
@@ -4237,6 +4240,7 @@ local function barra(x, y, w, h, v, maxv, c)
     color(C.oscuro); lg.rectangle("fill", x, y, w + 2, h + 2)
     color(c); lg.rectangle("fill", x + 1, y + 1, floor(w * v / maxv + 0.5), h)
 end
+--[[ (antes) HUD: cada barra, dibujo y texto se alternaban (rectangulo, atlas, letras...) y cada cambio era otra llamada a la tarjeta de video
 function DIB.hud()
     lg.setColor(0, 0, 0, 0.6); lg.rectangle("fill", 0, 0, W, 12)
     lg.setColor(1, 1, 1, 1)
@@ -4264,6 +4268,43 @@ function DIB.hud()
         F.texto(b.nombre, W - 4 - F.ancho(b.nombre), 14, C.blanco)
         barra(x - 1, 20, w, 3, max(0, b.hp), b.hpMax, C.rojo)
     end
+    if HE.nombreT and a >= 0 then F.centroS(ARMAS[a].nombre, 30, ARMAS[a].col) end
+    if G.listo and floor(G.listo * 4) % 2 == 0 then F.grande("LISTO!", floor((W - F.ancho("LISTO!") * 2) / 2), 80, 2, C.amarillo, true) end
+end
+]]
+-- (2.0) optimizado: se ve igual, pero primero van todos los cuadros y dibujos (del atlas) y al final todas las letras
+local function cuadroA(x, y, w, h) lg.draw(ART.atlas, SPR.pix.q, x, y, 0, w, h) end
+local function barraA(x, y, w, h, v, maxv, c)
+    color(C.oscuro); cuadroA(x, y, w + 2, h + 2)
+    color(c); cuadroA(x + 1, y + 1, floor(w * v / maxv + 0.5), h)
+end
+function DIB.hud()
+    local A = ART.atlas
+    lg.setColor(0, 0, 0, 0.6); cuadroA(0, 0, W, 12)
+    lg.setColor(1, 1, 1, 1)
+    lg.draw(A, SPR.i_vidaC.q, 2, 2)
+    barraA(12, 2, HE.hpMax, 3, HE.hp, HE.hpMax, C.verde)
+    local a = HE.arma or 0
+    if a > 0 then barraA(12, 7, ENERGIA_MAX, 2, floor(HE.energia[a]), ENERGIA_MAX, ARMAS[a].col) end
+    lg.setColor(1, 1, 1, 1)
+    lg.draw(A, SPR.i_bateria.q, 104, 0)
+    lg.draw(A, SPR.i_tornillo.q, 130, 2)
+    lg.draw(A, SPR.i_uno.q, 172, 0)
+    local b = JF.b
+    local bx
+    if b.activo then
+        local w = floor(b.hpMax * 2)
+        bx = W - 5 - w
+        local x0 = min(bx, W - 6 - F.ancho(b.nombre))
+        lg.setColor(0, 0, 0, 0.55); cuadroA(x0 - 2, 13, W - x0 + 2, 13)
+        barraA(bx - 1, 20, w, 3, max(0, b.hp), b.hpMax, C.rojo)
+    end
+    -- letras
+    if a > 0 then F.texto(ARMAS[a].corto, 16 + HE.hpMax, 4, ARMAS[a].col) end
+    F.texto(NUM[save.baterias], 115, 4, C.verdeC)
+    F.texto(NUM[save.tornillos], 140, 4, C.grisC)
+    F.texto("x" .. NUM[save.vidas], 185, 4, C.blanco)
+    if b.activo then F.texto(b.nombre, W - 4 - F.ancho(b.nombre), 14, C.blanco) end
     if HE.nombreT and a >= 0 then F.centroS(ARMAS[a].nombre, 30, ARMAS[a].col) end
     if G.listo and floor(G.listo * 4) % 2 == 0 then F.grande("LISTO!", floor((W - F.ancho("LISTO!") * 2) / 2), 80, 2, C.amarillo, true) end
 end
@@ -4524,6 +4565,7 @@ function DIB.titulo()
     F.texto("?", 154, 96, C.amarillo)
     if floor(G.t * 2) % 2 == 0 then F.centroS("PRESIONA A", 164, C.amarillo) end
     F.centro("MAXIMOTO GAMES", 188, C.gris)
+    F.texto("V2.0", W - 4 - F.ancho("V2.0"), 3, C.cian)   -- (2.0)
 end
 function DIB.dificultad()
     DIB.fondoMenu({0.05, 0.05, 0.12}, {0.1, 0.12, 0.25})
@@ -4691,11 +4733,17 @@ function DIB.tienda()
     sprite("i_tornillo", 132, 15)
     F.texto(NUM[save.tornillos], 142, 17, C.grisC)
     F.texto("TALLER", 8, 17, C.naranja)
+    local paso = (#TIENDA > 9) and 10.8 or 13   -- (2.0) caben 11 cosas
     for i, it in ipairs(TIENDA) do
-        local y = 27 + (i - 1) * 13
+        -- local y = 27 + (i - 1) * 13   (antes)
+        local y = floor(27 + (i - 1) * paso)
+        local d = (paso < 13) and -1 or 0   -- (2.0) todo un pixel mas arriba si estan juntitos
         local sel = i == G.tsel
-        panel(4, y, 192, 12, sel and C.panel3 or C.panel, sel and C.amarillo or nil)
+        -- panel(4, y, 192, 12, sel and C.panel3 or C.panel, sel and C.amarillo or nil)   (antes)
+        panel(4, y, 192, 12 + d * 2, sel and C.panel3 or C.panel, sel and C.amarillo or nil)
         local tiene = save[it.id]
+        -- F.texto(it.nombre, 8, y + 4, sel and C.amarillo or C.blanco)   (antes)
+        y = y + d   -- (2.0)
         F.texto(it.nombre, 8, y + 4, sel and C.amarillo or C.blanco)
         local estado
         if it.mejora then estado = (tiene >= it.max) and "LISTO" or (tiene .. "/" .. it.max) else estado = "x" .. tiene end
@@ -4948,6 +4996,158 @@ function M.repetir(dt)
     if not d then return end
     rep.t = rep.t - dt
     if rep.t <= 0 then rep.t = 0.12; accion(d) end
+end
+
+-- ===================================================================== (2.0) ACTUALIZACION 2.0
+-- DOBLE SALTO (en el TALLER), ESCUDO BURBUJA (objeto nuevo que a veces sueltan los enemigos),
+-- ESCUDO DE INICIO (en el TALLER) y COMBOS (vence enemigos seguidos y ganas tornillos extra).
+local V2 = {combo = 0, comboT = -99, comboVer = 0, bonus = 0}
+do
+    -- taller: 2 mejoras nuevas
+    TIENDA[#TIENDA + 1] = {id = "dobleSalto", nombre = "DOBLE SALTO", txt = "EN EL AIRE APRIETA A OTRA VEZ Y SALTAS MAS ALTO", precio = {100}, max = 1, mejora = true}
+    TIENDA[#TIENDA + 1] = {id = "escudoIni", nombre = "ESCUDO DE INICIO", txt = "EMPIEZAS CADA VIDA CON UN ESCUDO BURBUJA", precio = {120}, max = 1, mejora = true}
+    V2.defBase = S.porDefecto
+    S.porDefecto = function()
+        local d = V2.defBase()
+        d.dobleSalto, d.escudoIni, d.mejorCombo = 0, 0, 0   -- partidas viejas: empiezan en 0
+        return d
+    end
+    V2.cargarBase = S.cargar
+    S.cargar = function()
+        local ok = V2.cargarBase()
+        local d = ok and (S.leer("partida.lua") or S.leer("partida.bak"))
+        save.mejorCombo = entero(d and d.mejorCombo, 0, 999, 0)
+        return ok
+    end
+
+    -- dibujos nuevos (van al atlas junto con los demas)
+    V2.extraBase = ART.extra
+    ART.extra = function()
+        V2.extraBase()
+        local cia, bla = {0.45, 0.95, 1}, C.blanco
+        local g = Lz.nuevo(10, 10)
+        Lz.e(g, 5, 5, 4.6, 4.6, cia); Lz.e(g, 5, 5, 3.4, 3.4, {0.75, 1, 1}); Lz.r(g, 3, 2, 2, 1, bla); Lz.p(g, 2, 3, bla); Lz.borde(g, {0.1, 0.35, 0.6})
+        ART.poner("i_escudoB", g)
+        g = Lz.nuevo(22, 26)
+        Lz.e(g, 11, 13, 10.6, 12.6, {0.5, 0.95, 1, 0.95}); Lz.e(g, 11, 13, 9.6, 11.6, {0.55, 0.95, 1, 0.18})
+        Lz.r(g, 5, 5, 3, 1, {1, 1, 1, 0.9}); Lz.r(g, 4, 6, 1, 3, {1, 1, 1, 0.9})
+        ART.poner("x_burbuja", g)
+    end
+    ITEM_SPR.escudoB = "i_escudoB"
+
+    -- DOBLE SALTO
+    V2.actBase = HE.actualizar
+    HE.actualizar = function(dt)
+        if save.dobleSalto > 0 and HE.bufSalto > 0 and not HE.enSuelo and HE.coyote <= 0 and not HE.dobleUsado
+            and not HE.muerto and HE.entrando <= 0 and not HE.esc and HE.desl <= 0 and HE.herido <= 0
+            and not (G.bloqueo or G.victoria or HE.auto) then
+            HE.vy = SALTO * 0.88
+            HE.bufSalto = 0; HE.saltando = true; HE.dobleUsado = true
+            SND.tocar("salto")
+            P.chispas(HE.x + HE.w / 2, HE.y + HE.h, 6, C.verdeC, 50)
+        end
+        V2.actBase(dt)
+        if HE.enSuelo or HE.esc then HE.dobleUsado = false end
+    end
+
+    -- ESCUDO BURBUJA: te salva de un golpe (y de los pinchos)
+    V2.resetBase = HE.reset
+    HE.reset = function(x, y)
+        V2.resetBase(x, y)
+        HE.burbuja = save.escudoIni > 0
+        HE.dobleUsado = false
+    end
+    function V2.romperBurbuja()
+        HE.burbuja = false
+        HE.inv = 1.0
+        SND.tocar("inmune")
+        local cx, cy = HE.centro()
+        for k = 0, 9 do
+            local a = k * PI / 5
+            P.part(cx, cy, cos(a) * 60, sin(a) * 60, 0.5, (k % 2 == 0) and C.cian or C.blanco, 2, 0)
+        end
+        avisar("EL ESCUDO TE SALVO!", C.cian, 1.2)
+    end
+    V2.danarBase = HE.danar
+    HE.danar = function(n)
+        if HE.burbuja and not (HE.inv > 0 or HE.muerto or G.dios or HE.entrando > 0 or G.victoria) then V2.romperBurbuja(); return end
+        V2.danarBase(n)
+    end
+    V2.peligroBase = HE.tocarPeligro
+    HE.tocarPeligro = function()
+        if HE.burbuja and HE.inv <= 0 and not G.dios then
+            V2.romperBurbuja()
+            HE.vy = -230; HE.enSuelo = false; HE.terminarDesliz()
+            return
+        end
+        V2.peligroBase()
+    end
+    V2.soltarBase = P.soltar
+    P.soltar = function(x, y)
+        if not HE.burbuja and rnd() < 0.03 then P.item("escudoB", x, y, false); return end
+        V2.soltarBase(x, y)
+    end
+    V2.recogerBase = P.recoger
+    P.recoger = function(it)
+        if it.id == "escudoB" then
+            it.activo = false
+            HE.burbuja = true
+            SND.tocar("vida")
+            avisar("ESCUDO BURBUJA!", C.cian, 1.4)
+            return
+        end
+        V2.recogerBase(it)
+    end
+    V2.loteBase = DIB.llenarLote
+    DIB.llenarLote = function(cam)
+        V2.loteBase(cam)
+        if HE.burbuja and not HE.muerto and HE.entrando <= 0 then
+            local l = ART.lote
+            l:setColor(1, 1, 1, 0.65 + 0.3 * sin(G.t * 8))
+            l:add(SPR.x_burbuja.q, floor(HE.x + HE.w / 2 - 11), floor(HE.y + HE.h - 23))
+            l:setColor(1, 1, 1, 1)
+        end
+    end
+
+    -- COMBOS: vence enemigos seguiditos (menos de 1.6 segundos entre uno y otro)
+    V2.morirBase = EN.morir
+    EN.morir = function(e)
+        V2.morirBase(e)
+        local t = G.t
+        if t - V2.comboT < 1.6 then V2.combo = V2.combo + 1 else V2.combo = 1 end
+        V2.comboT = t
+        if V2.combo >= 2 then
+            V2.comboVer = 1.5
+            V2.bonus = 0
+            if V2.combo >= 3 then
+                V2.bonus = min(5, V2.combo - 2)
+                save.tornillos = min(9999, save.tornillos + V2.bonus); save.total = save.total + V2.bonus
+                SND.tocar("tornillo")
+            end
+            if V2.combo > save.mejorCombo then save.mejorCombo = V2.combo end
+        end
+    end
+    V2.nActBase = N.actualizar
+    N.actualizar = function(dt)
+        V2.nActBase(dt)
+        if V2.comboVer > 0 then V2.comboVer = V2.comboVer - dt end
+    end
+    V2.COLS = {C.amarillo, C.naranja, C.cian, C.verdeC}
+    V2.hudBase = DIB.hud
+    DIB.hud = function()
+        V2.hudBase()
+        if V2.comboVer > 0 and V2.combo >= 2 and G.estado ~= "pausa" then
+            local c = V2.COLS[floor(G.t * 8) % 4 + 1]
+            F.sombra("COMBO x" .. NUM[V2.combo], 4, 15, c)
+            if V2.bonus > 0 then F.sombra("+" .. NUM[V2.bonus], 4, 23, C.grisC) end
+        end
+    end
+    -- en MEDALLAS sale tu mejor combo
+    V2.medBase = DIB.medallas
+    DIB.medallas = function()
+        V2.medBase()
+        F.texto("MEJOR COMBO: x" .. NUM[save.mejorCombo or 0], 120, 175, C.amarillo)
+    end
 end
 
 -- ------------------------------------------------------------------ LOVE

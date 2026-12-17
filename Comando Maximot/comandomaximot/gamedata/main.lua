@@ -66,6 +66,8 @@ local C = {
     cian     = {0.4, 0.95, 1},
 }
 local ARCOIRIS = {C.rojo, C.naranja, C.amarillo, C.verde, C.azul, C.morado}
+local V2 = {}   -- (2.0) todo lo nuevo de la ACTUALIZACION 2.0 vive aqui
+V2.lotes = {}   -- (2.0) SpriteBatch de los cuadros del nivel, se reusan entre misiones
 local function color(c, a) lg.setColor(c[1], c[2], c[3], a or 1) end
 
 -- ------------------------------------------------------------------ fuente pixel 3x5 (la misma de los otros juegos)
@@ -274,7 +276,8 @@ local function porDefecto()
     return {dif = 2, desbloq = 1, estrellas = {}, records = {}, monedas = 0, totalMonedas = 0,
         corazon = 0, escudo = 0, vidas = 0, iman = 0, turbo = false, armasC = {true}, armaIni = 1,
         arcadeRec = 0, arcadeRonda = 0, ganado = false, sonido = true, musica = true, jugadas = 0,
-        ganado2 = false}
+        ganado2 = false,
+        botas = 0, dron = 0}   -- (2.0) BOTAS COHETE y DRON AMIGO del garaje
 end
 
 local guardar, cargarGuardado
@@ -293,7 +296,8 @@ local function serializar()
         else p[#p + 1] = k .. "=" .. tostring(v) .. "," end
     end
     for _, k in ipairs({"dif", "desbloq", "monedas", "totalMonedas", "corazon", "escudo", "vidas", "iman", "turbo",
-        "armaIni", "arcadeRec", "arcadeRonda", "ganado", "sonido", "musica", "jugadas", "ganado2"}) do poner(k, save[k]) end
+        "armaIni", "arcadeRec", "arcadeRonda", "ganado", "sonido", "musica", "jugadas", "ganado2",
+        "botas", "dron"}) do poner(k, save[k]) end   -- (2.0) botas y dron
     local e = {}
     for i = 1, NETAPAS do for k = 1, 3 do e[#e + 1] = (save.estrellas[i] and save.estrellas[i][k]) and "1" or "0" end end
     poner("estrellas", table.concat(e))
@@ -353,6 +357,8 @@ local function aplicarGuardado(d)
     if type(d.musica) == "boolean" then save.musica = d.musica end
     save.jugadas = entero(d.jugadas, 0, 9999999, 0)
     save.ganado2 = d.ganado2 == true
+    save.botas = entero(d.botas, 0, 1, 0)   -- (2.0) un guardado viejo no las trae: quedan en 0
+    save.dron = entero(d.dron, 0, 1, 0)
     -- quien ya vencio la zona 1 con la version vieja encuentra la zona 2 abierta
     if save.ganado and save.desbloq < FIN_ZONA1 + 1 then save.desbloq = FIN_ZONA1 + 1 end
     if type(d.estrellas) == "string" then
@@ -787,8 +793,13 @@ end
 -- ------------------------------------------------------------------ objetos, balas y detalles
 local function spritesObjetos()
     -- local capsulas = {A = PAL.o, R = PAL.c, B = PAL.G, L = PAL.r, T = PAL.y, E = PAL.B, M = PAL.y}   (antes)
+    --[[ (antes)
     local capsulas = {A = PAL.o, R = PAL.c, B = PAL.G, L = PAL.r, T = PAL.y, E = PAL.B, M = PAL.y,
         O = PAL.p, G = PAL.l, S = PAL.s, C = PAL.w, V = PAL.P}
+    ]]
+    local capsulas = {A = PAL.o, R = PAL.c, B = PAL.G, L = PAL.r, T = PAL.y, E = PAL.B, M = PAL.y,
+        O = PAL.p, G = PAL.l, S = PAL.s, C = PAL.w, V = PAL.P,
+        D = PAL.b}   -- (2.0) D = DRON AMIGO
     for letra, col in pairs(capsulas) do
         defPint("cap_" .. letra, 11, 11, function()
             pcirc(5.5, 5.5, 5.5, PAL.k); pcirc(5.5, 5.5, 4.5, col); pcirc(4.5, 4, 2, PAL.w, 0.55)
@@ -805,6 +816,16 @@ local function spritesObjetos()
         pcirc(4.5, 4, 2, PAL.w, 0.55)
         pglifo("I", 4, 3, PAL.k)
     end)
+    -- (2.0) el DRON AMIGO: robotito verde con helice
+    defSpr("dron_amigo", {
+        ".kkkkk.",
+        "...s...",
+        ".kkkkk.",
+        "kGGGGGk",
+        "kGwkwGk",
+        "kGGGGGk",
+        ".kDDDk.",
+    })
     defPint("moneda1", 7, 7, function() pcirc(3.5, 3.5, 3.5, PAL.o); pcirc(3.5, 3.5, 2.6, PAL.y); pset(3, 3, PAL.o); pset(2, 2, PAL.w) end)
     defPint("moneda2", 7, 7, function() prect(2, 0, 3, 7, PAL.o); prect(3, 1, 1, 5, PAL.y) end)
     defSpr("corazon", {
@@ -1200,12 +1221,15 @@ function ART.crearFondo(tema)
     -- local vertical = (tema == 5)   (antes)
     local vertical = (tema == 5 or tema == 11)
     local fw, fh = vertical and 200 or 256, vertical and 256 or 200
-    local lejos, cerca = nuevaCapa(), nuevaCapa()
+    -- local lejos, cerca = nuevaCapa(), nuevaCapa()   (antes: 2 canvas nuevos en cada mision con otro tema)
+    -- (2.0) los 2 canvas de 256x256 se hacen una vez y se vuelven a pintar
+    local lejos, cerca = FONDO.lejos or nuevaCapa(), FONDO.cerca or nuevaCapa()
     local prev = lg.getCanvas()
     lg.push("all")
     lg.origin()
     -- capa lejana: cielo con bandas y siluetas
     lg.setCanvas(lejos)
+    lg.clear(0, 0, 0, 0)   -- (2.0) el canvas reusado trae el fondo de antes
     local cielos = {
         {{0.1, 0.32, 0.3}, {0.16, 0.45, 0.38}, {0.24, 0.56, 0.42}},
         {{0.16, 0.08, 0.06}, {0.3, 0.14, 0.08}, {0.46, 0.22, 0.1}},
@@ -1430,8 +1454,10 @@ function ART.crearFondo(tema)
     lg.setCanvas(prev)
     FONDO.tema, FONDO.lejos, FONDO.cerca, FONDO.vertical = tema, lejos, cerca, vertical
     FONDO.fw, FONDO.fh = fw, fh
-    FONDO.qL = lg.newQuad(0, 0, W, H, 256, 256)
-    FONDO.qC = lg.newQuad(0, 0, W, H, 256, 256)
+    -- FONDO.qL = lg.newQuad(0, 0, W, H, 256, 256)   (antes)
+    -- FONDO.qC = lg.newQuad(0, 0, W, H, 256, 256)   (antes)
+    FONDO.qL = FONDO.qL or lg.newQuad(0, 0, W, H, 256, 256)   -- (2.0) se reusan
+    FONDO.qC = FONDO.qC or lg.newQuad(0, 0, W, H, 256, 256)
 end
 end
 
@@ -1864,7 +1890,21 @@ function Nivel.construirLotes()
     local n = vert and math.ceil(LV.h / tam) or math.ceil(LV.w / tam)
     LV.lotes = {}
     LV.tamLote = tam
-    for i = 1, n do LV.lotes[i] = lg.newSpriteBatch(ATL, tam * (vert and LV.w or LV.h) + 8, "static") end
+    -- for i = 1, n do LV.lotes[i] = lg.newSpriteBatch(ATL, tam * (vert and LV.w or LV.h) + 8, "static") end   (antes)
+    -- (2.0) los lotes se REUSAN: antes cada mision creaba 12 a 15 SpriteBatch nuevos y los viejos
+    -- se quedaban ocupando memoria de video hasta que pasaba el recolector
+    local cap = tam * (vert and LV.w or LV.h) + 8
+    local pool = V2.lotes
+    for i = 1, n do
+        local sb = pool[i]
+        if not sb or sb:getBufferSize() < cap then
+            sb = lg.newSpriteBatch(ATL, max(cap, sb and sb:getBufferSize() or 0), "static")
+            pool[i] = sb
+        else
+            sb:clear()
+        end
+        LV.lotes[i] = sb
+    end
     local pre = "t" .. LV.tema .. "_"
     local nom = {[2] = "plat", [3] = "pinchos", [4] = "cinta", [5] = "cinta", [6] = "hielo", [7] = "acido1", [8] = "acido2"}
     for r = 1, LV.h do
@@ -2227,6 +2267,14 @@ function Jug.actualizar(dt)
             sonar(SFX.salto)
         end
     end
+    -- (2.0) BOTAS COHETE: un segundo salto en el aire (A otra vez)
+    if J.suelo then J.salto2 = false end
+    if save.botas > 0 and J.buf > 0 and not J.suelo and J.coyote <= 0 and not J.salto2 and not J.moto then
+        J.buf, J.salto2 = 0, true
+        J.vy = -SALTO * 0.9 * (LV.et.salto or 1); J.saltando = true
+        sonar(SFX.salto)
+        for k = 1, 6 do particula(J.x + J.w / 2, J.y + J.h, (rnd() - 0.5) * 60, 20 + rnd() * 30, 0.3, (k % 2 == 0) and C.naranja or C.amarillo, 2, 0) end
+    end
     if J.saltando and not salto and J.vy < -70 then J.vy = -70 end
     if J.vy >= 0 then J.saltando = false end
     -- J.vy = min(CAIDA, J.vy + GRAV * dt)   (antes)
@@ -2427,7 +2475,8 @@ function Ene.morir(e, premio)
     popup(e.x, e.y - 4, tostring(e.d.pts), C.blanco)
     for k = 1, e.d.mon do if rnd() < 0.7 then Item.crear("moneda", e.x + e.w / 2, e.y) end end
     if e.tipo == "caja" then
-        Item.crear(e.extra or "M", e.x + e.w / 2 - 5, e.y - 4)
+        -- Item.crear(e.extra or "M", e.x + e.w / 2 - 5, e.y - 4)   (antes)
+        Item.crear((rnd() < 0.15) and "D" or (e.extra or "M"), e.x + e.w / 2 - 5, e.y - 4)   -- (2.0) a veces sale el DRON AMIGO
         Item.crear("moneda", e.x + 2, e.y); Item.crear("moneda", e.x + 7, e.y)
     elseif e.tipo == "jaula" then
         G.rescates = G.rescates + 1
@@ -2438,6 +2487,7 @@ function Ene.morir(e, premio)
         G.libre = {x = e.x + 4, y = e.y + 6, t = 1.5}
     else
         G.bajas = G.bajas + 1
+        V2.sumarCombo(e)   -- (2.0) COMBO
     end
 end
 
@@ -2850,6 +2900,7 @@ end
 -- local NOMBRE_CAP = {A = "ABANICO", R = "RAYO", B = "BUSCADOR", L = "LLAMA", T = "TURBO!", E = "ESCUDO", M = "+5 MONEDAS"}   (antes)
 local NOMBRE_CAP = {A = "ABANICO", R = "RAYO", B = "BUSCADOR", L = "LLAMA", T = "TURBO!", E = "ESCUDO", M = "+5 MONEDAS",
     O = "ONDA", G = "GRANADA", S = "SIERRA", C = "CHISPA", V = "+1 CORAZON", I = "INVENCIBLE!"}
+NOMBRE_CAP.D = "DRON AMIGO!"   -- (2.0)
 function Item.tomar(tipo)
     if tipo == "moneda" then
         save.monedas = save.monedas + 1; save.totalMonedas = save.totalMonedas + 1
@@ -2872,6 +2923,8 @@ function Item.tomar(tipo)
         else save.monedas = save.monedas + 3; save.totalMonedas = save.totalMonedas + 3; G.monedas = G.monedas + 3 end
     elseif tipo == "I" then
         J.estrella = 8
+    elseif tipo == "D" then
+        V2.llamarDron(15)   -- (2.0) DRON AMIGO 15 segundos
     end
     G.capsulas = (G.capsulas or 0) + 1
 end
@@ -3266,6 +3319,9 @@ function Flujo.cargarNivel(et, semilla, ronda, check)
     G.jefeHecho, G.alerta, G.libre, G.aviso = false, 0, nil, nil
     G.vistos, G.lavaT = {}, 3
     CHISPA.t = 0
+    G.combo, G.comboT = 0, 0   -- (2.0)
+    V2.dron.t = 0
+    if save.dron > 0 then V2.dron.t = 25 end   -- (2.0) DRON AMIGO comprado: te acompana al empezar
     G.scroll = LV.moto and 50 or 0
     G.ambT = 8
     cam.fija = false
@@ -3279,6 +3335,7 @@ function Flujo.cargarNivel(et, semilla, ronda, check)
     Jug.reiniciar()
     J.x, J.y = x, y
     J.seguroX, J.seguroY = x, y
+    V2.dron.x, V2.dron.y = x, y - 10   -- (2.0)
     if LV.vertical then
         cam.x = 0; cam.y = clamp(J.y - 110, 0, LV.h * TS - H)
     else
@@ -3499,11 +3556,89 @@ local function efectos(dt)
     end
 end
 
+-- =====================================================================
+-- (2.0) ACTUALIZACION 2.0: DRON AMIGO y COMBO
+-- =====================================================================
+V2.dron = {t = 0, x = 0, y = 0, cd = 0}
+V2.ARMA_DRON = {id = "blaster", vida = 0.8, dmg = 1, spr = "b_blaster"}
+function V2.llamarDron(seg)
+    local d = V2.dron
+    if d.t <= 0 then d.x, d.y = J.x + J.w / 2, J.y - 10 end
+    d.t = max(d.t, seg)
+    d.cd = 0.5
+end
+function V2.actualizarDron(dt)
+    local d = V2.dron
+    if d.t <= 0 then return end
+    d.t = d.t - dt
+    -- vuela detras y arriba de MAXI
+    local tx, ty = J.x + J.w / 2 - J.face * 12, J.y - 10 + sin(tiempo * 4) * 2
+    local k = min(1, dt * 6)
+    d.x, d.y = d.x + (tx - d.x) * k, d.y + (ty - d.y) * k
+    if J.muerto then return end
+    d.cd = d.cd - dt
+    if d.cd > 0 then return end
+    -- dispara al enemigo mas cercano que este en la pantalla
+    local mejor, md = nil, 120 * 120
+    for i = 1, ENE.n do
+        local e = ENE[i]
+        if e.on and not e.oculto and not e.d.inofensivo and enPantalla(e) then
+            local dx, dy = e.x + e.w / 2 - d.x, e.y + e.h / 2 - d.y
+            local dd = dx * dx + dy * dy
+            if dd < md then md = dd; mejor = e end
+        end
+    end
+    local bx, by
+    if mejor then bx, by = mejor.x + mejor.w / 2, mejor.y + mejor.h / 2
+    elseif B.on and B.entrando <= 0 and not B.muriendo then bx, by = Jefe.centro() end
+    if not bx then d.cd = 0.15; return end
+    local dx, dy = bx - d.x, by - d.y
+    local l = sqrt(dx * dx + dy * dy)
+    if l < 1 or l > 170 then d.cd = 0.15; return end
+    Jug.bala(d.x, d.y, dx / l * 230, dy / l * 230, V2.ARMA_DRON)
+    d.cd = 0.45
+end
+function V2.dibujarDron()
+    local d = V2.dron
+    if d.t <= 0 or J.muerto then return end
+    if d.t < 3 and floor(d.t * 8) % 2 == 0 then return end   -- parpadea cuando ya se va
+    local x, y = floor(d.x) - 3, floor(d.y) - 3
+    lg.setColor(1, 1, 1)
+    spr("dron_amigo", x, y)
+    color((floor(tiempo * 20) % 2 == 0) and C.blanco or C.gris)   -- la helice gira
+    rect(x + ((floor(tiempo * 20) % 2 == 0) and 0 or 2), y - 1, 3, 1)
+    rect(x + ((floor(tiempo * 20) % 2 == 0) and 4 or 2), y - 1, 3, 1)
+    lg.setColor(1, 1, 1)
+end
+
+-- COMBO: los enemigos que tumbas seguidos (sin pasar 2.2 seg) dan puntos extra; cada 5, monedas
+function V2.sumarCombo(e)
+    if (G.comboT or 0) > 0 then G.combo = (G.combo or 0) + 1 else G.combo = 1 end
+    G.comboT = 2.2
+    if G.combo >= 2 then G.puntos = G.puntos + floor(e.d.pts * min(G.combo - 1, 9) * 0.1) end
+    if G.combo % 5 == 0 then
+        local m = min(6, G.combo / 5 + 1)
+        save.monedas = save.monedas + m; save.totalMonedas = save.totalMonedas + m; G.monedas = G.monedas + m
+        popup(e.x - 10, e.y - 14, "COMBO X" .. G.combo .. "! +" .. m, C.naranja)
+        sonar(SFX.moneda)
+    end
+end
+V2.hud = {c = -1, s = ""}
+function V2.dibujarCombo()
+    if (G.combo or 0) < 2 or (G.comboT or 0) <= 0 then return end
+    if V2.hud.c ~= G.combo then V2.hud.c = G.combo; V2.hud.s = "COMBO X" .. G.combo end
+    local col = (G.combo >= 10) and ARCOIRIS[floor(tiempo * 10) % 6 + 1] or ((G.combo >= 5) and C.naranja or C.amarillo)
+    textoSombra(V2.hud.s, 2, 26, col)
+    color(col, 0.8); rect(2, 33, floor(30 * G.comboT / 2.2), 1)
+end
+
 function Flujo.actualizarJuego(dt)
     CUADRO = CUADRO + 1
     G.tiempo = G.tiempo + dt
     if G.bloqueo then G.bloqueo = max(0, G.bloqueo - dt) end
     Jug.actualizar(dt)
+    V2.actualizarDron(dt)   -- (2.0)
+    if (G.comboT or 0) > 0 then G.comboT = G.comboT - dt end   -- (2.0) el combo se acaba solo
     Flujo.camara(dt)
     Ene.actualizar(dt)
     Jefe.actualizar(dt)
@@ -3525,6 +3660,8 @@ local TIENDA = {
     {id = "vidas", nombre = "VIDA EXTRA", desc = "+1 VIDA EN CADA MISION", max = 3, precios = {80, 150, 250}},
     {id = "iman", nombre = "IMAN", desc = "JALA LAS MONEDAS CERCANAS", max = 2, precios = {70, 160}},
     {id = "turbo", nombre = "TURBO SIEMPRE", desc = "DISPARA MAS RAPIDO SIEMPRE", max = 1, precios = {220}},
+    {id = "botas", nombre = "BOTAS COHETE", desc = "SALTA OTRA VEZ EN EL AIRE", max = 1, precios = {180}},   -- (2.0)
+    {id = "dron", nombre = "DRON AMIGO", desc = "UN DRON TE AYUDA AL EMPEZAR", max = 1, precios = {250}},   -- (2.0)
     {arma = 1, nombre = "BLASTER", desc = "EL ARMA DE SIEMPRE", precio = 0},
     {arma = 2, nombre = "ABANICO", desc = "EMPIEZA CON 5 BALAS EN ABANICO", precio = 100},
     {arma = 3, nombre = "RAYO", desc = "EMPIEZA CON EL RAYO QUE ATRAVIESA", precio = 140},
@@ -4259,9 +4396,11 @@ function Dib.juego()
     if G.temblor > 0 then sx, sy = floor((rnd() - 0.5) * 4), floor((rnd() - 0.5) * 4) end
     lg.translate(-floor(cam.x) + sx, -floor(cam.y) + sy)
     Dib.mundo()
+    V2.dibujarDron()   -- (2.0)
     lg.pop()
     Dib.clima()
     Dib.hud()
+    V2.dibujarCombo()   -- (2.0)
     Dib.popups()
     if G.aviso then textoCentroSombra(G.aviso.txt, 30, G.aviso.col) end
 end
@@ -4329,6 +4468,7 @@ function Dib.titulo()
     color(TEMAS[3].top); rect(0, 176, W, 3)
     textoArcoiris("COMANDO", 12, 3, true)
     textoArcoiris("MAXIMOT", 34, 3, true)
+    textoSombra("V2.0", 176, 53, C.cian)   -- (2.0)
     lg.setColor(1, 1, 1)
     local by = 126 + floor(sin(tiempo * 2) * 2)
     sprE("maxi", 10, by - 8, 3)
@@ -4354,7 +4494,9 @@ function Dib.titulo()
     end
     -- if G.aviso then ... else textoCentroSombra("A: ACEPTAR   CRUCETA: ELEGIR", 186, C.gris) end   (antes)
     if G.aviso then textoCentroSombra(G.aviso.txt, 178, G.aviso.col)
-    elseif floor(tiempo / 3) % 2 == 1 then textoCentroSombra("NUEVO: ZONA 2, ARMAS Y ENEMIGOS!", 186, C.verde)
+    -- elseif floor(tiempo / 3) % 2 == 1 then textoCentroSombra("NUEVO: ZONA 2, ARMAS Y ENEMIGOS!", 186, C.verde)   (antes)
+    elseif floor(tiempo / 3) % 3 == 1 then textoCentroSombra("NUEVO 2.0: BOTAS COHETE Y DRON AMIGO!", 186, C.verde)   -- (2.0)
+    elseif floor(tiempo / 3) % 3 == 2 then textoCentroSombra("NUEVO 2.0: COMBOS QUE DAN MONEDAS!", 186, C.verde)
     else textoCentroSombra("A: ACEPTAR   CRUCETA: ELEGIR", 186, C.gris) end
 end
 
@@ -4392,7 +4534,8 @@ function Dib.controles()
     for i, c in ipairs(Dib.CAPS) do
         local col = (i - 1) % 3
         local fila = floor((i - 1) / 3)
-        local x, y = 10 + col * 62, 134 + fila * 11
+        -- local x, y = 10 + col * 62, 134 + fila * 11   (antes)
+        local x, y = 10 + col * 62, 132 + fila * 10   -- (2.0) cabe una fila mas (DRON AMIGO)
         lg.setColor(1, 1, 1); spr("cap_" .. c[1], x, y - 3)
         texto(c[2], x + 13, y, 1, C.blanco)
     end
@@ -4401,6 +4544,7 @@ end
 
 Dib.CAPS = {{"A", "ABANICO"}, {"R", "RAYO"}, {"B", "BUSCADOR"}, {"L", "LLAMA"}, {"T", "TURBO"}, {"E", "ESCUDO"},
     {"O", "ONDA"}, {"G", "GRANADA"}, {"S", "SIERRA"}, {"C", "CHISPA"}, {"V", "CORAZON"}, {"I", "INVENCIBLE"}}
+Dib.CAPS[#Dib.CAPS + 1] = {"D", "DRON AMIGO"}   -- (2.0)
 
 --[==[ (antes: el mapa solo tenia la zona 1)
 function Dib.mapa()

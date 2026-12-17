@@ -5,20 +5,20 @@ Ideas de Maximoto100 y su papá.
 
 | Juego | Versión | Qué es |
 |---|---|---|
-| Minero Galáctico | 1.9 | Minería en planetas redondos (les das la vuelta), planetas gigantes, parásito, escape en película |
-| Excavabot | 1.7 | Excava hacia abajo y vende minerales |
-| Salto Maximot | 1.6 | Plataformas: 3 mundos y 12 niveles |
-| Galaxia Maximot | 1.4 | Naves, aliens, jefes y cofres |
-| Karts Maximot | 1.3 | Carreras de karts en 3D |
-| Aspirabot | 1.1 | |
-| Comando Maximot | 1.1 | |
-| Maxi Aventura | 1.1 | |
-| Maxitron | 1.1 | |
-| Nevabot | 1.1 | |
-| Robofábrica Estelar | 1.0 | Tycoon de fábrica de robots |
+| Minero Galáctico | 2.0 | Minería en planetas redondos, perks REGENERA/GASOLINERO/VELOZ y combos |
+| Excavabot | 2.0 | Excava y vende minerales; radar, combo minero, cajas sorpresa y turbo taladro |
+| Salto Maximot | 2.0 | Plataformas: 3 mundos, 12 niveles y menú de mejoras |
+| Galaxia Maximot | 2.0 | Naves, aliens y jefes; impulso, crono, tormenta y cometa de la suerte |
+| Karts Maximot | 2.0 | Carreras de karts en 3D; ultra turbo, rebufo y turbo dorado |
+| Aspirabot | 2.0 | Plataformas aspiradoras; alas, gelatina dorada, reloj y gorros |
+| Comando Maximot | 2.0 | Acción y disparos; botas cohete, dron amigo y combos |
+| Maxi Aventura | 2.0 | Aventura con espada; rayo de espada, super chispa y combos |
+| Maxitron | 2.0 | Plataformas contra el Profesor Tornillo; doble salto y escudo burbuja |
+| Nevabot | 2.0 | Bolas de nieve por pisos; botas resorte, enemigo dorado y monedas x2 |
+| Robofábrica Estelar | 2.0 | Tycoon de robots: 10 zonas, encargos, inventos y eventos |
 | Princesa Aurora | 0.9 | En desarrollo |
 
-Cada juego tiene su archivo `VERSION`. Cada versión queda marcada en GitHub con una etiqueta, por ejemplo `minerogalactico-v1.8`.
+Cada juego tiene su archivo `VERSION`. Cada versión queda marcada en GitHub con una etiqueta, por ejemplo `minerogalactico-v2.0`.
 
 ## Jugar en la PC
 1. Descarga LÖVE 11.5 desde https://love2d.org y ponlo en la carpeta `LOVE-para-jugar-en-PC`.

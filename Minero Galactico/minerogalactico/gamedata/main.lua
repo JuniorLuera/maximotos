@@ -2764,7 +2764,8 @@ local function actualizarRobot(dt)
     local cc = floor((j.x + 3) / T) + 1
     local rPie = floor((j.y + j.h + 0.5) / T) + 1
     local resbala = j.suelo and (P.fric < 1 or letra(cc, rPie) == "h") and not tienePoder("hielo")
-    local vel = 52
+    -- local vel = 52   (antes)
+    local vel = 52 * (G.velMult or 1)   -- perk VELOZ (2.0)
     local acel = j.suelo and (resbala and 70 or 500) or 300
     local objetivo = dir * vel
     if resbala and dir == 0 then acel = 25 end
@@ -8649,12 +8650,23 @@ end
 -- =====================================================================
 -- Taller.NV = {VER = 11}   (antes)
 -- Taller.NV = {VER = 12}   (antes)
-Taller.NV = {VER = 13}
+-- Taller.NV = {VER = 13}   (antes)
+Taller.NV = {VER = 14}
 local function nvRoca(x, y)
     color({0.25, 0.1, 0.15}); love.graphics.rectangle("fill", x - 4, y - 4, 8, 8)
     color(C.rojo); love.graphics.rectangle("fill", x - 2, y - 2, 2, 2); love.graphics.rectangle("fill", x + 1, y + 1, 2, 1)
 end
 Taller.NV.LISTA = {
+    {v = 14, col = C.amarillo, t = "ACTUALIZACION 2.0!",        d = "PERKS NUEVOS, COMBOS Y TODO MAS RAPIDO",
+        i = function(x, y) texto("2.0", x - 6, y - 2, 1, C.amarillo) end},
+    {v = 14, col = C.verde,    t = "PERK REGENERA",             d = "SI NO TE PEGAN, TU ROBOT SE CURA SOLITO",
+        i = function(x, y) Taller.P.dibIcono(x, y, "regenera", 1) end},
+    {v = 14, col = C.naranja,  t = "PERK GASOLINERO",           d = "TU ROBOT GASTA MENOS GASOLINA",
+        i = function(x, y) Taller.P.dibIcono(x, y, "gasolinero", 1) end},
+    {v = 14, col = C.amarillo, t = "PERK VELOZ",                d = "TU ROBOT CAMINA MAS RAPIDO",
+        i = function(x, y) Taller.P.dibIcono(x, y, "veloz", 1) end},
+    {v = 14, col = C.naranja,  t = "COMBOS DE MINERALES",       d = "SACA MINERALES SEGUIDO Y GANA DINERO EXTRA",
+        i = function(x, y) texto("X3", x - 4, y - 2, 1, C.naranja) end},
     {v = 13, col = C.cian,     t = "EL PLANETA ES REDONDO",     d = "CAMINA HACIA UN LADO Y DARAS LA VUELTA AL PLANETA",
         i = function(x, y) color(C.cian); love.graphics.circle("line", x, y, 4); love.graphics.rectangle("fill", x + 3, y - 1, 2, 2) end},
     {v = 13, col = C.rojo,     t = "ESCAPE COMO PELICULA",      d = "LA NAVE VIENE AL FRENTE Y EL PLANETA EXPLOTA AL FONDO",
@@ -8734,7 +8746,8 @@ function Taller.NV.dibujar()
         local ch = tt:sub(k, k)
         texto(ch, 100 - textoAncho(tt) / 2 + textoAncho(tt:sub(1, k - 1)), 11 + floor(sin(tiempo * 5 + k * 0.5) * 1.5), 1, ARCOIRIS[(k + floor(tiempo * 4)) % 6 + 1])
     end
-    textoCentro("MINERO GALACTICO  VERSION " .. Taller.NV.VER, 21, 1, C.gris)
+    -- textoCentro("MINERO GALACTICO  VERSION " .. Taller.NV.VER, 21, 1, C.gris)   (antes)
+    textoCentro("MINERO GALACTICO  VERSION 2.0", 21, 1, C.gris)   -- (2.0) la version que sale en el menu de la consola
     local s = G.nuevo.s
     for k = 1, Taller.NV.FILAS do
         local it = Taller.NV.LISTA[s + k]
@@ -9863,5 +9876,81 @@ function Dib.mina()
     G.camDib = nil
 end
 
+-- ---------------------------------------------------------------- ACTUALIZACION 2.0 (idea de Maximo: perks, habilidades y cosas que se noten)
+--  * 3 PERKS NUEVOS (salen en cofres, hasta nivel 5): REGENERA, GASOLINERO y VELOZ
+--  * COMBO: si sacas minerales seguido sube el COMBO y te da dinero extra
+--  * VERSION 2.0 en la pantalla de titulo
+Taller.V2 = {}
+for _, id in ipairs({"regenera", "gasolinero", "veloz"}) do Taller.P.ORDEN[#Taller.P.ORDEN + 1] = id end
+Taller.P.INFO.regenera   = {nombre = "REGENERA",   col = C.verde,    txt = function(n) return "SI NO TE PEGAN EN 4 SEG RECUPERAS " .. n .. " DE VIDA CADA SEGUNDO" end}
+Taller.P.INFO.gasolinero = {nombre = "GASOLINERO", col = C.naranja,  txt = function(n) return "TU ROBOT GASTA " .. (8 * n) .. "% MENOS GASOLINA" end}
+Taller.P.INFO.veloz      = {nombre = "VELOZ",      col = C.amarillo, txt = function(n) return "TU ROBOT CAMINA " .. (7 * n) .. "% MAS RAPIDO" end}
+
+Taller.V2.actBase = Mina.actualizar
+function Mina.actualizar(dt)
+    local V = Taller.V2
+    G.velMult = 1 + 0.07 * Taller.P.activo("veloz")
+    local gasAntes = j and j.gas
+    local vidaAntes = j and j.vida
+    local cargaAntes = cargaTotal()
+    V.actBase(dt)
+    if not mina or not j or G.estado ~= "mina" then return end
+    -- GASOLINERO: te regresa parte de lo que gastaste
+    local ng = Taller.P.activo("gasolinero")
+    if ng > 0 and gasAntes and j.gas < gasAntes then j.gas = j.gas + (gasAntes - j.gas) * 0.08 * ng end
+    -- REGENERA: despues de 4 segundos sin golpes
+    local nr = Taller.P.activo("regenera")
+    if vidaAntes and j.vida < vidaAntes then V.sinGolpe = 0 end
+    V.sinGolpe = (V.sinGolpe or 0) + dt
+    if nr > 0 and V.sinGolpe > 4 and j.vida > 0 and j.vida < valorDe("blindaje") and not G.rescate then
+        V.reg = (V.reg or 0) + dt * nr
+        if V.reg >= 1 then
+            local n = floor(V.reg)
+            V.reg = V.reg - n
+            j.vida = min(valorDe("blindaje"), j.vida + n)
+            flotar("+" .. n, j.x - 2, j.y - 6, C.verde)
+        end
+    end
+    -- COMBO: minerales seguidos
+    local cargaAhora = cargaTotal()
+    if cargaAhora > cargaAntes then
+        V.combo = ((V.comboT or 0) > 0) and (V.combo or 0) + 1 or 1
+        V.comboT = 2.5
+        V.comboPop = 0.35
+        if V.combo >= 3 then
+            local extra = floor(8 * multSector() * min(V.combo, 15))
+            save.dinero = save.dinero + extra; save.total = save.total + extra
+            flotar("COMBO +$" .. extra, j.x - 14, j.y - 14, C.amarillo)
+            if V.combo % 5 == 0 then sonar(SFX.gema) end
+        end
+    end
+    if (V.comboT or 0) > 0 then
+        V.comboT = V.comboT - dt
+        if V.comboT <= 0 then V.combo = 0 end
+    end
+    V.comboPop = max(0, (V.comboPop or 0) - dt)
+end
+Taller.V2.entrarBase = Mina.entrar
+function Mina.entrar(i)
+    Taller.V2.entrarBase(i)
+    Taller.V2.combo, Taller.V2.comboT, Taller.V2.sinGolpe = 0, 0, 0
+end
+Taller.V2.hudBase = Dib.hudMina
+function Dib.hudMina()
+    Taller.V2.hudBase()
+    local V = Taller.V2
+    if not mina or (V.combo or 0) < 2 or (V.comboT or 0) <= 0 then return end
+    local e = (V.comboPop > 0) and 2 or 1
+    local col = (V.combo >= 10) and ARCOIRIS[floor(tiempo * 8) % 6 + 1] or ((V.combo >= 5) and C.naranja or C.amarillo)
+    local s = "COMBO X" .. V.combo
+    texto(s, W - #s * 4 * e - 3, 46, e, col)
+    -- barrita del tiempo que queda
+    color(col, 0.8); love.graphics.rectangle("fill", W - 40, 46 + 7 * e, 37 * (V.comboT / 2.5), 1)
+end
+Taller.V2.tituloBase = Dib.tabJugar
+function Dib.tabJugar(...)
+    Taller.V2.tituloBase(...)
+    texto("V2.0", W - 22, 24, 1, C.amarillo, 0.6 + 0.3 * sin(tiempo * 3))
+end
 -- MaximotOS: MENU RAPIDO (SELECT en la consola, F1 en la PC): seguir, guardar, cargar, brillo, volumen, salir, apagar
 require("menurapido").poner({nombre = "MINERO GALACTICO", guardar = function() guardar() end})

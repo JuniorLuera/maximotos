@@ -12,6 +12,13 @@
 --   * MEJORAS de la estacion, 18 LOGROS (cada uno +5% de dinero) y la SUPERNOVA:
 --     empiezas de nuevo pero con ESTRELLAS que dan +10% de dinero cada una para siempre.
 --   * Se guarda solo, y tus robots siguen ganando un rato mientras no juegas.
+-- VERSION 2 (mucho contenido nuevo):
+--   * 4 ZONAS MAS (10 en total, 40 maquinas): Panaderia Espacial, Fabrica de Juguetes,
+--     Fundicion de Meteoritos y Portal Cuantico.
+--   * ENCARGOS: 3 misiones a la vez que dan dinero y TORNILLOS DORADOS.
+--   * INVENTOS: se compran con tornillos dorados y NO se pierden en la supernova.
+--   * EVENTOS: lluvia de meteoritos, hora loca y naves alien de visita.
+--   * CAJAS DORADAS, SOMBREROS y COLORES para los robots, y 38 LOGROS.
 --
 -- Consola: cruceta izq/der elige maquina, arriba/abajo (o L1/R1) cambia de zona,
 --          A fabrica/compra, X mejora (dejalo apretado), Y contrata robot,
@@ -142,7 +149,9 @@ local function envolver(s, ancho)
 end
 
 -- numeros grandes: 1.5K = mil quinientos, M = millones, MM = miles de millones, B = billones
-local SUFIJOS = {"", "K", "M", "MM", "B", "KB", "T", "KT", "C"}
+-- (antes) local SUFIJOS = {"", "K", "M", "MM", "B", "KB", "T", "KT", "C"}
+-- C = cuatrillones, Q = quintillones, S = sextillones, SP = septillones (las zonas nuevas llegan muy alto)
+local SUFIJOS = {"", "K", "M", "MM", "B", "KB", "T", "KT", "C", "KC", "Q", "KQ", "S", "KS", "SP", "KSP"}
 local function num(n)
     n = n or 0
     if n ~= n or n == math.huge then return "MUCHO" end
@@ -154,8 +163,10 @@ local function num(n)
     while n >= 1000 and k < #SUFIJOS do n = n / 1000; k = k + 1 end
     local s
     if n >= 100 then s = tostring(floor(n))
-    elseif n >= 10 then s = string.format("%.1f", floor(n * 10) / 10)
-    else s = string.format("%.2f", floor(n * 100) / 100) end
+    -- (antes) elseif n >= 10 then s = string.format("%.1f", floor(n * 10) / 10)
+    -- (antes) else s = string.format("%.2f", floor(n * 100) / 100) end
+    elseif n >= 10 then s = string.format("%.1f", floor(n * 10 + 1e-6) / 10)        -- (el 1e-6 evita que 4.5 salga 4.49)
+    else s = string.format("%.2f", floor(n * 100 + 1e-6) / 100) end
     s = s:gsub("%.?0+$", "")
     return s .. SUFIJOS[k]
 end
@@ -189,6 +200,10 @@ local function cargarSonidos()
     SFX.caja   = generar(0.4, function(t, p) return cuadrada(600 + p * 900, t) * 0.7 + ruido() * 0.1 end, 0.18)
     SFX.logro  = generar(0.6, function(t) local n = {523, 659, 784, 1047}; return cuadrada(n[min(4, floor(t / 0.12) + 1)], t) end, 0.18)
     SFX.nova   = generar(1.4, function(t, p) return ruido() * (1 - p) * 0.6 + cuadrada(80 + p * 400, t) * 0.4 end, 0.25)
+    -- (version 2) encargo listo, nave alien y eventos
+    SFX.encargo = generar(0.45, function(t) local n = {784, 988, 1175}; return cuadrada(n[min(3, floor(t / 0.1) + 1)], t) end, 0.16)
+    SFX.alien  = generar(0.7, function(t) return cuadrada(500 + sin(t * 30) * 250, t) end, 0.13)
+    SFX.evento = generar(0.6, function(t, p) return cuadrada(300 + floor(p * 6) * 120, t) end, 0.15)
 end
 
 -- musica: una cancioncita en bucle hecha con notas (original)
@@ -263,8 +278,30 @@ local ZONAS = {
                {n = "BOTELLA DE PLASMA", cosa = "PLASMA", ic = "plasma", a = {1, 0.4, 0.9}},
                {n = "HORNO DE SOLES", cosa = "MINI SOLES", ic = "sol", a = {1, 0.86, 0.2}},
                {n = "CORAZON GALACTICO", cosa = "CORAZONES", ic = "corazon", a = {1, 0.3, 0.45}}}},
+    -- (version 2) 4 zonas nuevas
+    {nombre = "PANADERIA ESPACIAL", col = {1, 0.6, 0.75}, pared = {0.2, 0.1, 0.14}, piso = {0.32, 0.22, 0.18}, planeta = {1, 0.7, 0.5},
+        maq = {{n = "MAQUINA DE GALLETAS", cosa = "GALLETAS LUNARES", ic = "galleta", a = {0.85, 0.62, 0.35}, b = {0.35, 0.2, 0.1}},
+               {n = "FREIDORA DE DONAS", cosa = "DONAS", ic = "dona", a = {1, 0.5, 0.75}, b = {0.85, 0.6, 0.3}},
+               {n = "HORNO DE PASTELES", cosa = "PASTELES", ic = "pastel", a = {1, 0.75, 0.85}, b = {0.6, 0.35, 0.2}},
+               {n = "NEVERA COMETA", cosa = "HELADOS COMETA", ic = "helado", a = {0.5, 0.9, 1}, b = {0.9, 0.65, 0.35}}}},
+    {nombre = "FABRICA DE JUGUETES", col = {0.55, 1, 0.3}, pared = {0.1, 0.16, 0.06}, piso = {0.22, 0.3, 0.16}, planeta = {0.6, 1, 0.4},
+        maq = {{n = "INFLADOR DE PELOTAS", cosa = "PELOTAS", ic = "pelota", a = {1, 0.3, 0.3}, b = {1, 1, 1}},
+               {n = "ARMADOR DE ROBOTITOS", cosa = "ROBOTITOS", ic = "robotito", a = {0.6, 0.65, 0.8}, b = {0.35, 0.55, 1}},
+               {n = "GIRADOR DE TROMPOS", cosa = "TROMPOS", ic = "trompo", a = {1, 0.86, 0.2}, b = {0.3, 0.9, 0.5}},
+               {n = "TALLER DE CONSOLAS", cosa = "CONSOLAS", ic = "consola", a = {0.3, 0.3, 0.4}, b = {0.35, 0.92, 1}}}},
+    {nombre = "FUNDICION DE METEORITOS", col = {1, 0.42, 0.1}, pared = {0.2, 0.08, 0.04}, piso = {0.28, 0.16, 0.12}, planeta = {0.9, 0.3, 0.1},
+        maq = {{n = "TRITURADOR DE ROCAS", cosa = "ROCAS", ic = "roca", a = {0.55, 0.5, 0.5}, b = {0.35, 0.3, 0.3}},
+               {n = "FUNDIDOR DE LINGOTES", cosa = "LINGOTES", ic = "lingote", a = {1, 0.8, 0.3}, b = {0.75, 0.5, 0.15}},
+               {n = "CARGADOR DE IMANES", cosa = "IMANES", ic = "iman", a = {1, 0.25, 0.25}},
+               {n = "ATRAPA METEOROS", cosa = "METEOROS", ic = "meteoro", a = {0.6, 0.45, 0.4}, b = {0.4, 0.3, 0.25}}}},
+    {nombre = "PORTAL CUANTICO", col = {1, 0.35, 0.85}, pared = {0.12, 0.04, 0.16}, piso = {0.2, 0.1, 0.26}, planeta = {0.6, 0.3, 1},
+        maq = {{n = "DIVISOR DE ATOMOS", cosa = "ATOMOS", ic = "atomo", a = {0.35, 0.92, 1}, b = {1, 0.35, 0.85}},
+               {n = "FRASCO DE AGUJEROS", cosa = "AGUJEROS NEGROS", ic = "agujero", a = {0.65, 0.4, 1}, b = {0.35, 0.15, 0.6}},
+               {n = "ABRIDOR DE PORTALES", cosa = "PORTALES", ic = "portal", a = {0.6, 0.62, 0.7}, b = {0.27, 0.88, 0.5}},
+               {n = "CREADOR DE GALAXIAS", cosa = "GALAXIAS", ic = "galaxia", a = {0.65, 0.4, 1}}}},
 }
-local NMAQ = 24
+-- (antes) local NMAQ = 24
+local NMAQ = #ZONAS * 4   -- 40 maquinas
 local TIEMPO_MAQ = {1.2, 2.5, 5, 9}                  -- segundos que tarda cada maquina de la zona
 local HITOS = {10, 25, 50, 100, 150, 200}             -- niveles en los que la maquina gana x2
 local NIVEL_MAX = 200
@@ -295,6 +332,23 @@ local ICONOS = {
     plasma   = {"..kkk..", "..k.k..", ".kaaak.", "kaawaak", "kaaaaak", "kaaaaak", ".kkkkk."},
     sol      = {"o..y..o", ".yyyyy.", ".ywyyy.", "yyyyyyy", ".yyyyy.", ".yyyyy.", "o..y..o"},
     corazon  = {".aa.aa.", "awaaaaa", "aaaaaaa", "aaaaaaa", ".aaaaa.", "..aaa..", "...a..."},
+    -- (version 2)
+    galleta  = {".aaaaa.", "aabaaba", "aaaaaaa", "abaaaba", "aaabaaa", "aaaaaba", ".aaaaa."},
+    dona     = {"..aaa..", ".awaaa.", "aa...aa", "aa...aa", "aa...aa", ".bbbbb.", "..bbb.."},
+    pastel   = {"...o...", "...r...", "aaaaaaa", "wawawaw", "bbbbbbb", "aaaaaaa", "bbbbbbb"},
+    helado   = {"..aaa..", ".aawaa.", ".aaaaa.", "..bbb..", "..bbb..", "...b...", "...b..."},
+    pelota   = {"..aaa..", ".aawaa.", "abbbbba", "aaaaaaa", "abbbbba", ".aaaaa.", "..aaa.."},
+    robotito = {"...r...", ".aaaaa.", ".awawa.", ".aaaaa.", "..bbb..", ".b.b.b.", "..b.b.."},
+    trompo   = {"...k...", "aaaaaaa", ".bbbbb.", "..aaa..", "...b...", "...k...", "......."},
+    consola  = {"aaaaaaa", "abbbbba", "abwbbba", "abbbbba", "aaaaaaa", "awaaara", "aaaaaaa"},
+    roca     = {"..aaa..", ".aabaa.", "aaaaaba", "abaaaaa", "aaabaaa", ".aaaab.", "..aaa.."},
+    lingote  = {".......", "..www..", ".aaaaa.", "aaaaaaa", "abbbbba", "bbbbbbb", "......."},
+    iman     = {"ww...ww", "aa...aa", "aa...aa", "aa...aa", "aaa.aaa", ".aaaaa.", "..aaa.."},
+    meteoro  = {"o......", ".o.....", "..oaaa.", "..aaaaa", "..abaaa", "..aaaba", "...aaa."},
+    atomo    = {"a..b..a", ".a.b.a.", "..aaa..", "bbawabb", "..aaa..", ".a.b.a.", "a..b..a"},
+    agujero  = {"..aaa..", ".abbba.", "abkkkba", "abkkkba", "abkkkba", ".abbba.", "..aaa.."},
+    portal   = {".aaaaa.", "ab...ba", "ab.w.ba", "ab...ba", "ab...ba", "ab...ba", "aaaaaaa"},
+    galaxia  = {"......a", "..aaaa.", ".a...w.", "a.www.a", ".w...a.", ".aaaa..", "a......"},
 }
 local PAL_FIJA = {w = C.blanco, k = {0.12, 0.12, 0.18}, g = C.verde, y = C.amarillo, o = C.naranja, r = C.rojo, z = C.azul, m = C.morado}
 
@@ -336,11 +390,58 @@ local LOGROS = {
     {id = "nv25",    n = "MAQUINA FUERTE",     d = "SUBE UNA MAQUINA A NIVEL 25"},
     {id = "nv100",   n = "MAQUINA LEGENDARIA", d = "SUBE UNA MAQUINA A NIVEL 100"},
     {id = "rob10",   n = "EQUIPO DE ROBOTS",   d = "TEN 10 ROBOTS TRABAJANDO"},
-    {id = "rob24",   n = "EJERCITO DE ROBOTS", d = "TEN LOS 24 ROBOTS"},
+    -- (antes) {id = "rob24",   n = "EJERCITO DE ROBOTS", d = "TEN LOS 24 ROBOTS"},
+    {id = "rob24",   n = "EJERCITO DE ROBOTS", d = "TEN 24 ROBOTS"},
     {id = "caja5",   n = "ATRAPACAJAS",        d = "ATRAPA 5 CAJAS ESPACIALES"},
     {id = "caja25",  n = "IMAN HUMANO",        d = "ATRAPA 25 CAJAS ESPACIALES"},
     {id = "mejor5",  n = "ESTACION MEJORADA",  d = "SUBE CADA MEJORA AL MENOS A NIVEL 3"},
     {id = "nova",    n = "SUPERNOVA!",         d = "HAZ TU PRIMERA SUPERNOVA"},
+    -- (version 2) los logros nuevos van siempre al final (asi las partidas viejas no se revuelven)
+    {id = "zona8",   n = "JUGUETERO",          d = "ABRE LA FABRICA DE JUGUETES"},
+    {id = "zona10",  n = "VIAJERO CUANTICO",   d = "ABRE EL PORTAL CUANTICO"},
+    {id = "nv200",   n = "MAQUINA MAXIMA",     d = "SUBE UNA MAQUINA A NIVEL 200"},
+    {id = "rob40",   n = "TODOS LOS ROBOTS",   d = "TEN LOS 40 ROBOTS"},
+    {id = "caja100", n = "LLUVIA DE CAJAS",    d = "ATRAPA 100 CAJAS ESPACIALES"},
+    {id = "enc1",    n = "PRIMER ENCARGO",     d = "COMPLETA UN ENCARGO"},
+    {id = "enc25",   n = "REPARTIDOR ESTRELLA", d = "COMPLETA 25 ENCARGOS"},
+    {id = "enc100",  n = "EMPRESA GALACTICA",  d = "COMPLETA 100 ENCARGOS"},
+    {id = "dorada",  n = "CAJA DE ORO",        d = "ATRAPA UNA CAJA DORADA"},
+    {id = "alien",   n = "AMIGO ALIEN",        d = "SALUDA A UNA NAVE ALIEN CON B"},
+    {id = "evento5", n = "QUE AVENTURA!",      d = "VIVE 5 EVENTOS ESPECIALES"},
+    {id = "inv1",    n = "INVENTOR",           d = "COMPRA TU PRIMER INVENTO"},
+    {id = "inv20",   n = "GENIO INVENTOR",     d = "SUBE 20 NIVELES DE INVENTOS"},
+    {id = "nova5",   n = "CINCO SUPERNOVAS",   d = "HAZ 5 SUPERNOVAS"},
+    {id = "estr25",  n = "CIELO ESTRELLADO",   d = "JUNTA 25 ESTRELLAS"},
+    {id = "toq1k",   n = "DEDO DE ACERO",      d = "APRIETA A 1000 VECES EN LAS MAQUINAS"},
+    {id = "todas",   n = "COLECCIONISTA",      d = "COMPRA LAS 40 MAQUINAS"},
+    {id = "hora",    n = "UNA HORA DE ROBOTS", d = "JUEGA 1 HORA EN TOTAL"},
+    {id = "trillon", n = "TRILLONARIO",        d = "GANA $1T EN TOTAL"},
+    {id = "moda",    n = "ROBOT A LA MODA",    d = "PONLE SOMBRERO A TUS ROBOTS"},
+}
+
+-- (version 2) INVENTOS: se compran con TORNILLOS DORADOS y no se pierden en la supernova
+local INVENTOS = {
+    {id = "cerebro", n = "CEREBRO ROBOT",    max = 10, base = 3, sube = 1.5, txt = function(n) return "TODO GANA +25% DE DINERO POR NIVEL. AHORA +" .. n * 25 .. "%" end},
+    {id = "llave",   n = "LLAVE MAGICA",     max = 5,  base = 4, sube = 1.6, txt = function(n) return "MAQUINAS, MEJORAS, ROBOTS Y ZONAS 8% MAS BARATOS POR NIVEL. AHORA -" .. n * 8 .. "%" end},
+    {id = "turbo",   n = "TURBO LARGO",      max = 5,  base = 2, sube = 1.6, txt = function(n) return "EL TURBO Y LOS AYUDANTES DE LAS CAJAS DURAN " .. (30 + n * 10) .. " SEGUNDOS" end},
+    {id = "radar",   n = "RADAR DORADO",     max = 5,  base = 3, sube = 1.6, txt = function(n) return "SALEN MAS CAJAS DORADAS (TRAEN TORNILLOS). AHORA " .. (8 + n * 4) .. "% DE LAS CAJAS" end},
+    {id = "sello",   n = "SELLO DE CALIDAD", max = 5,  base = 2, sube = 1.7, txt = function(n) return "LOS ENCARGOS DAN +50% DE PREMIO POR NIVEL. AHORA +" .. n * 50 .. "%" end},
+    {id = "kit",     n = "KIT DE ARRANQUE",  max = 5,  base = 4, sube = 1.8, txt = function(n)
+        local t = {"DESPUES DE UNA SUPERNOVA EMPIEZAS CON MAS COSAS DEL TALLER", "DESPUES DE UNA SUPERNOVA EMPIEZAS CON EL ROBOT DE TUERCAS",
+            "DESPUES DE UNA SUPERNOVA EMPIEZAS CON 2 MAQUINAS Y 2 ROBOTS", "DESPUES DE UNA SUPERNOVA EMPIEZAS CON 3 MAQUINAS Y 3 ROBOTS",
+            "DESPUES DE UNA SUPERNOVA EMPIEZAS CON EL TALLER LLENO DE ROBOTS", "DESPUES DE UNA SUPERNOVA EMPIEZAS CON EL TALLER LLENO Y LA ZONA 2 PAGADA"}
+        return t[n + 1] end},
+}
+
+-- (version 2) SOMBREROS y COLORES para los robots (se ganan con logros)
+local SOMBREROS = {
+    {n = "NINGUNO", logros = 0}, {n = "GORRA", logros = 3}, {n = "MONO", logros = 6}, {n = "CASCO", logros = 10},
+    {n = "SOMBRERO DE MAGO", logros = 15}, {n = "CORONA", logros = 20}, {n = "AUREOLA", logros = 28},
+}
+local COLORES = {
+    {n = "DE LA ZONA", logros = 0}, {n = "ROJO", logros = 2, c = C.rojo}, {n = "AZUL", logros = 4, c = C.azul},
+    {n = "ROSA", logros = 8, c = C.rosa}, {n = "VERDE", logros = 12, c = C.verde}, {n = "DORADO", logros = 18, c = {1, 0.8, 0.25}},
+    {n = "ARCOIRIS", logros = 25},
 }
 
 -- =====================================================================
@@ -354,6 +455,12 @@ local function porDefecto()
     s.nv[1] = 1   -- la primera maquina de tuercas ya es tuya
     for _, m in ipairs(MEJORAS) do s.mej[m.id] = 0 end
     for i = 1, #LOGROS do s.logro[i] = false end
+    -- (version 2) tornillos dorados, inventos, encargos, eventos y la moda de los robots
+    s.tornillos, s.encHechos, s.doradas, s.aliens, s.eventos = 0, 0, 0, 0, 0
+    s.sombrero, s.colorRob = 1, 1
+    s.inv = {}
+    for _, m in ipairs(INVENTOS) do s.inv[m.id] = 0 end
+    s.enc = {}
     return s
 end
 
@@ -384,6 +491,16 @@ local function guardar()
     for _, m in ipairs(MEJORAS) do mj[#mj + 1] = m.id .. ":" .. (save.mej[m.id] or 0) end
     poner("mej", table.concat(mj, ";"))
     poner("logro", bits(save.logro, #LOGROS))
+    -- (version 2)
+    for _, k in ipairs({"tornillos", "encHechos", "doradas", "aliens", "eventos", "sombrero", "colorRob"}) do poner(k, save[k]) end
+    local iv = {}
+    for _, m in ipairs(INVENTOS) do iv[#iv + 1] = m.id .. ":" .. (save.inv[m.id] or 0) end
+    poner("inv", table.concat(iv, ";"))
+    local en = {}
+    for _, e in ipairs(save.enc) do
+        en[#en + 1] = e.tipo .. "," .. (e.i or 0) .. "," .. string.format("%.17g", e.meta) .. "," .. string.format("%.17g", e.prog) .. "," .. e.torn
+    end
+    poner("enc", table.concat(en, ";"))
     p[#p + 1] = "}"
     love.filesystem.write("partida.lua", table.concat(p))
 end
@@ -399,7 +516,8 @@ local function cargarGuardado()
         end)
     end
     if not (ok and type(d) == "table") then return false end
-    local TOPE = 1e30
+    -- (antes) local TOPE = 1e30
+    local TOPE = 1e80   -- las zonas nuevas llegan a numeros gigantes
     save.dinero = numero(d.dinero, 0, TOPE, 0)
     save.total = numero(d.total, 0, TOPE, 0)
     save.totalRun = numero(d.totalRun, 0, TOPE, 0)
@@ -429,6 +547,29 @@ local function cargarGuardado()
     end
     save.logro = leerBits(d.logro, #LOGROS)
     if save.zona > save.zonas + 1 then save.zona = 1 end
+    -- (version 2) las partidas de la version 1 no tienen esto: se quedan en cero
+    save.tornillos = entero(d.tornillos, 0, 1e9, 0)
+    save.encHechos = entero(d.encHechos, 0, 1e9, 0)
+    save.doradas = entero(d.doradas, 0, 1e9, 0)
+    save.aliens = entero(d.aliens, 0, 1e9, 0)
+    save.eventos = entero(d.eventos, 0, 1e9, 0)
+    save.sombrero = entero(d.sombrero, 1, #SOMBREROS, 1)
+    save.colorRob = entero(d.colorRob, 1, #COLORES, 1)
+    if type(d.inv) == "string" then
+        for id, v in d.inv:gmatch("(%a+):(%d+)") do
+            for _, m in ipairs(INVENTOS) do if m.id == id then save.inv[id] = entero(tonumber(v), 0, m.max, 0) end end
+        end
+    end
+    if type(d.enc) == "string" then
+        local TIPOS = {hacer = true, niveles = true, cajas = true, toques = true, ganar = true, robot = true}
+        for tipo, i, meta, prog, torn in d.enc:gmatch("(%a+),(%d+),([^,;]+),([^,;]+),(%d+)") do
+            i = entero(tonumber(i), 0, NMAQ, 0)
+            meta = numero(tonumber(meta), 1, TOPE, nil)
+            if TIPOS[tipo] and meta and #save.enc < 3 and not (tipo == "hacer" and i < 1) then
+                save.enc[#save.enc + 1] = {tipo = tipo, i = i, meta = meta, prog = numero(tonumber(prog), 0, TOPE, 0), torn = entero(tonumber(torn), 1, 9, 1)}
+            end
+        end
+    end
     return true
 end
 
@@ -455,6 +596,10 @@ local G = {
     tienePartida = false,
     temblor = 0,
     flash = 0,
+    -- (version 2)
+    evento = nil,           -- {id = "meteoros"/"horaloca", t = segundos}
+    eventoEn = 150,         -- segundos para el proximo evento especial
+    cambiarEnc = 0,         -- espera para poder cambiar otro encargo
 }
 for i = 1, NMAQ do G.maq[i] = {p = 0, on = false, golpe = 0} end
 
@@ -465,11 +610,19 @@ local Calc = {}
 function Calc.mult()
     local logros = 0
     for i = 1, #LOGROS do if save.logro[i] then logros = logros + 1 end end
-    local m = (1 + 0.5 * save.mej.pintura) * (1 + 0.10 * save.estrellas) * (1 + 0.05 * logros)
+    -- (antes) local m = (1 + 0.5 * save.mej.pintura) * (1 + 0.10 * save.estrellas) * (1 + 0.05 * logros)
+    local m = (1 + 0.5 * save.mej.pintura) * (1 + 0.10 * save.estrellas) * (1 + 0.05 * logros) * (1 + 0.25 * save.inv.cerebro)
     if G.turbo then m = m * G.turbo.x end
     return m
 end
-function Calc.vel() return 1 + 0.10 * save.mej.cintas end
+-- (antes) function Calc.vel() return 1 + 0.10 * save.mej.cintas end
+function Calc.vel()
+    local v = 1 + 0.10 * save.mej.cintas
+    if G.evento and G.evento.id == "horaloca" then v = v * 2 end   -- HORA LOCA: todo va al doble
+    return v
+end
+function Calc.logros() local n = 0 for i = 1, #LOGROS do if save.logro[i] then n = n + 1 end end return n end
+function Calc.duraTurbo() return 30 + 10 * save.inv.turbo end
 -- cuanto tarda la maquina i y cuanto paga cada vez (si va muy rapido paga mas en vez de ir mas rapido)
 function Calc.ciclo(i, mult)
     local nv = save.nv[i]
@@ -495,13 +648,27 @@ function Calc.robots() local n = 0 for i = 1, NMAQ do if save.robot[i] then n = 
 function Calc.mejoraPrecio(m) return m.base * m.sube ^ (save.mej[m.id] or 0) end
 function Calc.estrellasNuevas()
     -- 1 estrella al ganar $100MM en esta vuelta, 2 con $400MM, 3 con $900MM...
-    return floor(sqrt(save.totalRun / 1e11))
+    -- (antes) return floor(sqrt(save.totalRun / 1e11))
+    -- (version 2) con la raiz las estrellas crecian sin control (millones en hora y media). Ahora:
+    -- $100MM = 1 estrella, $10B = 9, $10KB = 36, $1KT = 100, $10C = 225... (cada cero de mas da un poco mas)
+    if save.totalRun < 1e11 then return 0 end
+    return floor((math.log10(save.totalRun) - 10) ^ 2)
 end
 
+-- (version 2) LO QUE CUESTAN LAS COSAS (con el descuento de la LLAVE MAGICA)
+local Precio = {}
+function Precio.desc() return 1 - 0.08 * save.inv.llave end
+function Precio.maq(i) return Eco.base(i) * Precio.desc() end
+function Precio.mejora(i, nv) return Eco.mejora(i, nv) * Precio.desc() end
+function Precio.robot(i) return Eco.robot(i) * Precio.desc() end
+function Precio.zona(z) return Eco.zona(z) * Precio.desc() end
+
+local Enc = {}   -- encargos (se llena mas abajo)
 local function ganar(n)
     save.dinero = save.dinero + n
     save.total = save.total + n
     save.totalRun = save.totalRun + n
+    if Enc.contar then Enc.contar("ganar", nil, n) end
 end
 
 local function pagar(n)
@@ -579,13 +746,134 @@ function Logro.revisar()
     local r = Calc.robots()
     if r >= 1 then Logro.dar("robot1") end
     if r >= 10 then Logro.dar("rob10") end
-    if r >= NMAQ then Logro.dar("rob24") end
+    -- (antes) if r >= NMAQ then Logro.dar("rob24") end
+    if r >= 24 then Logro.dar("rob24") end
     if save.cajas >= 5 then Logro.dar("caja5") end
     if save.cajas >= 25 then Logro.dar("caja25") end
     local todas = true
     for _, m in ipairs(MEJORAS) do if (save.mej[m.id] or 0) < 3 then todas = false end end
     if todas then Logro.dar("mejor5") end
     if save.novas >= 1 then Logro.dar("nova") end
+    -- (version 2)
+    if save.zonas >= 8 then Logro.dar("zona8") end
+    if save.zonas >= 10 then Logro.dar("zona10") end
+    if maxNv >= 200 then Logro.dar("nv200") end
+    if r >= NMAQ then Logro.dar("rob40") end
+    if save.cajas >= 100 then Logro.dar("caja100") end
+    if save.encHechos >= 1 then Logro.dar("enc1") end
+    if save.encHechos >= 25 then Logro.dar("enc25") end
+    if save.encHechos >= 100 then Logro.dar("enc100") end
+    if save.doradas >= 1 then Logro.dar("dorada") end
+    if save.aliens >= 1 then Logro.dar("alien") end
+    if save.eventos >= 5 then Logro.dar("evento5") end
+    local inv = 0
+    for _, m in ipairs(INVENTOS) do inv = inv + (save.inv[m.id] or 0) end
+    if inv >= 1 then Logro.dar("inv1") end
+    if inv >= 20 then Logro.dar("inv20") end
+    if save.novas >= 5 then Logro.dar("nova5") end
+    if save.estrellas >= 25 then Logro.dar("estr25") end
+    if save.toques >= 1000 then Logro.dar("toq1k") end
+    local compradas = 0
+    for i = 1, NMAQ do if save.nv[i] > 0 then compradas = compradas + 1 end end
+    if compradas >= NMAQ then Logro.dar("todas") end
+    if save.jugado >= 3600 then Logro.dar("hora") end
+    if save.total >= 1e18 then Logro.dar("trillon") end
+    if save.sombrero > 1 then Logro.dar("moda") end
+end
+
+-- =====================================================================
+-- (version 2) ENCARGOS: 3 misiones a la vez. Dan dinero y TORNILLOS DORADOS.
+-- =====================================================================
+local function redondo(n) if n < 20 then return floor(n) end return floor(n / 5) * 5 end
+function Enc.texto(e)
+    if e.tipo == "hacer" then return "FABRICA " .. num(e.meta) .. " " .. infoMaq(e.i).cosa
+    elseif e.tipo == "niveles" then return "SUBE " .. e.meta .. " NIVELES DE MAQUINAS"
+    elseif e.tipo == "cajas" then return "ATRAPA " .. e.meta .. ((e.meta == 1) and " CAJA ESPACIAL" or " CAJAS ESPACIALES")
+    elseif e.tipo == "toques" then return "APRIETA A " .. e.meta .. " VECES EN LAS MAQUINAS"
+    elseif e.tipo == "ganar" then return "GANA " .. dinero(e.meta)
+    elseif e.tipo == "robot" then return "CONTRATA UN ROBOT NUEVO" end
+    return "?"
+end
+function Enc.icono(e)
+    if e.tipo == "hacer" then local m = infoMaq(e.i); return m.ic, m.a, m.b
+    elseif e.tipo == "niveles" then return "pila", C.verde
+    elseif e.tipo == "cajas" then return "tuerca", C.rosa
+    elseif e.tipo == "toques" then return "engrane", C.naranja
+    elseif e.tipo == "ganar" then return "sol", C.amarillo
+    else return "robotito", C.cian, C.azul end
+end
+-- el premio en dinero se calcula al terminarlo (asi siempre vale la pena)
+function Enc.premio() return max(150, Calc.porSegundo(true) * 90, save.dinero * 0.03) * (1 + 0.5 * save.inv.sello) end
+function Enc.nuevo()
+    local tipos = {"niveles", "cajas", "toques", "ganar"}
+    local mias = {}
+    local sinRobot = false
+    for i = 1, NMAQ do
+        if save.nv[i] > 0 and zonaDe(i) <= save.zonas then
+            mias[#mias + 1] = i
+            if not save.robot[i] then sinRobot = true end
+        end
+    end
+    if #mias > 0 then tipos[#tipos + 1] = "hacer"; tipos[#tipos + 1] = "hacer" end
+    if sinRobot then tipos[#tipos + 1] = "robot" end
+    -- que no salgan dos encargos iguales a la vez
+    local usados = {}
+    for _, e in ipairs(save.enc) do usados[e.tipo] = (usados[e.tipo] or 0) + 1 end
+    local tipo
+    for _ = 1, 20 do
+        tipo = tipos[rnd(1, #tipos)]
+        if not usados[tipo] or (tipo == "hacer" and usados[tipo] < 2) then break end
+    end
+    local e = {tipo = tipo, i = 0, prog = 0, torn = (rnd() < 0.35) and 2 or 1}
+    if tipo == "hacer" then
+        -- casi siempre una de las maquinas mas nuevas
+        local k = max(1, #mias - rnd(0, 3))
+        e.i = mias[k]
+        local t = Calc.ciclo(e.i)
+        e.meta = max(5, min(150, redondo(rnd(45, 100) / t)))
+    elseif tipo == "niveles" then e.meta = rnd(2, 6) * 5
+    elseif tipo == "cajas" then e.meta = rnd(1, 3); e.torn = e.torn + 1
+    elseif tipo == "toques" then e.meta = rnd(3, 8) * 10
+    elseif tipo == "ganar" then
+        local ps = Calc.porSegundo(true)
+        local m = max(300, ps * rnd(60, 150), save.dinero * 0.5)
+        local p10 = 10 ^ floor(math.log10(m))
+        e.meta = math.ceil(m / p10) * p10   -- un numero redondito
+    else e.meta = 1 end
+    return e
+end
+function Enc.llenar() while #save.enc < 3 do save.enc[#save.enc + 1] = Enc.nuevo() end end
+function Enc.contar(tipo, i, n)
+    if not (save and save.enc) then return end
+    for k, e in ipairs(save.enc) do
+        if e.tipo == tipo and (tipo ~= "hacer" or e.i == i) and e.prog < e.meta then
+            e.prog = min(e.meta, e.prog + (n or 1))
+            if e.prog >= e.meta then Enc.terminar(k) end
+        end
+    end
+end
+function Enc.terminar(k)
+    local e = save.enc[k]
+    local d = Enc.premio()
+    save.enc[k] = Enc.nuevo()        -- primero se cambia (asi el premio no cuenta para el mismo encargo)
+    save.dinero = save.dinero + d; save.total = save.total + d; save.totalRun = save.totalRun + d
+    save.tornillos = save.tornillos + e.torn
+    save.encHechos = save.encHechos + 1
+    sonar(SFX.encargo)
+    chispas(W / 2, 40, C.amarillo, 25, 60)
+    avisar("ENCARGO LISTO! +" .. dinero(d) .. " Y " .. e.torn .. ((e.torn == 1) and " TORNILLO DORADO" or " TORNILLOS DORADOS"), C.amarillo, 3)
+end
+-- A en el menu de encargos: cambiar uno que no te gusta (cada 30 segundos)
+function Enc.cambiar(k)
+    if G.cambiarEnc > 0 then
+        sonar(SFX.error); avisar("PUEDES CAMBIAR OTRO EN " .. floor(G.cambiarEnc + 1) .. " S", C.rojo, 1.5)
+        return
+    end
+    save.enc[k] = nil
+    local nuevo = Enc.nuevo()
+    save.enc[k] = nuevo
+    G.cambiarEnc = 30
+    sonar(SFX.compra); avisar("ENCARGO NUEVO: " .. Enc.texto(nuevo), C.cian, 2)
 end
 
 -- =====================================================================
@@ -609,6 +897,7 @@ function Fab.terminar(i)
         if not save.robot[i] then sonar(SFX.moneda) end
     end
     Logro.dar("uno")
+    Enc.contar("hacer", i, 1)   -- (version 2) cuenta para los encargos
 end
 
 function Fab.actualizar(dt)
@@ -645,7 +934,8 @@ end
 function Fab.apretar()
     local z = save.zona
     if z > save.zonas then
-        local precio = Eco.zona(z)
+        -- (antes) local precio = Eco.zona(z)
+        local precio = Precio.zona(z)
         if pagar(precio) then
             save.zonas = z
             sonar(SFX.logro); G.flash = 0.4
@@ -660,7 +950,8 @@ function Fab.apretar()
     local i = (z - 1) * 4 + save.sel
     local q = G.maq[i]
     if save.nv[i] == 0 then
-        local precio = Eco.base(i)
+        -- (antes) local precio = Eco.base(i)
+        local precio = Precio.maq(i)
         if pagar(precio) then
             save.nv[i] = 1
             sonar(SFX.compra)
@@ -672,6 +963,7 @@ function Fab.apretar()
         return
     end
     save.toques = save.toques + 1
+    Enc.contar("toques", nil, 1)   -- (version 2)
     sonar(SFX.toque)
     chispas(Fab.x(save.sel) + 20, Fab.PISO - 30, C.amarillo, 3, 30)
     q.golpe = 0.15
@@ -687,9 +979,11 @@ function Fab.mejorar(silencioso)
     local nv = save.nv[i]
     if nv == 0 then if not silencioso then sonar(SFX.error); avisar("PRIMERO COMPRALA CON A", C.rojo, 1.5) end return false end
     if nv >= NIVEL_MAX then if not silencioso then sonar(SFX.error); avisar("YA ESTA AL MAXIMO!", C.amarillo, 1.5) end return false end
-    local precio = Eco.mejora(i, nv)
+    -- (antes) local precio = Eco.mejora(i, nv)
+    local precio = Precio.mejora(i, nv)
     if pagar(precio) then
         save.nv[i] = nv + 1
+        Enc.contar("niveles", nil, 1)   -- (version 2)
         sonar(SFX.mejora)
         if Eco.hito(nv + 1) > Eco.hito(nv) then
             sonar(SFX.logro); G.flash = 0.25
@@ -711,9 +1005,11 @@ function Fab.robot()
     local i = (z - 1) * 4 + save.sel
     if save.nv[i] == 0 then sonar(SFX.error); avisar("PRIMERO COMPRA LA MAQUINA", C.rojo, 1.5) return end
     if save.robot[i] then sonar(SFX.menu); avisar("ESTE ROBOT YA TRABAJA AQUI", C.cian, 1.5) return end
-    local precio = Eco.robot(i)
+    -- (antes) local precio = Eco.robot(i)
+    local precio = Precio.robot(i)
     if pagar(precio) then
         save.robot[i] = true
+        Enc.contar("robot", nil, 1)   -- (version 2)
         sonar(SFX.robot)
         avisar("ROBOT CONTRATADO! AHORA TRABAJA SOLA", C.cian, 2.5)
         chispas(Fab.x(save.sel) + 36, Fab.PISO - 8, C.cian, 20, 50)
@@ -727,6 +1023,7 @@ end
 -- CAJAS ESPACIALES (caen del cielo, se atrapan con B)
 -- =====================================================================
 local Caja = {}
+--[[ (antes) cajas de la version 1
 function Caja.siguiente() G.cajaEn = (50 + rnd() * 50) / (1 + 0.25 * save.mej.iman) end
 function Caja.actualizar(dt)
     if G.turbo then G.turbo.t = G.turbo.t - dt; if G.turbo.t <= 0 then G.turbo = nil; avisar("SE ACABO EL TURBO", C.gris, 1.5) end end
@@ -769,10 +1066,117 @@ function Caja.atrapar()
     end
     return true
 end
+]]
+-- (version 2) cajas normales, CAJAS DORADAS (traen tornillos), NAVES ALIEN y EVENTOS ESPECIALES
+function Caja.siguiente() G.cajaEn = (50 + rnd() * 50) / (1 + 0.25 * save.mej.iman) end
+function Caja.soltar(tipo, vida)
+    local dorada = (tipo == nil) and rnd() < (0.08 + 0.04 * save.inv.radar)
+    G.caja = {x = 20 + rnd() * (W - 40), y = 30, yFin = 58 + rnd() * 20, t = vida or 12,
+        tipo = tipo or (dorada and "dorada" or "normal")}
+    if G.caja.tipo == "alien" then G.caja.x = -20; G.caja.y = 52; G.caja.yFin = 52; sonar(SFX.alien) else sonar(SFX.menu) end
+end
+Caja.EVENTOS = {
+    {id = "meteoros", t = 25, n = "LLUVIA DE METEORITOS!", d = "CAEN MUCHAS CAJAS: USA B", col = C.naranja},
+    {id = "horaloca", t = 30, n = "HORA LOCA!", d = "TODAS LAS MAQUINAS VAN AL DOBLE DE RAPIDO", col = C.rosa},
+    {id = "alien", t = 15, n = "UNA NAVE ALIEN!", d = "VINO DE VISITA: APRIETA B PARA SALUDAR", col = C.verde},
+}
+function Caja.evento(id)
+    local ev = Caja.EVENTOS[rnd(1, #Caja.EVENTOS)]
+    for _, e in ipairs(Caja.EVENTOS) do if e.id == id then ev = e end end
+    G.evento = {id = ev.id, t = ev.t, n = ev.n, col = ev.col}
+    save.eventos = save.eventos + 1
+    sonar(SFX.evento); G.flash = 0.3
+    avisar(ev.n .. " " .. ev.d, ev.col, 3.5)
+    if ev.id == "alien" then G.caja = nil; Caja.soltar("alien", ev.t) end
+    if ev.id == "meteoros" then G.cajaEn = 1 end
+end
+function Caja.actualizar(dt)
+    -- (antes) if G.turbo then G.turbo.t = G.turbo.t - dt; if G.turbo.t <= 0 then G.turbo = nil; avisar("SE ACABO EL TURBO", C.gris, 1.5) end end
+    if G.turbo then G.turbo.t = G.turbo.t - dt; if G.turbo.t <= 0 then G.turbo = nil; if not G.aviso then avisar("SE ACABO EL TURBO", C.gris, 1.5) end end end
+    if G.ayuda > 0 then G.ayuda = max(0, G.ayuda - dt) end
+    G.cambiarEnc = max(0, G.cambiarEnc - dt)
+    -- eventos especiales
+    if G.evento then
+        G.evento.t = G.evento.t - dt
+        if G.evento.t <= 0 then G.evento = nil end
+    elseif save.zona <= save.zonas then
+        G.eventoEn = G.eventoEn - dt
+        if G.eventoEn <= 0 then G.eventoEn = 150 + rnd() * 150; Caja.evento() end
+    end
+    local lluvia = G.evento and G.evento.id == "meteoros"
+    if G.caja then
+        local c = G.caja
+        c.t = c.t - dt
+        if c.tipo == "alien" then
+            c.x = min(W / 2, c.x + 60 * dt)          -- la nave llega volando
+            if c.t < 2 then c.x = W / 2 + (2 - c.t) * 90 end   -- y se va
+        else
+            c.y = min(c.yFin, c.y + 14 * dt)
+        end
+        if c.t <= 0 then G.caja = nil; if lluvia then G.cajaEn = 0.6 else Caja.siguiente() end end
+        return
+    end
+    if save.zona > save.zonas then return end
+    G.cajaEn = G.cajaEn - dt
+    if G.cajaEn <= 0 then Caja.soltar(nil, lluvia and 5 or 12) end
+end
+function Caja.atrapar()
+    if not G.caja then return false end
+    local c = G.caja
+    G.caja = nil
+    local lluvia = G.evento and G.evento.id == "meteoros"
+    if lluvia then G.cajaEn = 1.2 else Caja.siguiente() end
+    sonar(SFX.caja)
+    local ps = Calc.porSegundo(true)
+    if c.tipo == "alien" then
+        local t = rnd(3, 5)
+        local premio = max(500, ps * 120, save.dinero * 0.1)
+        ganar(premio)
+        save.tornillos = save.tornillos + t
+        save.aliens = save.aliens + 1
+        if G.evento and G.evento.id == "alien" then G.evento = nil end
+        sonar(SFX.alien)
+        chispas(c.x, c.y, C.verde, 40, 80)
+        avisar("LOS ALIENS TE REGALAN " .. t .. " TORNILLOS DORADOS Y " .. dinero(premio) .. "!", C.verde, 3.5)
+        return true
+    end
+    save.cajas = save.cajas + 1
+    Enc.contar("cajas", nil, 1)
+    chispas(c.x, c.y, C.amarillo, 30, 70)
+    if c.tipo == "dorada" then
+        local t = rnd(2, 3)
+        local premio = max(300, ps * 120, save.dinero * 0.08)
+        ganar(premio)
+        save.tornillos = save.tornillos + t
+        save.doradas = save.doradas + 1
+        G.flash = 0.3
+        avisar("CAJA DORADA! +" .. dinero(premio) .. " Y " .. t .. " TORNILLOS DORADOS", C.amarillo, 3)
+        flotar("+" .. t .. " TORNILLOS", c.x - 16, c.y - 6, C.amarillo)
+        return true
+    end
+    local r = rnd()
+    if r < 0.5 or ps <= 0 or lluvia then
+        local premio = max(50 + save.dinero * 0.05, ps * 45)
+        if lluvia then premio = max(30 + save.dinero * 0.02, ps * 15) end
+        ganar(premio)
+        avisar("BOLSA DE MONEDAS: +" .. dinero(premio), C.amarillo, 2.5)
+        flotar("+" .. dinero(premio), c.x - 10, c.y - 6, C.amarillo)
+    elseif r < 0.8 then
+        -- (antes) G.turbo = {x = 2, t = 30}
+        G.turbo = {x = 2, t = Calc.duraTurbo()}
+        avisar("TURBO! TODO GANA x2 POR " .. Calc.duraTurbo() .. " SEGUNDOS", C.naranja, 2.8)
+    else
+        -- (antes) G.ayuda = 30
+        G.ayuda = Calc.duraTurbo()
+        avisar("AYUDANTES! TODAS LAS MAQUINAS SOLAS " .. Calc.duraTurbo() .. " S", C.cian, 2.8)
+    end
+    return true
+end
 
 -- =====================================================================
 -- SUPERNOVA (volver a empezar con estrellas)
 -- =====================================================================
+--[[ (antes) supernova de la version 1
 local function supernova()
     local nuevas = Calc.estrellasNuevas()
     if nuevas < 1 then return end
@@ -782,6 +1186,31 @@ local function supernova()
     for k, v in pairs(guardo) do save[k] = v end
     for i = 1, NMAQ do G.maq[i].p = 0; G.maq[i].on = false end
     G.cinta, G.caja, G.turbo, G.ayuda = {}, nil, nil, 0
+    Caja.siguiente()
+    G.estado = "juego"
+    G.flash = 1.2; G.temblor = 0.8
+    sonar(SFX.nova)
+    Logro.revisar()
+    avisar("SUPERNOVA! TIENES " .. save.estrellas .. " ESTRELLAS: +" .. save.estrellas * 10 .. "% DINERO", C.amarillo, 4)
+    guardar()
+end
+]]
+-- (version 2) la supernova tambien guarda los tornillos, inventos y la moda, y usa el KIT DE ARRANQUE
+local function supernova()
+    local nuevas = Calc.estrellasNuevas()
+    if nuevas < 1 then return end
+    local guardo = {estrellas = save.estrellas + nuevas, novas = save.novas + 1, total = save.total, logro = save.logro,
+        toques = save.toques, cajas = save.cajas, sonido = save.sonido, musica = save.musica, novedad = save.novedad, jugado = save.jugado,
+        tornillos = save.tornillos, encHechos = save.encHechos, doradas = save.doradas, aliens = save.aliens, eventos = save.eventos,
+        sombrero = save.sombrero, colorRob = save.colorRob, inv = save.inv}
+    save = porDefecto()
+    for k, v in pairs(guardo) do save[k] = v end
+    local kit = save.inv.kit
+    for m = 1, min(4, kit) do save.nv[m] = max(1, save.nv[m]); save.robot[m] = true end
+    if kit >= 5 then save.dinero = Precio.zona(2) end
+    Enc.llenar()
+    for i = 1, NMAQ do G.maq[i].p = 0; G.maq[i].on = false end
+    G.cinta, G.caja, G.turbo, G.ayuda, G.evento = {}, nil, nil, 0, nil
     Caja.siguiente()
     G.estado = "juego"
     G.flash = 1.2; G.temblor = 0.8
@@ -817,8 +1246,18 @@ end
 --    ventana con todo lo nuevo. Tambien esta en el MENU (START), en AJUSTES.
 --  * Cada actualizacion: subir NV.VER y poner arriba lo nuevo (v = VER).
 -- =====================================================================
-local NV = {VER = 1, FILAS = 6}
+-- (antes) local NV = {VER = 1, FILAS = 6}
+local NV = {VER = 2, FILAS = 6, TXT = "2.0"}   -- TXT: la version que sale en la pantalla y en el menu de la consola (V2.0)
 NV.LISTA = {
+    -- (version 2) lo nuevo va arriba
+    {v = 2, col = C.rosa,     t = "4 ZONAS NUEVAS!",          d = "PANADERIA ESPACIAL, FABRICA DE JUGUETES, FUNDICION DE METEORITOS Y PORTAL CUANTICO", i = function(x, y) icono("dona", x - 3, y - 3, 1, C.rosa, C.naranja) end},
+    {v = 2, col = C.amarillo, t = "ENCARGOS",                 d = "3 MISIONES A LA VEZ EN EL MENU. DAN DINERO Y TORNILLOS DORADOS", i = function(x, y) icono("tornillo", x - 3, y - 3, 1, C.amarillo, C.naranja) end},
+    {v = 2, col = C.cian,     t = "INVENTOS",                 d = "COMPRALOS CON TORNILLOS DORADOS. NO SE PIERDEN EN LA SUPERNOVA", i = function(x, y) icono("atomo", x - 3, y - 3, 1, C.cian, C.rosa) end},
+    {v = 2, col = C.naranja,  t = "EVENTOS ESPECIALES",       d = "LLUVIA DE METEORITOS, HORA LOCA Y NAVES ALIEN QUE TE TRAEN REGALOS", i = function(x, y) icono("meteoro", x - 3, y - 3, 1, C.gris) end},
+    {v = 2, col = C.verde,    t = "CAJAS DORADAS",            d = "A VECES CAE UNA CAJA DE ORO CON TORNILLOS DORADOS. ATRAPALA CON B!", i = function(x, y) icono("lingote", x - 3, y - 3, 1, C.amarillo, C.naranja) end},
+    {v = 2, col = C.morado,   t = "SOMBREROS Y COLORES",      d = "VISTE A TUS ROBOTS EN AJUSTES. SE GANAN CON LOGROS", i = function(x, y) icono("robotito", x - 3, y - 3, 1, C.morado, C.azul) end},
+    {v = 2, col = C.azul,     t = "20 LOGROS NUEVOS",         d = "AHORA HAY 38 LOGROS. CADA UNO DA +5% DE DINERO PARA SIEMPRE", i = function(x, y) icono("galaxia", x - 3, y - 3, 1, C.azul) end},
+    -- (version 1)
     {v = 1, col = C.naranja,  t = "ROBOFABRICA ESTELAR!",     d = "UN JUEGO NUEVO: HAZ CRECER TU ESTACION ESPACIAL DE ROBOTS", i = function(x, y) icono("engrane", x - 3, y - 3, 1, C.naranja) end},
     {v = 1, col = C.amarillo, t = "6 ZONAS Y 24 MAQUINAS",    d = "DE TUERCAS Y CHIPS HASTA COHETES Y MINI SOLES", i = function(x, y) icono("sol", x - 3, y - 3, 1, C.amarillo) end},
     {v = 1, col = C.cian,     t = "CONTRATA ROBOTS",          d = "CON Y. CADA ROBOT HACE QUE SU MAQUINA TRABAJE SOLA", i = function(x, y) icono("chip", x - 3, y - 3, 1, C.cian) end},
@@ -885,9 +1324,15 @@ function Dib.estrellas(dy)
 end
 
 -- un robot trabajador (dibujado con cuadritos, se mueve)
-function Dib.robot(x, y, col, fase, trabajando, mira)
+-- (antes) function Dib.robot(x, y, col, fase, trabajando, mira)
+function Dib.robot(x, y, col, fase, trabajando, mira, moda)
     local bote = trabajando and floor(abs(sin(tiempo * 8 + fase)) * 2) or floor(sin(tiempo * 2 + fase) + 0.5)
     y = y - bote
+    -- (version 2) el color que elegiste en AJUSTES
+    if moda and save then
+        local cr = COLORES[save.colorRob]
+        if cr.c then col = cr.c elseif cr.n == "ARCOIRIS" then col = ARCOIRIS[floor(tiempo * 4 + fase) % 6 + 1] end
+    end
     -- antena
     color(C.gris); lg.rectangle("fill", x + 3, y, 1, 2)
     color((floor(tiempo * 3 + fase) % 2 == 0) and C.rojo or C.amarillo); lg.rectangle("fill", x + 3, y - 1, 1, 1)
@@ -910,6 +1355,31 @@ function Dib.robot(x, y, col, fase, trabajando, mira)
     -- ruedita
     color(C.oscuro); lg.rectangle("fill", x + 1, y + 11 + bote, 6, 2)
     color(C.gris); lg.rectangle("fill", x + 2 + floor(tiempo * 6) % 4, y + 11 + bote, 1, 1)
+    -- (version 2) sombrero
+    if moda and save and save.sombrero > 1 then Dib.sombrero(save.sombrero, x, y + 2) end
+end
+-- los sombreros se dibujan encima de la cabeza (x, y = esquina de la cabeza de 8 de ancho)
+function Dib.sombrero(n, x, y)
+    if n == 2 then       -- gorra
+        color(C.rojo); lg.rectangle("fill", x, y - 3, 8, 3); lg.rectangle("fill", x + 6, y - 1, 4, 1)
+        color(C.blanco); lg.rectangle("fill", x + 3, y - 3, 2, 1)
+    elseif n == 3 then   -- mono (lazo)
+        color(C.rosa); lg.rectangle("fill", x + 1, y - 3, 2, 3); lg.rectangle("fill", x + 5, y - 3, 2, 3)
+        color(C.blanco); lg.rectangle("fill", x + 3, y - 2, 2, 1)
+    elseif n == 4 then   -- casco de astronauta
+        color(C.blanco, 0.9); lg.rectangle("fill", x - 1, y - 3, 10, 2); lg.rectangle("fill", x - 1, y - 1, 1, 5); lg.rectangle("fill", x + 8, y - 1, 1, 5)
+        color(C.cian, 0.35); lg.rectangle("fill", x, y - 1, 8, 5)
+    elseif n == 5 then   -- sombrero de mago
+        color(C.morado); lg.rectangle("fill", x - 1, y - 1, 10, 1); lg.rectangle("fill", x + 1, y - 3, 6, 2)
+        lg.rectangle("fill", x + 2, y - 5, 4, 2); lg.rectangle("fill", x + 3, y - 7, 2, 2)
+        color(C.amarillo); lg.rectangle("fill", x + 3, y - 3, 1, 1)
+    elseif n == 6 then   -- corona
+        color(C.amarillo); lg.rectangle("fill", x, y - 2, 8, 2)
+        lg.rectangle("fill", x, y - 4, 1, 2); lg.rectangle("fill", x + 3, y - 4, 2, 2); lg.rectangle("fill", x + 7, y - 4, 1, 2)
+        color(C.rojo); lg.rectangle("fill", x + 3, y - 2, 2, 1)
+    elseif n == 7 then   -- aureola
+        color(C.amarillo, 0.6 + 0.4 * sin(tiempo * 5)); lg.ellipse("line", x + 4, y - 4, 5, 1.5)
+    end
 end
 
 -- una maquina: cada una tiene su forma segun su numero
@@ -1022,7 +1492,8 @@ function Dib.escena()
         if save.nv[i] > 0 and not bloqueada then
             Dib.maquina(i, x, Fab.PISO, true)
         elseif not bloqueada then
-            Dib.maquinaFantasma(x, Fab.PISO, Eco.base(i), save.dinero >= Eco.base(i), z)
+            -- (antes) Dib.maquinaFantasma(x, Fab.PISO, Eco.base(i), save.dinero >= Eco.base(i), z)
+            Dib.maquinaFantasma(x, Fab.PISO, Precio.maq(i), save.dinero >= Precio.maq(i), z)
         end
     end
     -- cinta transportadora
@@ -1044,7 +1515,8 @@ function Dib.escena()
             local x = Fab.x(m)
             local q = G.maq[i]
             if save.nv[i] > 0 then
-                if save.robot[i] then Dib.robot(x + 35, Fab.PISO - 13, mezcla(Z.col, C.blanco, 0.3), i, q.on, -1)
+                -- (antes) if save.robot[i] then Dib.robot(x + 35, Fab.PISO - 13, mezcla(Z.col, C.blanco, 0.3), i, q.on, -1)
+                if save.robot[i] then Dib.robot(x + 35, Fab.PISO - 13, mezcla(Z.col, C.blanco, 0.3), i, q.on, -1, true)
                 elseif G.ayuda > 0 then Dib.robot(x + 35, Fab.PISO - 13, C.cian, i, q.on, -1) end
                 color(C.negro); lg.rectangle("fill", x, 136, 44, 4)
                 color(q.on and C.verde or C.oscuro); lg.rectangle("fill", x + 1, 137, floor(42 * min(1, q.p)), 2)
@@ -1066,13 +1538,14 @@ function Dib.escena()
         lg.setLineWidth(2); lg.arc("line", "open", cx, 62, 5, math.pi, math.pi * 2); lg.setLineWidth(1)
         color(C.negro); lg.rectangle("fill", cx - 1, 66, 2, 4)
         textoCentro("ZONA CERRADA", 82, 2, Z.col)
-        local precio = Eco.zona(z)
+        -- (antes) local precio = Eco.zona(z)
+        local precio = Precio.zona(z)
         local alc = save.dinero >= precio
         textoCentro("ABRELA POR " .. dinero(precio), 100, 1, alc and C.verde or C.blanco)
         if z > save.zonas + 1 then textoCentro("PRIMERO ABRE LA ZONA ANTERIOR", 112, 1, C.rojo)
         else textoCentro(alc and "APRIETA A PARA ABRIRLA!" or "SIGUE GANANDO DINERO...", 112, 1, alc and C.amarillo or C.gris) end
     end
-    -- caja espacial
+    --[[ (antes) caja espacial de la version 1
     if G.caja then
         local c = G.caja
         local cx, cy = floor(c.x), floor(c.y + sin(tiempo * 3) * 2)
@@ -1082,6 +1555,52 @@ function Dib.escena()
         color(C.amarillo); lg.rectangle("fill", cx - 4, cy - 3, 9, 8)
         color(C.naranja); lg.rectangle("fill", cx, cy - 3, 1, 8); lg.rectangle("fill", cx - 4, cy, 9, 1)
         color(C.blanco, 0.4 + 0.4 * abs(sin(tiempo * 8))); lg.rectangle("line", cx - 5.5, cy - 4.5, 12, 11)
+        if (floor(tiempo * 4) % 2 == 0) or c.t > 4 then
+            Dib.boton("B", cx - 13, cy + 8); texto(floor(c.t + 1) .. "S", cx - 4, cy + 9, 1, C.blanco)
+        end
+    end
+    ]]
+    -- (version 2) eventos: meteoritos que pasan y borde de colores en la hora loca
+    if G.evento and G.evento.id == "meteoros" then
+        for k = 1, 6 do
+            local t = (tiempo * 0.7 + k * 0.37) % 1
+            local mx, my = W + 20 - t * (W + 60) + k * 13, 36 + t * 80 + (k % 3) * 6
+            color(C.naranja, 0.8); lg.line(mx, my, mx + 10, my - 6)
+            color(C.amarillo); lg.rectangle("fill", floor(mx), floor(my), 2, 2)
+        end
+    elseif G.evento and G.evento.id == "horaloca" then
+        color(ARCOIRIS[floor(tiempo * 10) % 6 + 1]); lg.rectangle("line", 0.5, y0 + 0.5, W - 1, y1 - y0 - 1); lg.rectangle("line", 1.5, y0 + 1.5, W - 3, y1 - y0 - 3)
+    end
+    -- caja espacial (normal, dorada) o nave alien
+    if G.caja then
+        local c = G.caja
+        local cx, cy = floor(c.x), floor(c.y + sin(tiempo * 3) * 2)
+        if c.tipo == "alien" then
+            -- platillo volador con un alien saludando
+            color(C.cian, 0.5); lg.arc("fill", cx, cy - 4, 7, math.pi, math.pi * 2)
+            color(C.verde); lg.rectangle("fill", cx - 2, cy - 9, 4, 4)
+            color(C.negro); lg.rectangle("fill", cx - 1, cy - 8, 1, 1); lg.rectangle("fill", cx + 1, cy - 8, 1, 1)
+            local mano = (floor(tiempo * 6) % 2 == 0) and -1 or 0
+            color(C.verde); lg.rectangle("fill", cx + 3, cy - 10 + mano, 1, 3)
+            color(C.gris); lg.ellipse("fill", cx, cy - 2, 14, 4)
+            color(C.oscuro); lg.rectangle("fill", cx - 12, cy - 1, 24, 1)
+            for k = -2, 2 do color(ARCOIRIS[(k + floor(tiempo * 8)) % 6 + 1]); lg.rectangle("fill", cx + k * 5, cy - 2, 2, 1) end
+            color(C.amarillo, 0.15 + 0.1 * sin(tiempo * 9)); lg.polygon("fill", cx - 5, cy + 2, cx + 5, cy + 2, cx + 10, cy + 20, cx - 10, cy + 20)
+        else
+            local dorada = c.tipo == "dorada"
+            color(C.blanco, 0.9); lg.arc("fill", cx, cy - 8, 8, math.pi, math.pi * 2)
+            color(dorada and C.amarillo or C.rosa); lg.rectangle("fill", cx - 8, cy - 9, 16, 2)
+            color(C.gris); lg.line(cx - 7, cy - 8, cx - 3, cy - 2); lg.line(cx + 7, cy - 8, cx + 3, cy - 2)
+            color(dorada and {1, 0.95, 0.5} or C.amarillo); lg.rectangle("fill", cx - 4, cy - 3, 9, 8)
+            color(dorada and C.blanco or C.naranja); lg.rectangle("fill", cx, cy - 3, 1, 8); lg.rectangle("fill", cx - 4, cy, 9, 1)
+            color(C.blanco, 0.4 + 0.4 * abs(sin(tiempo * 8))); lg.rectangle("line", cx - 5.5, cy - 4.5, 12, 11)
+            if dorada then
+                for k = 0, 3 do
+                    local a = tiempo * 3 + k * math.pi / 2
+                    color(C.amarillo, 0.8); lg.rectangle("fill", floor(cx + cos(a) * 11), floor(cy + 1 + sin(a) * 8), 1, 1)
+                end
+            end
+        end
         if (floor(tiempo * 4) % 2 == 0) or c.t > 4 then
             Dib.boton("B", cx - 13, cy + 8); texto(floor(c.t + 1) .. "S", cx - 4, cy + 9, 1, C.blanco)
         end
@@ -1098,6 +1617,7 @@ function Dib.hud()
     local ps = Calc.porSegundo()
     local t = "+" .. dinero(ps) .. "/S"
     texto(t, W - 4 - textoAncho(t), 3, 1, C.verde)
+    --[[ (antes)
     if save.estrellas > 0 then
         local e = save.estrellas .. " ESTRELLAS"
         texto(e, W - 4 - textoAncho(e), 10, 1, C.amarillo)
@@ -1107,6 +1627,13 @@ function Dib.hud()
         local r = "ROBOTS " .. Calc.robots() .. "/" .. NMAQ
         texto(r, W - 4 - textoAncho(r), 10, 1, C.cian)
     end
+    ]]
+    -- (version 2) la segunda linea va cambiando: robots, estrellas y tornillos dorados
+    local lineas = {{"ROBOTS " .. Calc.robots() .. "/" .. NMAQ, C.cian}}
+    if save.estrellas > 0 then lineas[#lineas + 1] = {save.estrellas .. " ESTRELLAS", C.amarillo} end
+    if save.tornillos > 0 then lineas[#lineas + 1] = {save.tornillos .. " TORNILLOS DORADOS", C.naranja} end
+    local l = lineas[floor(tiempo / 3) % #lineas + 1]
+    texto(l[1], W - 4 - textoAncho(l[1]), 10, 1, l[2])
     -- barra de la zona
     local z = save.zona
     local Z = ZONAS[z]
@@ -1118,7 +1645,8 @@ function Dib.hud()
     -- puntitos de las zonas
     for k = 1, #ZONAS do
         color(k <= save.zonas and ZONAS[k].col or C.oscuro, (k == z) and 1 or 0.6)
-        lg.rectangle("fill", W / 2 - 18 + (k - 1) * 6, 30, (k == z) and 4 or 3, 2)
+        -- (antes) lg.rectangle("fill", W / 2 - 18 + (k - 1) * 6, 30, (k == z) and 4 or 3, 2)
+        lg.rectangle("fill", W / 2 - #ZONAS * 3 + (k - 1) * 6, 30, (k == z) and 4 or 3, 2)
     end
 end
 
@@ -1129,7 +1657,8 @@ function Dib.info()
     local z = save.zona
     if z > save.zonas then
         textoCentro("CAMBIA DE ZONA CON L1/R1 O ARRIBA/ABAJO", y + 8, 1, C.gris)
-        Dib.botones({{"A", "ABRIR ZONA " .. dinero(Eco.zona(z))}}, y + 22)
+        -- (antes) Dib.botones({{"A", "ABRIR ZONA " .. dinero(Eco.zona(z))}}, y + 22)
+        Dib.botones({{"A", "ABRIR ZONA " .. dinero(Precio.zona(z))}}, y + 22)
         Dib.pie()
         return
     end
@@ -1162,7 +1691,8 @@ function Dib.info()
         if sub then texto(sub, x + 37 - textoAncho(sub) / 2, by + 17, 1, puede and col or C.gris) end
     end
     if nv == 0 then
-        local pr = Eco.base(i)
+        -- (antes) local pr = Eco.base(i)
+        local pr = Precio.maq(i)
         caja(4, "A", "COMPRAR", dinero(pr), save.dinero >= pr, C.verde)
         caja(83, "X", "MEJORAR", "-", false, C.azul)
         caja(162, "Y", "ROBOT", "-", false, C.amarillo)
@@ -1171,11 +1701,13 @@ function Dib.info()
         local auto = save.robot[i]
         caja(4, "A", auto and "EMPUJAR" or "FABRICAR", auto and "+" .. (20 + 10 * save.mej.toque) .. "%" or (q.on and "TRABAJANDO" or "APRIETA!"), true, C.verde)
         if nv < NIVEL_MAX then
-            local pr = Eco.mejora(i, nv)
+            -- (antes) local pr = Eco.mejora(i, nv)
+            local pr = Precio.mejora(i, nv)
             caja(83, "X", "MEJORAR", dinero(pr), save.dinero >= pr, C.azul)
         else caja(83, "X", "MEJORAR", "MAXIMO", false, C.azul) end
         if auto then caja(162, "Y", "ROBOT", "TRABAJANDO", true, C.cian)
-        else local pr = Eco.robot(i); caja(162, "Y", "ROBOT", dinero(pr), save.dinero >= pr, C.amarillo) end
+        -- (antes) else local pr = Eco.robot(i); caja(162, "Y", "ROBOT", dinero(pr), save.dinero >= pr, C.amarillo) end
+        else local pr = Precio.robot(i); caja(162, "Y", "ROBOT", dinero(pr), save.dinero >= pr, C.amarillo) end
     end
     Dib.pie()
 end
@@ -1187,8 +1719,23 @@ function Dib.pie()
         textoCentro("TURBO x" .. G.turbo.x .. "  " .. floor(G.turbo.t + 1) .. " S", y + 1, 1, (floor(tiempo * 4) % 2 == 0) and C.naranja or C.amarillo)
     elseif G.ayuda > 0 then
         textoCentro("AYUDANTES TRABAJANDO  " .. floor(G.ayuda + 1) .. " S", y + 1, 1, C.cian)
+    -- (antes) elseif G.caja then
+    -- (antes)     textoCentro("UNA CAJA ESPACIAL! APRIETA B", y + 1, 1, (floor(tiempo * 4) % 2 == 0) and C.rosa or C.amarillo)
+    -- (antes) else
+    -- (antes)     Dib.botones({{"START", "MENU"}, {"B", "CAJAS"}, {"< >", "MAQUINA"}}, y)
     elseif G.caja then
-        textoCentro("UNA CAJA ESPACIAL! APRIETA B", y + 1, 1, (floor(tiempo * 4) % 2 == 0) and C.rosa or C.amarillo)
+        local t = (G.caja.tipo == "alien") and "UNA NAVE ALIEN! APRIETA B PARA SALUDAR"
+            or ((G.caja.tipo == "dorada") and "UNA CAJA DORADA! APRIETA B" or "UNA CAJA ESPACIAL! APRIETA B")
+        textoCentro(t, y + 1, 1, (floor(tiempo * 4) % 2 == 0) and C.rosa or C.amarillo)
+    elseif G.evento then
+        textoCentro(G.evento.n .. "  " .. floor(G.evento.t + 1) .. " S", y + 1, 1, G.evento.col)
+    elseif floor(tiempo / 4) % 2 == 1 and save.enc[1] then
+        -- (version 2) el primer encargo, para que no se te olvide
+        local e = save.enc[1]
+        local t = "ENCARGO: " .. Enc.texto(e)
+        local pr = (e.tipo == "ganar") and "" or ("  " .. floor(e.prog) .. "/" .. num(e.meta))
+        if textoAncho(t .. pr) > W - 6 then t = Enc.texto(e) end
+        textoCentro(t .. pr, y + 1, 1, C.amarillo)
     else
         Dib.botones({{"START", "MENU"}, {"B", "CAJAS"}, {"< >", "MAQUINA"}}, y)
     end
@@ -1270,10 +1817,12 @@ function Dib.titulo()
     end
     Dib.botones({{"A", "JUGAR"}, {"START", "MENU"}}, 198)
     textoCentro("IDEA DE MAXIMO - MAXIMOTO GAMES", 222, 1, C.gris, 0.8)
-    textoCentro("VERSION " .. NV.VER, 230, 1, C.oscuro)
+    -- (antes) textoCentro("VERSION " .. NV.VER, 230, 1, C.oscuro)
+    textoCentro("VERSION " .. NV.TXT, 230, 1, C.oscuro)
 end
 
 -- ------------------------------------------------------------------ menu de la estacion (START)
+--[[ (antes) menu de la version 1 (4 pestanas)
 local Menu = {TABS = {"MEJORAS", "LOGROS", "SUPERNOVA", "AJUSTES"}}
 function Menu.ajustes()
     return {
@@ -1430,6 +1979,250 @@ function Dib.menu()
         Dib.botones({{"A", "SI, SUPERNOVA!"}, {"B", "NO"}}, 134)
     end
 end
+]]
+-- (version 2) MENU DE LA ESTACION con 6 pestanas: MEJORAS, INVENTOS, ENCARGOS, LOGROS, NOVA (supernova) y AJUSTES
+local Menu = {TABS = {"MEJORAS", "INVENTOS", "ENCARGOS", "LOGROS", "NOVA", "AJUSTES"}, MEJ = 1, INV = 2, ENC = 3, LOG = 4, NOVA = 5, AJU = 6}
+-- el siguiente sombrero o color que ya ganaste con logros
+function Menu.siguiente(lista, actual)
+    local n = Calc.logros()
+    for k = 1, #lista do
+        local j = (actual + k - 1) % #lista + 1
+        if lista[j].logros <= n then return j end
+    end
+    return actual
+end
+function Menu.faltaPara(lista)
+    local n = Calc.logros()
+    for _, o in ipairs(lista) do if o.logros > n then return o end end
+end
+-- cambiar sombrero o color: si el que sigue todavia no se gana, te dice cuantos logros faltan
+function Menu.cambiarModa(lista, actual, que)
+    local sig = lista[actual % #lista + 1]
+    if sig.logros > Calc.logros() then avisar("GANA " .. sig.logros .. " LOGROS PARA " .. que .. " " .. sig.n, C.rosa, 2) end
+    return Menu.siguiente(lista, actual)
+end
+function Menu.ajustes()
+    return {
+        {n = "SONIDO: " .. (save.sonido and "SI" or "NO"), f = function() save.sonido = not save.sonido end},
+        {n = "MUSICA: " .. (save.musica and "SI" or "NO"), f = function() save.musica = not save.musica; ponerMusica() end},
+        {n = "SOMBRERO: " .. SOMBREROS[save.sombrero].n, f = function() save.sombrero = Menu.cambiarModa(SOMBREROS, save.sombrero, "EL SOMBRERO") end},
+        {n = "COLOR ROBOTS: " .. COLORES[save.colorRob].n, f = function() save.colorRob = Menu.cambiarModa(COLORES, save.colorRob, "EL COLOR") end},
+        {n = "QUE HAY DE NUEVO?", f = function() NV.abrir() end},
+        {n = "GUARDAR AHORA", f = function() guardar(); avisar("PARTIDA GUARDADA!", C.verde, 1.5) end},
+        {n = "IR A LA PANTALLA DE TITULO", f = function() guardar(); G.estado = "titulo" end},
+    }
+end
+function Menu.filas()
+    local t = G.menu.tab
+    if t == Menu.MEJ then return #MEJORAS elseif t == Menu.INV then return #INVENTOS elseif t == Menu.ENC then return max(1, #save.enc)
+    elseif t == Menu.LOG then return #LOGROS elseif t == Menu.NOVA then return 1 else return #Menu.ajustes() end
+end
+function Calc.inventoPrecio(m) return math.ceil(m.base * m.sube ^ (save.inv[m.id] or 0)) end
+function Menu.accion(a)
+    local M = G.menu
+    if G.confirma then
+        if a == "a" then G.confirma = nil; supernova()
+        elseif a == "b" or a == "atras" then G.confirma = nil; sonar(SFX.menu) end
+        return
+    end
+    if a == "l1" or a == "izq" then M.tab = (M.tab - 2) % #Menu.TABS + 1; M.sel = 1; M.s = 0; sonar(SFX.menu)
+    elseif a == "r1" or a == "der" then M.tab = M.tab % #Menu.TABS + 1; M.sel = 1; M.s = 0; sonar(SFX.menu)
+    elseif a == "arriba" then M.sel = max(1, M.sel - 1); sonar(SFX.menu)
+    elseif a == "abajo" then M.sel = min(Menu.filas(), M.sel + 1); sonar(SFX.menu)
+    elseif a == "b" or a == "start" or a == "atras" then G.estado = "juego"; sonar(SFX.menu)
+    elseif a == "a" then
+        if M.tab == Menu.MEJ then
+            local m = MEJORAS[M.sel]
+            local nv = save.mej[m.id]
+            if nv >= m.max then sonar(SFX.error); avisar("YA ESTA AL MAXIMO!", C.amarillo, 1.5)
+            elseif pagar(Calc.mejoraPrecio(m)) then
+                save.mej[m.id] = nv + 1
+                sonar(SFX.compra); G.flash = 0.2
+                avisar(m.n .. " NIVEL " .. (nv + 1) .. "!", C.verde, 2)
+                guardar()
+            else sonar(SFX.error); avisar("TE FALTAN " .. dinero(Calc.mejoraPrecio(m) - save.dinero), C.rojo, 1.5) end
+        elseif M.tab == Menu.INV then
+            local m = INVENTOS[M.sel]
+            local nv = save.inv[m.id]
+            local pr = Calc.inventoPrecio(m)
+            if nv >= m.max then sonar(SFX.error); avisar("YA ESTA AL MAXIMO!", C.amarillo, 1.5)
+            elseif save.tornillos >= pr then
+                save.tornillos = save.tornillos - pr
+                save.inv[m.id] = nv + 1
+                sonar(SFX.logro); G.flash = 0.3
+                chispas(W / 2, 60, C.cian, 30, 60)
+                avisar("INVENTO: " .. m.n .. " NIVEL " .. (nv + 1) .. "!", C.cian, 2.5)
+                guardar()
+            else sonar(SFX.error); avisar("TE FALTAN " .. (pr - save.tornillos) .. " TORNILLOS DORADOS. HAZ ENCARGOS!", C.rojo, 2) end
+        elseif M.tab == Menu.ENC then
+            if save.enc[M.sel] then Enc.cambiar(M.sel) end
+        elseif M.tab == Menu.NOVA then
+            if Calc.estrellasNuevas() >= 1 then G.confirma = true; sonar(SFX.menu)
+            else sonar(SFX.error); avisar("NECESITAS GANAR $100MM EN ESTA VUELTA", C.rojo, 2) end
+        elseif M.tab == Menu.AJU then
+            local op = Menu.ajustes()[M.sel]
+            if op then sonar(SFX.menu); op.f() end
+        end
+    end
+    -- que la fila elegida se vea
+    local vis = (M.tab == Menu.LOG) and 9 or 6
+    if M.sel > M.s + vis then M.s = M.sel - vis end
+    if M.sel <= M.s then M.s = M.sel - 1 end
+end
+
+-- una lista de cosas que se compran (MEJORAS con dinero, INVENTOS con tornillos)
+function Dib.tienda(lista, y0, nivelDe, precioDe, alcanza, textoPrecio, colSel)
+    local M = G.menu
+    for k = 1, 6 do
+        local m = lista[M.s + k]
+        if m then
+            local y = y0 + 10 + (k - 1) * 28
+            local sel = (M.s + k) == M.sel
+            local nv = nivelDe(m)
+            color(sel and C.panel2 or C.panel); lg.rectangle("fill", 10, y, W - 20, 26)
+            if sel then color(colSel); lg.rectangle("line", 10.5, y + 0.5, W - 21, 25) end
+            texto(m.n, 14, y + 3, 1, sel and colSel or C.blanco)
+            for q = 1, m.max do
+                color(q <= nv and C.verde or C.oscuro); lg.rectangle("fill", 100 + (q - 1) * 5, y + 3, 4, 5)
+            end
+            local l = envolver(m.txt(nv), W - 32)
+            for q = 1, min(2, #l) do texto(l[q], 14, y + 10 + (q - 1) * 6, 1, C.blanco, 0.7) end
+            local pr = (nv >= m.max) and "MAXIMO" or textoPrecio(precioDe(m))
+            texto(pr, W - 14 - textoAncho(pr), y + 3, 1, (nv >= m.max) and C.amarillo or (alcanza(precioDe(m)) and C.verde or C.gris))
+        end
+    end
+end
+
+function Dib.menu()
+    color(C.negro, 0.75); lg.rectangle("fill", 0, 0, W, H)
+    Dib.panel(4, 4, W - 8, H - 8, C.amarillo, C.panel)
+    textoCentro("MENU DE LA ESTACION", 9, 1, C.amarillo)
+    -- pestanas
+    local anchoT = 0
+    for _, t in ipairs(Menu.TABS) do anchoT = anchoT + textoAncho(t) + 4 end
+    local hueco = floor((W - 16 - anchoT) / (#Menu.TABS - 1))
+    local x = 8
+    for k, t in ipairs(Menu.TABS) do
+        local w = textoAncho(t) + 4
+        local on = k == G.menu.tab
+        color(on and C.amarillo or C.panel2); lg.rectangle("fill", x, 18, w, 10)
+        texto(t, x + 2, 20, 1, on and C.negro or C.gris)
+        x = x + w + hueco
+    end
+    texto("L1", 8, 31, 1, C.oscuro); texto("R1", W - 16, 31, 1, C.oscuro)
+    local y0 = 38
+    local M = G.menu
+    if M.tab == Menu.MEJ then
+        textoCentro("TU DINERO: " .. dinero(save.dinero), y0, 1, C.amarillo)
+        Dib.tienda(MEJORAS, y0, function(m) return save.mej[m.id] end, Calc.mejoraPrecio,
+            function(p) return save.dinero >= p end, dinero, C.amarillo)
+        Dib.botones({{"A", "COMPRAR"}, {"B", "VOLVER"}}, H - 16)
+    elseif M.tab == Menu.INV then
+        local t = "TORNILLOS DORADOS: " .. save.tornillos
+        local tx = (W - textoAncho(t) - 10) / 2
+        icono("tornillo", tx, y0 - 1, 1, C.amarillo, C.naranja)
+        texto(t, tx + 10, y0, 1, C.amarillo)
+        Dib.tienda(INVENTOS, y0, function(m) return save.inv[m.id] end, Calc.inventoPrecio,
+            function(p) return save.tornillos >= p end, function(p) return p .. " TORN." end, C.cian)
+        Dib.botones({{"A", "INVENTAR"}, {"B", "VOLVER"}}, H - 16)
+    elseif M.tab == Menu.ENC then
+        textoCentro("ENCARGOS HECHOS: " .. save.encHechos .. "   TORNILLOS: " .. save.tornillos, y0, 1, C.amarillo)
+        local premio = Enc.premio()
+        for k, e in ipairs(save.enc) do
+            local y = y0 + 10 + (k - 1) * 44
+            local sel = k == M.sel
+            color(sel and C.panel2 or C.panel); lg.rectangle("fill", 10, y, W - 20, 41)
+            if sel then color(C.amarillo); lg.rectangle("line", 10.5, y + 0.5, W - 21, 40) end
+            color(C.negro); lg.rectangle("fill", 14, y + 4, 17, 17)
+            local ic, a, b = Enc.icono(e)
+            icono(ic, 16, y + 6, 2, a, b)
+            local l = envolver(Enc.texto(e), W - 50)
+            for q = 1, min(2, #l) do texto(l[q], 35, y + 4 + (q - 1) * 7, 1, sel and C.amarillo or C.blanco) end
+            -- barra de avance
+            local p = min(1, e.prog / e.meta)
+            color(C.negro); lg.rectangle("fill", 35, y + 20, W - 80, 5)
+            color(C.verde); lg.rectangle("fill", 36, y + 21, floor((W - 82) * p), 3)
+            local av = (e.tipo == "ganar") and (floor(p * 100) .. "%") or (num(e.prog) .. "/" .. num(e.meta))
+            texto(av, W - 42, y + 20, 1, C.blanco)
+            local pt = "PREMIO: " .. dinero(premio) .. " + " .. e.torn .. ((e.torn == 1) and " TORNILLO" or " TORNILLOS")
+            icono("tornillo", 14, y + 29, 1, C.amarillo, C.naranja)
+            texto(pt, 24, y + 31, 1, C.amarillo, 0.85)
+        end
+        local ct = (G.cambiarEnc > 0) and ("PUEDES CAMBIAR OTRO EN " .. floor(G.cambiarEnc + 1) .. " S") or "NO TE GUSTA UNO? CAMBIALO CON A"
+        textoCentro(ct, y0 + 146, 1, C.gris)
+        textoCentro("LOS TORNILLOS SIRVEN PARA LOS INVENTOS", y0 + 156, 1, C.gris)
+        Dib.botones({{"A", "CAMBIAR"}, {"B", "VOLVER"}}, H - 16)
+    elseif M.tab == Menu.LOG then
+        local n = Calc.logros()
+        textoCentro(n .. " DE " .. #LOGROS .. " LOGROS  (+" .. n * 5 .. "% DINERO)", y0, 1, C.amarillo)
+        for k = 1, 9 do
+            local i = M.s + k
+            local L = LOGROS[i]
+            if L then
+                local y = y0 + 10 + (k - 1) * 19
+                local sel = i == M.sel
+                local ok = save.logro[i]
+                color(sel and C.panel2 or C.panel); lg.rectangle("fill", 10, y, W - 20, 17)
+                if sel then color(C.amarillo); lg.rectangle("line", 10.5, y + 0.5, W - 21, 16) end
+                color(ok and C.amarillo or C.oscuro); lg.circle("fill", 19, y + 8, 5)
+                color(ok and C.naranja or C.panel); lg.circle("fill", 19, y + 8, 3)
+                texto(L.n, 28, y + 3, 1, ok and C.amarillo or C.gris)
+                texto(L.d, 28, y + 10, 1, C.blanco, ok and 0.8 or 0.45)
+                if ok then texto("LISTO!", W - 14 - textoAncho("LISTO!"), y + 3, 1, C.verde) end
+            end
+        end
+        Dib.botones({{"^ V", "VER MAS"}, {"B", "VOLVER"}}, H - 16)
+    elseif M.tab == Menu.NOVA then
+        local cx, cy = W / 2, 76
+        for r = 30, 6, -6 do color(ARCOIRIS[(r / 6 + floor(tiempo * 6)) % 6 + 1], 0.25); lg.circle("fill", cx, cy, r + sin(tiempo * 3) * 2) end
+        color(C.blanco); lg.circle("fill", cx, cy, 5)
+        textoCentro("SUPERNOVA", 112, 2, C.amarillo)
+        local nuevas = Calc.estrellasNuevas()
+        local l = {"TU ESTACION EXPLOTA Y EMPIEZAS DE NUEVO,", "PERO GANAS ESTRELLAS: CADA UNA DA", "+10% DE DINERO PARA SIEMPRE.",
+            "TE QUEDAS CON LOGROS, ESTRELLAS,", "TORNILLOS DORADOS E INVENTOS."}
+        for k, s in ipairs(l) do textoCentro(s, 128 + (k - 1) * 8, 1, C.blanco, 0.85) end
+        textoCentro("TIENES " .. save.estrellas .. " ESTRELLAS (+" .. save.estrellas * 10 .. "%)", 174, 1, C.amarillo)
+        if nuevas >= 1 then
+            textoCentro("SI LA HACES AHORA GANAS " .. nuevas .. " ESTRELLAS!", 186, 1, C.verde)
+            Dib.botones({{"A", "HACER SUPERNOVA"}, {"B", "VOLVER"}}, H - 16)
+        else
+            local falta = 1e11 - save.totalRun
+            textoCentro("GANA $100MM EN ESTA VUELTA", 186, 1, C.gris)
+            textoCentro("(TE FALTAN " .. dinero(max(0, falta)) .. ")", 195, 1, C.gris)
+            Dib.botones({{"B", "VOLVER"}}, H - 16)
+        end
+    else
+        local ops = Menu.ajustes()
+        for k, op in ipairs(ops) do
+            local y = y0 + 2 + (k - 1) * 14
+            local sel = k == M.sel
+            color(sel and C.panel2 or C.panel); lg.rectangle("fill", 30, y, W - 60, 12)
+            if sel then color(C.amarillo); lg.rectangle("line", 30.5, y + 0.5, W - 61, 11) end
+            textoCentro(op.n, y + 4, 1, sel and C.amarillo or C.blanco)
+        end
+        -- tu robot con su sombrero y su color
+        local zc = ZONAS[save.zona].col
+        Dib.robot(14, y0 + 34, mezcla(zc, C.blanco, 0.3), 0, true, 0, true)
+        Dib.robot(W - 22, y0 + 34, mezcla(zc, C.blanco, 0.3), 2, true, 0, true)
+        local mins = floor(save.jugado / 60)
+        textoCentro("HAS JUGADO " .. floor(mins / 60) .. " H " .. (mins % 60) .. " MIN", 142, 1, C.gris)
+        textoCentro("GANASTE " .. dinero(save.total) .. " EN TOTAL", 151, 1, C.gris)
+        textoCentro("CAJAS ATRAPADAS: " .. save.cajas .. "   SUPERNOVAS: " .. save.novas, 160, 1, C.gris)
+        textoCentro("ENCARGOS: " .. save.encHechos .. "   CAJAS DORADAS: " .. save.doradas .. "   ALIENS: " .. save.aliens, 169, 1, C.gris)
+        textoCentro("EVENTOS: " .. save.eventos .. "   TORNILLOS DORADOS: " .. save.tornillos, 178, 1, C.gris)
+        textoCentro("SELECT (F1 EN LA PC): MENU RAPIDO", 194, 1, C.oscuro)
+        Dib.botones({{"A", "ELEGIR"}, {"B", "VOLVER"}}, H - 16)
+    end
+    if G.confirma then
+        color(C.negro, 0.7); lg.rectangle("fill", 0, 0, W, H)
+        Dib.panel(20, 80, W - 40, 70, C.rosa, C.panel)
+        textoCentro("SEGURO? TU ESTACION VA A EXPLOTAR!", 90, 1, C.rosa)
+        textoCentro("EMPIEZAS DE NUEVO CON " .. (save.estrellas + Calc.estrellasNuevas()) .. " ESTRELLAS", 104, 1, C.blanco)
+        textoCentro("(" .. "+" .. (save.estrellas + Calc.estrellasNuevas()) * 10 .. "% DE DINERO PARA SIEMPRE)", 114, 1, C.amarillo)
+        Dib.botones({{"A", "SI, SUPERNOVA!"}, {"B", "NO"}}, 134)
+    end
+end
+
 
 function Dib.nuevo()
     color(C.negro, 0.8); lg.rectangle("fill", 0, 0, W, H)
@@ -1440,7 +2233,8 @@ function Dib.nuevo()
         local ch = tt:sub(k, k)
         texto(ch, x0 + textoAncho(tt:sub(1, k - 1), 2) + ((k > 1) and 2 or 0), 14 + floor(sin(tiempo * 5 + k * 0.5) * 1.5), 2, ARCOIRIS[(k + floor(tiempo * 4)) % 6 + 1])
     end
-    textoCentro("ROBOFABRICA ESTELAR  VERSION " .. NV.VER, 30, 1, C.gris)
+    -- (antes) textoCentro("ROBOFABRICA ESTELAR  VERSION " .. NV.VER, 30, 1, C.gris)
+    textoCentro("ROBOFABRICA ESTELAR  VERSION " .. NV.TXT, 30, 1, C.gris)
     local s = G.nuevo.s
     for k = 1, NV.FILAS do
         local it = NV.LISTA[s + k]
@@ -1642,7 +2436,11 @@ function love.update(dt)
     G.temblor = max(0, G.temblor - dt)
     -- logros
     G.revisarT = G.revisarT - dt
-    if G.revisarT <= 0 and G.estado ~= "titulo" then G.revisarT = 0.5; Logro.revisar() end
+    -- (antes) if G.revisarT <= 0 and G.estado ~= "titulo" then G.revisarT = 0.5; Logro.revisar() end
+    if G.revisarT <= 0 and G.estado ~= "titulo" then
+        G.revisarT = 0.5; Logro.revisar()
+        if #save.enc < 3 then Enc.llenar() end   -- (version 2) siempre 3 encargos
+    end
     if G.logroVer then
         G.logroVer.t = G.logroVer.t - dt
         if G.logroVer.t <= 0 then G.logroVer = nil end

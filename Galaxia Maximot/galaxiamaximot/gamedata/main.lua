@@ -1423,6 +1423,9 @@ local function nuevaPartida(modo, nivel, dificil)
     j.m.ayudante = nave.ayudante or 0
     j.m.laser = nave.laser or 0
     j.torreta, j.orbitas, j.timerTorreta = 0, 0, 0   -- MaximotOS (dic 2026): objetos TORRETA y ORBITAS
+    -- (2.0) CRONO, TORMENTA e IMPULSO
+    j.crono, j.m.tormenta, j.timerTormenta = 0, 0, 0
+    j.dashT, j.dashCD, j.dashX, j.dashY, j.dirX, j.dirY = 0, 0, 0, -1, 0, -1
     -- if j.armaUnica and (j.canon == "normal" or j.canon == "disperso") then
     --     j.multi = j.multi + ((j.canon == "normal") and 2 or 3)
     -- end
@@ -1513,6 +1516,7 @@ local MEJORAS = {
     {id = "teledirigida", nombre = "TELEDIRIGIDAS", desc = "TUS BALAS PERSIGUEN ENEMIGOS", max = 3, col = C.cian, rara = 0.4},
     {id = "enfriador", nombre = "ENFRIADOR",  desc = "CANON -45% CALOR",    max = 1,  col = C.cian, rara = 0.06},
 }
+MEJORAS[#MEJORAS + 1] = {id = "tormenta", nombre = "TORMENTA", desc = "RAYOS QUE SALTAN SOLOS", max = 4, col = C.azul}   -- (2.0)
 
 -- al llegar al maximo, la mejora puede EVOLUCIONAR (una vez) y despues subir de PRESTIGIO (5 veces)
 local EVOLUCION = {
@@ -1608,12 +1612,14 @@ local OBJ = {
     -- MaximotOS (dic 2026): objetos nuevos
     T = {col = C.verde,    nombre = "TORRETA"},   -- un dron que dispara solo
     O = {col = C.morado,   nombre = "ORBITAS"},   -- 3 cuchillas que giran y tapan balas
+    C = {col = C.cian,     nombre = "CRONO"},     -- (2.0) los enemigos y sus balas van lento 6 seg
 }
 -- probabilidad de cada objeto por enemigo (antes en total 6.7%, ahora 15.7%) y tope total
 -- K.PROB_OBJ = {{"P", 0.025}, {"S", 0.02}, {"R", 0.02}, {"B", 0.015}, {"X", 0.012},
 --               {"F", 0.015}, {"H", 0.015}, {"A", 0.015}, {"L", 0.01}, {"M", 0.01}}   (antes)
 K.PROB_OBJ = {{"P", 0.025}, {"S", 0.02}, {"R", 0.02}, {"B", 0.015}, {"X", 0.012},
               {"F", 0.015}, {"H", 0.015}, {"A", 0.015}, {"L", 0.01}, {"M", 0.01}, {"T", 0.01}, {"O", 0.01}}
+K.PROB_OBJ[#K.PROB_OBJ + 1] = {"C", 0.008}   -- (2.0) objeto CRONO
 K.PROB_TOPE = 0.36
 -- K.ARMAS_OBJ = {"P", "F", "H", "A", "L", "M"}   (antes)
 -- K.ES_ARMA = {P = true, F = true, H = true, A = true, L = true, M = true}   (antes)
@@ -1709,6 +1715,7 @@ local function recoger(o)
     -- MaximotOS (dic 2026): TORRETA y ORBITAS
     elseif o.tipo == "T" then j.torreta = K.dur(10); j.timerTorreta = 0
     elseif o.tipo == "O" then j.orbitas = K.dur(10)
+    elseif o.tipo == "C" then j.crono = K.dur(6); K.onda(j.x, j.y, 40, C.cian, 0.5)   -- (2.0) CRONO
     elseif o.tipo == "B" then j.bombas = math.min(9, j.bombas + 1)
     elseif o.tipo == "V" then j.vidas = math.min(9, j.vidas + 1)
     elseif o.tipo == "X" then ganarXP(j.xpSig * 0.25)
@@ -2830,6 +2837,139 @@ local function actualizarEnemigo(e, dt)
     if e.y > H + 10 or e.x < -15 or e.x > W + 15 or (e.lanzado and e.y < -15) then e.muerto = true; e.escapo = true end
 end
 
+-- =====================================================================
+-- (2.0) ACTUALIZACION 2.0: CRONO, TORMENTA, IMPULSO y COMETA DE LA SUERTE
+-- (todo dentro de K: el archivo ya casi llega al limite de 200 variables locales)
+-- =====================================================================
+K.CRONO_LENTO = 0.4      -- (2.0) con CRONO los enemigos y sus balas van al 40%
+function K.factorCrono() return ((j.crono or 0) > 0) and K.CRONO_LENTO or 1 end
+
+-- (2.0) mejora TORMENTA: cada pocos segundos un rayo salta solo entre enemigos cercanos
+K.tocadosTormenta = {}
+function K.tormenta(dt, dano)
+    local n = j.m.tormenta or 0
+    if n <= 0 then return end
+    j.timerTormenta = (j.timerTormenta or 0) + dt
+    if j.timerTormenta < 3.4 - 0.6 * n then return end
+    local toc = K.tocadosTormenta
+    for k in pairs(toc) do toc[k] = nil end
+    local x0, y0, hubo = j.x, j.y, false
+    for _ = 1, 1 + n do
+        local e = K.cercano(x0, y0, toc, 110)
+        if not e then break end
+        toc[e] = true
+        K.rayo(x0, y0, e.x, e.y)
+        x0, y0 = e.x, e.y
+        danar(e, dano * 3)
+        hubo = true
+    end
+    if hubo then j.timerTormenta = 0; sonar(SFX.laser) end
+end
+
+-- (2.0) habilidad IMPULSO (boton X/Y en la consola, C en la PC): un empujon rapido que
+-- te hace invencible un instante; si atraviesas aliens chiquitos, los rompes
+K.IMPULSO_T, K.IMPULSO_CD = 0.16, 2.2
+function K.impulso()
+    if estado ~= "jugando" or not j or (j.dashCD or 0) > 0 then return end
+    j.dashX, j.dashY = j.dirX or 0, j.dirY or -1
+    j.dashT, j.dashCD = K.IMPULSO_T, K.IMPULSO_CD
+    j.invencible = math.max(j.invencible, K.IMPULSO_T + 0.2)
+    K.onda(j.x, j.y, 12, C.cian, 0.25)
+    sonar(SFX.xp)
+end
+function K.moverImpulso(dt, vel, mx, my)
+    if mx ~= 0 or my ~= 0 then
+        local d = math.sqrt(mx * mx + my * my)
+        j.dirX, j.dirY = mx / d, my / d
+    end
+    j.dashCD = math.max(0, (j.dashCD or 0) - dt)
+    if (j.dashT or 0) > 0 then
+        j.dashT = j.dashT - dt
+        j.x = math.max(5, math.min(W - 5, j.x + j.dashX * vel * 2.6 * dt))
+        j.y = math.max(22, math.min(H - 8, j.y + j.dashY * vel * 2.6 * dt))
+    end
+end
+
+-- (2.0) COMETA DE LA SUERTE: cruza la pantalla de vez en cuando; tocalo o disparale y suelta premios
+function K.actualizarCometa(dt)
+    run.cometaT = (run.cometaT or (35 + rnd() * 25)) - dt
+    local c = run.cometa
+    if not c then
+        if run.cometaT <= 0 then
+            run.cometaT = 55 + rnd() * 35
+            if not jefeActivo then
+                local izq = rnd() < 0.5
+                run.cometa = {x = izq and -10 or W + 10, y = 40 + rnd() * 70, vx = (izq and 1 or -1) * 55, t = 0}
+                aviso("COMETA DE LA SUERTE!", "TOCALO O DISPARALE", 2)
+                sonar(SFX.nivel)
+            end
+        end
+        return
+    end
+    c.t = c.t + dt
+    c.x = c.x + c.vx * dt
+    c.y = c.y + math.sin(c.t * 3) * 12 * dt
+    local tocado = math.abs(c.x - j.x) < 8 and math.abs(c.y - j.y) < 8
+    if not tocado then
+        for i = 1, #balas do
+            local b = balas[i]
+            if not b.muerto and math.abs(b.x - c.x) < 6 and math.abs(b.y - c.y) < 6 then b.muerto = true; tocado = true; break end
+        end
+    end
+    if tocado then
+        run.cometa = nil
+        explotar(c.x, c.y, 30, {C.amarillo, C.blanco, C.naranja})
+        K.onda(c.x, c.y, 26, C.amarillo, 0.5)
+        for _ = 1, 3 do soltarObjeto(c.x + rnd(-14, 14), c.y + rnd(-4, 4), K.ARMAS_OBJ[rnd(#K.ARMAS_OBJ)]) end
+        for _ = 1, 5 do soltarObjeto(c.x + rnd(-18, 18), c.y + rnd(-4, 4), "G") end
+        run.oroCombo = (run.oroCombo or 0) + 100
+        aviso("COMETA ATRAPADO!", "PREMIOS Y +100 ORO", 2)
+        sonar(SFX.cofre)
+    elseif c.x < -20 or c.x > W + 20 then
+        run.cometa = nil
+    end
+end
+function K.dibujarCometa()
+    local c = run.cometa
+    if not c then return end
+    local s = (c.vx > 0) and -1 or 1
+    for k = 6, 1, -1 do
+        color((k % 2 == 0) and C.naranja or C.amarillo, 0.55 - k * 0.07)
+        love.graphics.rectangle("fill", math.floor(c.x + s * k * 4) - 1, math.floor(c.y + math.sin(c.t * 3 - k * 0.3) * 1) - 1, 3, 3)
+    end
+    color(C.amarillo, 0.35); love.graphics.circle("fill", c.x, c.y, 6, 10)
+    color(C.amarillo); love.graphics.circle("fill", c.x, c.y, 3.5, 10)
+    love.graphics.setColor(1, 1, 1, 1); love.graphics.rectangle("fill", math.floor(c.x) - 1, math.floor(c.y) - 1, 2, 2)
+    if math.floor(tiempo * 8) % 2 == 0 then
+        love.graphics.rectangle("fill", math.floor(c.x) - 6, math.floor(c.y), 2, 1)
+        love.graphics.rectangle("fill", math.floor(c.x) + 5, math.floor(c.y), 2, 1)
+    end
+end
+
+-- (2.0) la nave hace "fantasmas" al usar el IMPULSO, y una barrita muestra cuando se recarga
+function K.dibujarImpulso(imN)
+    if (j.dashT or 0) > 0 then
+        local w, h = imN:getWidth(), imN:getHeight()
+        for k = 1, 3 do
+            love.graphics.setColor(C.cian[1], C.cian[2], C.cian[3], 0.5 - k * 0.13)
+            love.graphics.draw(imN, math.floor(j.x - j.dashX * k * 6 - w / 2), math.floor(j.y - j.dashY * k * 6 - h / 2))
+        end
+    end
+    if (j.dashCD or 0) > 0 and estado == "jugando" then
+        local bx, by = math.floor(j.x) - 6, math.floor(j.y) + 11
+        color(C.oscuro, 0.8); love.graphics.rectangle("fill", bx, by, 12, 1)
+        color(C.cian); love.graphics.rectangle("fill", bx, by, math.floor(12 * (1 - j.dashCD / K.IMPULSO_CD) + 0.5), 1)
+    end
+end
+
+-- (2.0) mandos guardados: love.joystick.getJoysticks() hacia una tabla nueva 3 veces en cada cuadro
+function K.listaMandos()
+    if not K.mandos then K.mandos = love.joystick.getJoysticks() end
+    return K.mandos
+end
+function love.joystickadded() K.mandos = nil end
+function love.joystickremoved() K.mandos = nil end
+
 local function actualizarPartida(dt)
     run.t = run.t + dt
     -- MaximotOS: el combo se acaba si pasan 2.5 seg sin matar
@@ -2852,6 +2992,7 @@ local function actualizarPartida(dt)
             sonar(SFX.jefe)
         end
     end
+    K.actualizarCometa(dt)   -- (2.0) COMETA DE LA SUERTE
     -- MaximotOS: LLUVIA DE METEORITOS (desde el planeta 2, cada 50 a 90 seg, 7 seg de lluvia)
     if dificultad() >= 2 or run.modo == "infinito" then
         run.meteoroT = (run.meteoroT or (45 + rnd() * 30)) - dt
@@ -2890,7 +3031,8 @@ local function actualizarPartida(dt)
     if love.keyboard.isDown("right", "d") then mx = mx + 1 end
     if love.keyboard.isDown("up", "w") then my = my - 1 end
     if love.keyboard.isDown("down", "s") then my = my + 1 end
-    for _, js in ipairs(love.joystick.getJoysticks()) do
+    -- for _, js in ipairs(love.joystick.getJoysticks()) do   (antes)
+    for _, js in ipairs(K.listaMandos()) do   -- (2.0)
         if js:isGamepad() then
             if js:isGamepadDown("dpleft") then mx = mx - 1 end
             if js:isGamepadDown("dpright") then mx = mx + 1 end
@@ -2904,10 +3046,12 @@ local function actualizarPartida(dt)
     mx = math.max(-1, math.min(1, mx)); my = math.max(-1, math.min(1, my))
     j.x = math.max(5, math.min(W - 5, j.x + mx * vel * dt))
     j.y = math.max(22, math.min(H - 8, j.y + my * vel * dt))
+    K.moverImpulso(dt, vel, mx, my)   -- (2.0) IMPULSO
 
     -- disparo principal
     local dispara = love.keyboard.isDown("z", "space", "j")
-    for _, js in ipairs(love.joystick.getJoysticks()) do
+    -- for _, js in ipairs(love.joystick.getJoysticks()) do   (antes)
+    for _, js in ipairs(K.listaMandos()) do   -- (2.0)
         if js:isGamepad() and (js:isGamepadDown("a") or js:isGamepadDown("rightshoulder")) then dispara = true end
     end
     -- calor del canon: dejar el boton apretado sin parar lo sobrecalienta (unos 3 seg);
@@ -3012,6 +3156,7 @@ local function actualizarPartida(dt)
             if next(tocados) then j.timerCadena = 0; sonar(SFX.laser) end
         end
     end
+    K.tormenta(dt, dano)   -- (2.0) mejora TORMENTA
 
     -- laser automatico
     -- antes (solo con la mejora LASER):
@@ -3089,6 +3234,7 @@ local function actualizarPartida(dt)
     j.abanico = math.max(0, j.abanico - dt)
     j.rayoPick = math.max(0, j.rayoPick - dt)
     j.misilPick = math.max(0, j.misilPick - dt)
+    j.crono = math.max(0, (j.crono or 0) - dt)   -- (2.0) CRONO
     K.actualizarExtras(dt, dano)   -- MaximotOS (dic 2026): TORRETA y ORBITAS
 
     -- experiencia por tiempo (subes de nivel tambien solo por aguantar)
@@ -3138,9 +3284,11 @@ local function actualizarPartida(dt)
     end
 
     -- enemigos
+    local dtE = dt * K.factorCrono()   -- (2.0) con CRONO los enemigos y sus balas van lento
     for _, e in ipairs(enemigos) do
         if not e.muerto then
-            actualizarEnemigo(e, dt)
+            -- actualizarEnemigo(e, dt)   (antes)
+            actualizarEnemigo(e, dtE)
             for _, b in ipairs(balas) do
                 -- if not b.muerto and not e.muerto and not b.golpeados[e] and choca(b, e) then
                 --     b.golpeados[e] = true
@@ -3188,21 +3336,25 @@ local function actualizarPartida(dt)
     for _, b in ipairs(balasEnemigas) do
         -- MaximotOS: ORBES del REY: te siguen girando poco a poco por un rato
         if b.guia then
-            b.guia = b.guia - dt
+            -- b.guia = b.guia - dt   (antes)
+            b.guia = b.guia - dtE   -- (2.0)
             if b.guia <= 0 then
                 b.guia = nil
             else
                 local v = math.sqrt(b.vx * b.vx + b.vy * b.vy)
                 local a = math.atan2(b.vy, b.vx)
                 local d = (math.atan2(j.y - b.y, j.x - b.x) - a + math.pi) % (2 * math.pi) - math.pi
-                local giro = 1.8 * dt
+                -- local giro = 1.8 * dt   (antes)
+                local giro = 1.8 * dtE   -- (2.0)
                 if d > giro then d = giro elseif d < -giro then d = -giro end
                 a = a + d
                 b.vx, b.vy = math.cos(a) * v, math.sin(a) * v
             end
         end
-        b.x = b.x + b.vx * dt
-        b.y = b.y + b.vy * dt
+        -- b.x = b.x + b.vx * dt   (antes)
+        -- b.y = b.y + b.vy * dt   (antes)
+        b.x = b.x + b.vx * dtE   -- (2.0) CRONO
+        b.y = b.y + b.vy * dtE
         -- if b.x < -5 or b.x > W + 5 or b.y < -5 or b.y > H + 5 then
         -- if j.lunas > 0 and K.lunaToca(b.x, b.y) then   (antes)
         if (j.lunas > 0 or j.orbitas > 0) and K.lunaToca(b.x, b.y) then
@@ -4009,7 +4161,9 @@ local function accion(a)
 
     elseif estado == "jugando" then
         if a == "start" then pausaSel = 1; estado = "pausa"
-        elseif a == "bomba" then usarBomba() end
+        -- elseif a == "bomba" then usarBomba() end   (antes)
+        elseif a == "bomba" then usarBomba()
+        elseif a == "impulso" then K.impulso() end   -- (2.0) IMPULSO
 
     elseif estado == "pausa" then
         if a == "arriba" or a == "abajo" then pausaSel = 3 - pausaSel; sonar(SFX.menu)
@@ -4080,6 +4234,8 @@ function love.keypressed(k)
         if estado ~= "jugando" then accion("tabDer") end
     elseif k == "f" then
         if estado == "lobby" then accion("fusionar") end   -- FUSIONAR en la PC
+    elseif k == "c" then
+        if estado == "jugando" then accion("impulso") end   -- (2.0) IMPULSO en la PC (y el X/Y de la consola)
     elseif k == "return" or k == "kpenter" then accion("start")
     elseif k == "escape" then
         if estado == "jugando" then accion("start") else accion("atras") end
@@ -4101,7 +4257,9 @@ function love.gamepadpressed(js, b)
     elseif b == "rightshoulder" then
         if estado ~= "jugando" then accion("tabDer") end
     elseif b == "y" or b == "x" then
-        if estado == "lobby" then accion("fusionar") end   -- FUSIONAR (X o Y, por si la consola los tiene al reves)
+        -- if estado == "lobby" then accion("fusionar") end   (antes)
+        if estado == "lobby" then accion("fusionar")
+        elseif estado == "jugando" then accion("impulso") end   -- (2.0) IMPULSO   -- FUSIONAR (X o Y, por si la consola los tiene al reves)
     elseif b == "start" then
         if js:isGamepadDown("back") then love.event.quit() else accion("start") end
     elseif b == "back" then
@@ -4114,7 +4272,8 @@ end
 local stickListo = true
 local function stickMenus()
     if estado == "jugando" then return end
-    for _, js in ipairs(love.joystick.getJoysticks()) do
+    -- for _, js in ipairs(love.joystick.getJoysticks()) do   (antes)
+    for _, js in ipairs(K.listaMandos()) do   -- (2.0)
         if js:isGamepad() then
             local ax, ay = js:getGamepadAxis("leftx"), js:getGamepadAxis("lefty")
             if math.abs(ax) < 0.3 and math.abs(ay) < 0.3 then
@@ -4142,7 +4301,8 @@ local function direccionMantenida()
     local kb = love.keyboard.isDown
     if kb("up", "w") then return "arriba" elseif kb("down", "s") then return "abajo"
     elseif kb("left", "a") then return "izq" elseif kb("right", "d") then return "der" end
-    for _, js in ipairs(love.joystick.getJoysticks()) do
+    -- for _, js in ipairs(love.joystick.getJoysticks()) do   (antes)
+    for _, js in ipairs(K.listaMandos()) do   -- (2.0)
         if js:isGamepad() then
             local ax, ay = js:getGamepadAxis("leftx"), js:getGamepadAxis("lefty")
             if js:isGamepadDown("dpup") or ay < -0.6 then return "arriba"
@@ -5314,22 +5474,33 @@ function K.dibujarArmaComprada()
 end
 
 -- MaximotOS: HUD con franja oscura (se lee sobre cualquier planeta), corazones y bombas con numero
+K.hudCache = {}   -- (2.0)
 K.ESTADOS_HUD = {
     {"escudo", "ESC", C.cian}, {"rapido", "RAP", C.amarillo}, {"poder", "POD", C.rojo}, {"fuego", "FUE", C.naranja},
     {"hielo", "HIE", C.cian}, {"abanico", "ABA", C.rosa}, {"rayoPick", "RAY", C.azul}, {"misilPick", "MIS", C.rojo},
     {"torreta", "TOR", C.verde}, {"orbitas", "ORB", C.morado},   -- MaximotOS (dic 2026)
+    {"crono", "CRO", C.cian},   -- (2.0)
 }
 local function dibujarHUD()
     local _, _, multi = stats()
     love.graphics.setColor(0.02, 0.02, 0.07, 0.6); love.graphics.rectangle("fill", 0, 0, W, 18)
     love.graphics.setColor(0.02, 0.02, 0.07, 0.35); love.graphics.rectangle("fill", 0, 18, W, 1)
-    texto(string.format("%07d", run.puntos), 2, 2, 1, C.blanco)
+    -- texto(string.format("%07d", run.puntos), 2, 2, 1, C.blanco)   (antes: un texto nuevo en cada cuadro)
+    -- (2.0) los textos del HUD se arman solo cuando cambia el numero
+    local hc = K.hudCache
+    if hc.p ~= run.puntos then hc.p = run.puntos; hc.ps = string.format("%07d", run.puntos) end
+    texto(hc.ps, 2, 2, 1, C.blanco)
     if run.modo == "infinito" then
         local m = math.floor(run.t / 60)
         local s = math.floor(run.t % 60)
-        textoCentro(string.format("%d:%02d OLEADA %d", m, s, run.tier), 2, 1, run.dificil and C.rojo or C.gris)
+        -- textoCentro(string.format("%d:%02d OLEADA %d", m, s, run.tier), 2, 1, run.dificil and C.rojo or C.gris)   (antes)
+        local clave = (m * 60 + s) * 1000 + run.tier
+        if hc.t ~= clave then hc.t = clave; hc.ts = string.format("%d:%02d OLEADA %d", m, s, run.tier) end
+        textoCentro(hc.ts, 2, 1, run.dificil and C.rojo or C.gris)
     else
-        textoCentro("NIVEL " .. run.nivel, 2, 1, C.gris)
+        -- textoCentro("NIVEL " .. run.nivel, 2, 1, C.gris)   (antes)
+        if hc.n ~= run.nivel then hc.n = run.nivel; hc.ns = "NIVEL " .. run.nivel end
+        textoCentro(hc.ns, 2, 1, C.gris)
     end
     -- vidas: hasta 5 corazones; con mas, un corazon y el numero
     love.graphics.setColor(1, 1, 1)
@@ -5429,6 +5600,7 @@ local function dibujarPartida()
         end
     end
 
+    K.dibujarCometa()   -- (2.0) COMETA DE LA SUERTE
     -- enemigos
     for _, e in ipairs(enemigos) do
         -- dibujarSprite(e.spr, e.x, e.y, e.golpe > 0 or (e.furia and math.floor(tiempo * 6) % 4 == 0))
@@ -5534,7 +5706,8 @@ local function dibujarPartida()
     end
 
     -- jugador
-    if estado ~= "gameover" and estado ~= "victoria" and (j.invencible <= 0 or math.floor(tiempo * 15) % 2 == 0) then
+    -- if estado ~= "gameover" and estado ~= "victoria" and (j.invencible <= 0 or math.floor(tiempo * 15) % 2 == 0) then   (antes)
+    if estado ~= "gameover" and estado ~= "victoria" and (j.invencible <= 0 or (j.dashT or 0) > 0 or math.floor(tiempo * 15) % 2 == 0) then   -- (2.0) no parpadea en el IMPULSO
         -- dibujarSprite(SPR[j.nave] or SPR.maximot, j.x, j.y)
         -- color((math.floor(tiempo * 20) % 2 == 0) and C.naranja or C.amarillo)
         -- love.graphics.rectangle("fill", math.floor(j.x) - 1, math.floor(j.y) + 4, 2, 2)
@@ -5544,6 +5717,7 @@ local function dibujarPartida()
         local fy = math.floor(j.y - imN:getHeight() / 2) + imN:getHeight() - 1
         color(C.naranja, 0.8); love.graphics.rectangle("fill", math.floor(j.x) - 1, fy, 2, largo)
         color(C.amarillo); love.graphics.rectangle("fill", math.floor(j.x) - 1, fy, 2, 1)
+        K.dibujarImpulso(imN)   -- (2.0)
         dibujarSprite(imN, j.x, j.y)
         if j.escudo > 0 then
             color(C.cian, 0.5 + 0.3 * math.sin(tiempo * 12))
@@ -5592,6 +5766,10 @@ local function dibujarPartida()
         love.graphics.rectangle("fill", math.floor(p.x), math.floor(p.y), p.tam, p.tam)   -- MaximotOS: chispas de 1 o 2
     end
     for _, t in ipairs(textos) do texto(t.s, t.x, t.y, 1, t.col) end
+    -- (2.0) CRONO: la pantalla se pone azulita (parpadea cuando ya se acaba)
+    if (j.crono or 0) > 0 and (j.crono > 1.5 or math.floor(tiempo * 8) % 2 == 0) then
+        color(C.cian, 0.16); love.graphics.rectangle("fill", 0, 0, W, H)
+    end
 
     dibujarHUD()
 
@@ -5666,6 +5844,7 @@ local function dibujarBarraSuperior()
     color(C.amarillo); love.graphics.rectangle("line", 2.5, 2.5, 13, 13)
     dibujarSprite(SPR[save.equipo.nave] or SPR.maximot, 9, 9)
     texto("NV " .. save.cuentaNivel, 20, 3, 1, C.blanco)
+    texto("V2.0", 72, 6, 1, C.cian)   -- (2.0)
     color(C.oscuro); love.graphics.rectangle("fill", 20, 11, 44, 3)
     color(C.verde); love.graphics.rectangle("fill", 20, 11, 44 * math.min(1, save.cuentaXP / xpCuentaSig()), 3)
     -- oro y llaves
@@ -6333,17 +6512,23 @@ end
 local function dibujarAyuda()
     color(C.fondo, 0.95); love.graphics.rectangle("fill", 0, 0, W, H)
     textoCentro("COMO JUGAR", 10, 2, C.amarillo)
+    -- (2.0) se agrego el boton del IMPULSO y las novedades de la 2.0
     local lineas = usaTeclado and {
         {"WASD / FLECHAS", "MOVER"}, {"ESPACIO / J", "DISPARAR / ACEPTAR"}, {"SHIFT / K", "BOMBA"},
+        {"C", "IMPULSO"},
         {"ESC / BORRAR", "ATRAS / PAUSA"}, {"ENTER", "JUGAR / PAUSA"}, {"Q   E", "CAMBIAR PESTANA"}, {"F11", "PANTALLA COMPLETA"},
     } or {
         {"CRUCETA O STICK", "MOVER"}, {"A", "DISPARAR / ACEPTAR"}, {"B", "BOMBA / ATRAS"},
+        {"X / Y", "IMPULSO"},
         {"START", "PAUSA"}, {"L1 R1", "CAMBIAR PESTANA"}, {"SELECT+START", "SALIR"},
     }
     for k, l in ipairs(lineas) do
-        texto(l[1], 12, 30 + (k - 1) * 10, 1, C.amarillo)
-        texto(l[2], 90, 30 + (k - 1) * 10, 1, C.blanco)
+        -- texto(l[1], 12, 30 + (k - 1) * 10, 1, C.amarillo)   (antes)
+        -- texto(l[2], 90, 30 + (k - 1) * 10, 1, C.blanco)   (antes)
+        texto(l[1], 12, 28 + (k - 1) * 9, 1, C.amarillo)
+        texto(l[2], 90, 28 + (k - 1) * 9, 1, C.blanco)
     end
+    --[[ (antes)
     local tips = {
         "SUBE DE NIVEL Y ELIGE MEJORAS",
         "LOS JEFES DAN LLAVES PARA COFRES",
@@ -6352,6 +6537,18 @@ local function dibujarAyuda()
         "GANA EL PLANETA 15: SE ABRE EL MUNDO 2",   -- MaximotOS (dic 2026)
     }
     for k, t in ipairs(tips) do textoCentro(t, 104 + (k - 1) * 11, 1, C.gris) end
+    ]]
+    local tips = {
+        "SUBE DE NIVEL Y ELIGE MEJORAS",
+        "LOS JEFES DAN LLAVES PARA COFRES",
+        "EL ORO COMPRA TALENTOS PARA SIEMPRE",
+        "GANA EL PLANETA 15: SE ABRE EL MUNDO 2",   -- MaximotOS (dic 2026)
+    }
+    for k, t in ipairs(tips) do textoCentro(t, 104 + (k - 1) * 9, 1, C.gris) end
+    -- (2.0) que hay de nuevo
+    textoCentro("NUEVO EN LA 2.0", 142, 1, C.amarillo)
+    textoCentro("IMPULSO - OBJETO CRONO - MEJORA TORMENTA", 151, 1, C.cian)
+    textoCentro("Y EL COMETA DE LA SUERTE!", 160, 1, C.cian)
     botones({{"A", "VOLVER"}}, 184)
 end
 
