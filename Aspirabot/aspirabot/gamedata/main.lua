@@ -1,0 +1,4035 @@
+-- =====================================================================
+-- ASPIRABOT  -  juego original de Maximoto Games para MaximotOS (LOVE 11.5)
+-- =====================================================================
+-- Eres ASPIRABOT, un robotito con una aspiradora en la espalda.
+-- En cada pantalla hay enemigos: ASPIRALOS (manten B), y al soltar B
+-- sale una BOLA que rueda y tumba a todos los que encuentre (COMBO!).
+--   * 6 mundos x 8 etapas: CIUDAD, PLAYA, SELVA, HIELO, VOLCAN, ESPACIO
+--   * un JEFE al final de cada mundo, estrellas por etapa, mapa de mundos
+--   * TALLER con monedas: mejoras, bombas, escudos y pinturas
+--   * letras S-U-P-E-R dan una vida extra
+--   * modo SIN FIN que se desbloquea al vencer al jefe de la PLAYA
+--   * CONTENIDO NUEVO: mundo 7 NUBES (jefe REY TRUENO), enemigos ERIZO,
+--     SAPO, NUBE GRUNONA, ABEJA y ESCUDITO, armas COHETE, CONGELADOR,
+--     DRON AMIGO y ESTRELLA (L1/R1 eligen, X/Y usan), poderes TRIPLE y VELOZ
+--
+-- Consola: cruceta/stick camina, A salta (abajo+A baja de la plataforma),
+--          B mantener = aspirar, soltar = disparar la bola,
+--          X/Y bomba, START pausa, SELECT+START salir
+-- PC:      flechas, Z salta, X aspira, C bomba, Enter pausa, Q/E pestanas
+-- =====================================================================
+local W, H = 200, 200
+local T = 8                  -- tamano de un cuadro
+local COLS, FILAS = 25, 23   -- 25 x 8 = 200 de ancho, 23 x 8 = 184 de alto
+local OY = 16                -- arriba hay 16 pixeles para el marcador
+local PISO = OY + (FILAS - 1) * T   -- y de arriba del piso (192)
+local canvas
+local escala, offX, offY = 3.6, 0, 0
+local rnd = love.math.random
+local floor, min, max, sin, cos, abs, sqrt, pi = math.floor, math.min, math.max, math.sin, math.cos, math.abs, math.sqrt, math.pi
+local lg = love.graphics
+local tiempo = 0
+local save
+local G = {estado = "titulo", entrada = {}, fueraTexto = 0, temblor = 0, flash = 0}
+
+-- ------------------------------------------------------------------ colores
+local C = {
+    fondo    = {0.06, 0.06, 0.11},
+    panel    = {0.12, 0.12, 0.2},
+    panel2   = {0.18, 0.18, 0.28},
+    negro    = {0, 0, 0},
+    blanco   = {1, 1, 1},
+    gris     = {0.55, 0.55, 0.65},
+    oscuro   = {0.3, 0.3, 0.4},
+    rojo     = {1, 0.25, 0.25},
+    naranja  = {1, 0.62, 0.15},
+    amarillo = {1, 0.9, 0.25},
+    verde    = {0.3, 0.85, 0.45},
+    azul     = {0.3, 0.55, 1},
+    morado   = {0.65, 0.4, 1},
+    rosa     = {1, 0.45, 0.8},
+    cian     = {0.35, 0.95, 1},
+}
+local ARCOIRIS = {C.rojo, C.naranja, C.amarillo, C.verde, C.azul, C.morado}
+local function color(c, a) lg.setColor(c[1], c[2], c[3], a or 1) end
+
+local Arte = {}
+
+-- ------------------------------------------------------------------ fuente pixel 3x5 (la de los juegos Maximoto)
+local GLIFOS = {
+    A={"010","101","111","101","101"}, B={"110","101","110","101","110"}, C={"011","100","100","100","011"},
+    D={"110","101","101","101","110"}, E={"111","100","110","100","111"}, F={"111","100","110","100","100"},
+    G={"011","100","101","101","011"}, H={"101","101","111","101","101"}, I={"111","010","010","010","111"},
+    J={"001","001","001","101","010"}, K={"101","101","110","101","101"}, L={"100","100","100","100","111"},
+    M={"10001","11011","10101","10001","10001"}, N={"1001","1101","1011","1001","1001"}, O={"010","101","101","101","010"},
+    P={"110","101","110","100","100"}, Q={"010","101","101","110","011"}, R={"110","101","110","101","101"},
+    S={"011","100","010","001","110"}, T={"111","010","010","010","010"}, U={"101","101","101","101","111"},
+    V={"101","101","101","101","010"}, W={"10001","10001","10101","11011","10001"}, X={"101","101","010","101","101"},
+    Y={"101","101","010","010","010"}, Z={"111","001","010","100","111"},
+    ["0"]={"111","101","101","101","111"}, ["1"]={"010","110","010","010","111"}, ["2"]={"110","001","010","100","111"},
+    ["3"]={"110","001","010","001","110"}, ["4"]={"101","101","111","001","001"}, ["5"]={"111","100","110","001","110"},
+    ["6"]={"011","100","111","101","111"}, ["7"]={"111","001","010","010","010"}, ["8"]={"111","101","111","101","111"},
+    ["9"]={"111","101","111","001","110"}, ["."]={"000","000","000","000","010"}, ["!"]={"010","010","010","000","010"},
+    ["-"]={"000","000","111","000","000"}, [":"]={"000","010","000","010","000"}, ["x"]={"000","101","010","101","000"},
+    ["+"]={"000","010","111","010","000"}, ["/"]={"001","001","010","100","100"}, ["%"]={"101","001","010","100","101"},
+    [","]={"000","000","000","010","100"}, ["?"]={"110","001","010","000","010"}, [">"]={"100","010","001","010","100"},
+    ["<"]={"001","010","100","010","001"}, [" "]={"000","000","000","000","000"}, ["$"]={"011","110","010","011","110"},
+    ["("]={"01","10","10","10","01"}, [")"]={"10","01","01","01","10"}, ["="]={"000","111","000","111","000"},
+    ["'"]={"1","1","0","0","0"},
+}
+local function glifo(ch) return GLIFOS[ch] or GLIFOS[ch:upper()] or GLIFOS[" "] end
+
+function Arte.crearFuente()
+    local chars = {}
+    for k in pairs(GLIFOS) do chars[#chars + 1] = k end
+    for b = 97, 122 do local ch = string.char(b); if not GLIFOS[ch] then chars[#chars + 1] = ch end end
+    table.sort(chars)
+    local ancho = 1
+    for _, ch in ipairs(chars) do ancho = ancho + #glifo(ch)[1] + 1 end
+    local id = love.image.newImageData(ancho, 5)
+    local x = 0
+    for _, ch in ipairs(chars) do
+        for y = 0, 4 do id:setPixel(x, y, 1, 0, 1, 1) end
+        x = x + 1
+        local gl = glifo(ch)
+        for f = 1, 5 do for c = 1, #gl[1] do
+            if gl[f]:sub(c, c) == "1" then id:setPixel(x + c - 1, f - 1, 1, 1, 1, 1) end
+        end end
+        x = x + #gl[1]
+    end
+    for y = 0, 4 do id:setPixel(x, y, 1, 0, 1, 1) end
+    Arte.fuente = lg.newImageFont(id, table.concat(chars), 1)
+    Arte.fuente:setFilter("nearest", "nearest")
+    local clase = {}
+    for _, ch in ipairs(chars) do clase[#clase + 1] = ch:match("%w") and ch or ("%" .. ch) end
+    Arte.raro = "[^" .. table.concat(clase) .. "]"
+    lg.setFont(Arte.fuente)
+end
+
+local function textoAncho(s, t)
+    return max(0, Arte.fuente:getWidth(s) - 1) * (t or 1)
+end
+
+-- todo el texto pasa por aqui; si algo se sale de la pantalla se cuenta (la prueba lo revisa)
+local function texto(s, x, y, t, col, a)
+    t = t or 1
+    if col then color(col, a) end
+    if type(s) ~= "string" then s = tostring(s) end
+    if s:find(Arte.raro) then s = s:gsub(Arte.raro, " ") end
+    x, y = floor(x), floor(y)
+    if x < 0 or y < 0 or x + textoAncho(s, t) > W or y + 5 * t > H then
+        G.fueraTexto = G.fueraTexto + 1; G.ultimoFuera = s
+    end
+    lg.print(s, x, y, 0, t, t)
+end
+local function textoCentro(s, y, t, col, a) texto(s, floor((W - textoAncho(s, t)) / 2), y, t, col, a) end
+local function textoCentroEn(s, cx, y, col) texto(s, floor(cx - textoAncho(s) / 2), y, 1, col) end
+local function textoSombra(s, x, y, col, t)
+    t = t or 1
+    texto(s, x + t, y + t, t, C.negro, 0.8); texto(s, x, y, t, col)
+end
+local function textoCentroSombra(s, y, col, t) textoSombra(s, floor((W - textoAncho(s, t)) / 2), y, col, t) end
+
+local function textoArcoiris(s, y, t, ondula)
+    local x = floor((W - textoAncho(s, t)) / 2)
+    for i = 1, #s do
+        local ch = s:sub(i, i)
+        local dy = ondula and floor(sin(tiempo * 3 + i) * 2) or 0
+        texto(ch, x + t, y + dy + t, t, C.negro, 0.7)
+        texto(ch, x, y + dy, t, ARCOIRIS[(i - 1) % 6 + 1])
+        x = x + (#glifo(ch)[1] + 1) * t
+    end
+end
+
+local function envolver(s, ancho)
+    local lineas, actual = {}, ""
+    for palabra in tostring(s):gmatch("%S+") do
+        local prueba = (actual == "") and palabra or (actual .. " " .. palabra)
+        if textoAncho(prueba) > ancho and actual ~= "" then lineas[#lineas + 1] = actual; actual = palabra
+        else actual = prueba end
+    end
+    if actual ~= "" then lineas[#lineas + 1] = actual end
+    return lineas
+end
+
+-- numeros como texto sin crear basura cada cuadro: solo se rehace si cambia
+local CACHE_NUM = {}
+local function numTxt(clave, v, prefijo)
+    local c = CACHE_NUM[clave]
+    if not c then c = {}; CACHE_NUM[clave] = c end
+    if c.v ~= v then c.v = v; c.s = (prefijo or "") .. tostring(v) end
+    return c.s
+end
+
+-- ------------------------------------------------------------------ sonidos generados
+local SFX = {}
+local cargarSonidos, sonar, aireSonando, tocarMusica
+do
+local function generar(dur, fn, vol)
+    local sr = 22050
+    local n = floor(dur * sr)
+    local sd = love.sound.newSoundData(n, sr, 16, 1)
+    for i = 0, n - 1 do
+        local t = i / sr
+        local env = 1 - i / n
+        sd:setSample(i, max(-1, min(1, fn(t, i / n) * env * (vol or 0.3))))
+    end
+    return love.audio.newSource(sd, "static")
+end
+local function cuadrada(f, t) return (sin(2 * pi * f * t) >= 0) and 1 or -1 end
+local function ruido() return love.math.random() * 2 - 1 end
+
+function cargarSonidos()
+    SFX.salto   = generar(0.12, function(t, p) return cuadrada(330 + 500 * p, t) end, 0.07)
+    SFX.captura = generar(0.16, function(t, p) return cuadrada(900 - 600 * p, t) * 0.7 + ruido() * 0.3 end, 0.09)
+    SFX.disparo = generar(0.22, function(t, p) return ruido() * (1 - p) * 0.6 + cuadrada(200 + 300 * p, t) * 0.4 end, 0.12)
+    SFX.golpe   = generar(0.14, function(t, p) return cuadrada(520 - 300 * p, t) end, 0.09)
+    SFX.combo   = generar(0.3, function(t, p) return cuadrada(({784, 988, 1175, 1568})[min(4, floor(p * 4) + 1)], t) end, 0.08)
+    SFX.moneda  = generar(0.12, function(t, p) return cuadrada((p < 0.35) and 1318 or 1760, t) end, 0.06)
+    SFX.dulce   = generar(0.1, function(t, p) return cuadrada(660 + 660 * p, t) end, 0.06)
+    SFX.poder   = generar(0.45, function(t, p) return cuadrada(400 + 900 * p, t) * ((floor(p * 16) % 2 == 0) and 1 or 0.5) end, 0.09)
+    SFX.danio   = generar(0.3, function(t, p) return cuadrada(300 - 180 * p, t) * ((floor(p * 10) % 2 == 0) and 1 or 0.3) end, 0.13)
+    SFX.boom    = generar(0.55, function(t, p) return ruido() * (1 - p) + cuadrada(55, t) * 0.5 end, 0.25)
+    SFX.jefeGolpe = generar(0.2, function(t, p) return cuadrada(140 - 60 * p, t) * 0.7 + ruido() * 0.3 end, 0.16)
+    SFX.menu    = generar(0.04, function(t) return cuadrada(660, t) end, 0.07)
+    SFX.compra  = generar(0.35, function(t, p) return cuadrada((p < 0.3) and 988 or 1318, t) end, 0.1)
+    SFX.no      = generar(0.18, function(t, p) return cuadrada((p < 0.5) and 220 or 165, t) end, 0.1)
+    SFX.letra   = generar(0.25, function(t, p) return cuadrada((p < 0.5) and 1046 or 1318, t) end, 0.08)
+    SFX.vida    = generar(0.9, function(t, p) return cuadrada(({523, 659, 784, 1046, 1318, 1568, 2093, 2093})[min(8, floor(p * 8) + 1)], t) end, 0.1)
+    SFX.limpio  = generar(1.0, function(t, p) return cuadrada(({784, 659, 784, 1046, 988, 1046, 1318, 1318})[min(8, floor(p * 8) + 1)], t) end, 0.09)
+    SFX.aire    = generar(0.5, function(t, p) return ruido() * (0.6 + 0.4 * sin(p * 40)) end, 0.05)
+    SFX.aire:setLooping(true)
+    SFX.bala    = generar(0.1, function(t, p) return cuadrada(900 - 500 * p, t) end, 0.05)
+end
+
+local voces = {}
+function sonar(s)
+    if not s or not save or not save.sonido then return end
+    local p = voces[s]
+    if not p then p = {i = 0}; voces[s] = p end
+    p.i = p.i % 4 + 1
+    local v = p[p.i]
+    if not v then v = s:clone(); p[p.i] = v end
+    v:stop(); v:play()
+end
+function aireSonando(si)
+    if not SFX.aire then return end
+    if si and save.sonido then
+        if not SFX.aire:isPlaying() then SFX.aire:play() end
+    elseif SFX.aire:isPlaying() then SFX.aire:stop() end
+end
+
+-- ------------------------------------------------------------------ musica (chiptune original, se compone la primera vez que suena)
+local MUS = {}
+local musicaActual = nil
+local function componer(bpm, mel, baseMel, bajo, baseBajo, bateria)
+    local sr = 22050
+    local paso = 60 / bpm / 4
+    local porPaso = floor(paso * sr)
+    local sd = love.sound.newSoundData(porPaso * #mel, sr, 16, 1)
+    local fase1, fase2, semilla = 0, 0, 1
+    for s = 1, #mel do
+        local fm = mel[s] and baseMel * 2 ^ (mel[s] / 12)
+        local nb = bajo[(s - 1) % #bajo + 1]
+        local fb = nb and baseBajo * 2 ^ (nb / 12)
+        local base = (s - 1) * porPaso
+        for i = 0, porPaso - 1 do
+            local p = i / porPaso
+            local v = 0
+            if fm then
+                fase1 = fase1 + fm / sr
+                v = v + ((fase1 % 1 < 0.5) and 0.07 or -0.07) * (1 - p * 0.6)
+            end
+            if fb then
+                fase2 = fase2 + fb / sr
+                v = v + (4 * abs(fase2 % 1 - 0.5) - 1) * 0.15 * (1 - p * 0.3)
+            end
+            if bateria and s % 4 == 1 and p < 0.3 then
+                semilla = (semilla * 1103515245 + 12345) % 2147483648
+                v = v + (semilla / 2147483648 - 0.5) * 0.08 * (1 - p * 3)
+            end
+            sd:setSample(base + i, max(-1, min(1, v)))
+        end
+    end
+    local src = love.audio.newSource(sd, "static")
+    src:setLooping(true)
+    src:setVolume(0.8)
+    return src
+end
+local function patronBajo(raices)
+    local t = {}
+    for _, r in ipairs(raices) do
+        for k = 0, 15 do
+            if k % 4 == 0 then t[#t + 1] = r elseif k % 4 == 2 then t[#t + 1] = r + 7 else t[#t + 1] = false end
+        end
+    end
+    return t
+end
+local _ = false
+local PARTITURAS = {
+    titulo = {120, {0,_,4,_,7,_,9,_, 7,_,4,_,7,_,_,_, 5,_,9,_,12,_,9,_, 7,_,_,_,_,_,_,_,
+                    0,_,4,_,7,_,9,_, 12,_,11,_,9,_,7,_, 5,_,4,_,2,_,4,_, 0,_,_,_,_,_,_,_}, 392, {0, 0, 5, 7}, 98, false},
+    mundoA = {132, {0,_,0,2,4,_,0,_, 7,_,_,5,4,_,2,_, 0,_,0,2,4,_,7,_, 9,_,7,_,_,_,_,_,
+                    9,_,9,7,5,_,4,_, 2,_,4,_,5,_,_,_, 7,_,5,_,4,_,2,_, 0,_,_,_,_,_,_,_}, 330, {0, 5, 7, 0}, 82, true},
+    mundoB = {116, {0,_,3,_,5,_,7,_, 10,_,7,_,5,_,3,_, 5,_,7,_,3,_,0,_, -2,_,0,_,_,_,_,_,
+                    0,_,3,_,5,_,7,_, 12,_,10,_,7,_,5,_, 3,_,5,_,7,_,10,_, 7,_,_,_,_,_,_,_}, 294, {0, -2, 3, 5}, 73, true},
+    mundoC = {140, {0,_,7,_,12,_,7,_, 0,_,7,_,10,_,8,_, 5,_,12,_,17,_,12,_, 3,_,10,_,15,_,14,_,
+                    0,_,7,_,12,_,7,_, 0,_,7,_,10,_,12,_, 13,_,12,_,10,_,8,_, 7,_,_,_,_,_,_,_}, 262, {0, 0, 5, 3}, 65, true},
+    jefe   = {150, {0,_,0,_,6,_,0,_, 5,_,0,_,3,_,2,_, 0,_,0,_,6,_,0,_, 7,_,6,_,5,_,3,_,
+                    0,_,12,_,0,_,11,_, 0,_,10,_,0,_,9,_, 8,_,7,_,6,_,5,_, 6,_,_,_,_,_,_,_}, 262, {0, 0, 1, -1}, 65, true},
+    taller = {108, {0,_,4,_,7,_,4,_, 9,_,7,_,4,_,_,_, 2,_,5,_,9,_,5,_, 11,_,_,_,7,_,_,_,
+                    0,_,4,_,7,_,12,_, 11,_,9,_,7,_,4,_, 5,_,7,_,4,_,2,_, 0,_,_,_,_,_,_,_}, 440, {0, 2, 7, 0}, 110, false},
+    -- NUEVO: musica del mundo 7 NUBES
+    mundoD = {126, {7,_,9,_,12,_,9,_, 7,_,4,_,2,_,4,_, 5,_,7,_,9,_,12,_, 14,_,_,_,12,_,_,_,
+                    7,_,9,_,12,_,14,_, 16,_,14,_,12,_,9,_, 7,_,5,_,4,_,2,_, 0,_,_,_,_,_,_,_}, 349, {0, -3, 5, 7}, 87, true},
+}
+function tocarMusica(nombre)
+    G.musicaPedida = nombre
+    local m = nil
+    if save and save.musica and nombre then
+        m = MUS[nombre]
+        if not m and PARTITURAS[nombre] then
+            local p = PARTITURAS[nombre]
+            m = componer(p[1], p[2], p[3], patronBajo(p[4]), p[5], p[6])
+            MUS[nombre] = m
+        end
+    end
+    if m == musicaActual then return end
+    if musicaActual then musicaActual:stop() end
+    musicaActual = m
+    if m then m:play() end
+end
+end -- sonido
+
+-- ------------------------------------------------------------------ datos del juego
+local MUNDOS = {
+    {nombre = "CIUDAD",  tipos = {"gelatina", "bicho", "robot"},        musica = "mundoA", dulces = {1, 2, 8},
+     cielo = {{0.98, 0.62, 0.36}, {0.55, 0.3, 0.55}, {0.2, 0.15, 0.35}}, plat = {{0.62, 0.66, 0.72}, {0.36, 0.4, 0.5}, {0.2, 0.22, 0.3}}},
+    {nombre = "PLAYA",   tipos = {"bicho", "gelatina", "globo"},        musica = "mundoA", dulces = {5, 3, 7},
+     cielo = {{0.45, 0.8, 1}, {0.65, 0.9, 1}, {0.95, 0.95, 0.85}}, plat = {{0.95, 0.78, 0.45}, {0.72, 0.48, 0.25}, {0.45, 0.28, 0.15}}},
+    {nombre = "SELVA",   tipos = {"bicho", "gelatina", "fantasmita"},   musica = "mundoB", dulces = {1, 6, 5},
+     cielo = {{0.25, 0.55, 0.35}, {0.15, 0.4, 0.28}, {0.08, 0.22, 0.16}}, plat = {{0.45, 0.82, 0.3}, {0.5, 0.33, 0.18}, {0.3, 0.19, 0.1}}},
+    {nombre = "HIELO",   tipos = {"globo", "gelatina", "robot"},        musica = "mundoB", dulces = {3, 4, 7}, hielo = true,
+     cielo = {{0.75, 0.88, 1}, {0.55, 0.72, 0.95}, {0.35, 0.5, 0.8}}, plat = {{0.92, 0.98, 1}, {0.55, 0.8, 0.95}, {0.3, 0.5, 0.75}}},
+    {nombre = "VOLCAN",  tipos = {"fantasmita", "bicho", "robot"},      musica = "mundoC", dulces = {4, 8, 2},
+     cielo = {{0.45, 0.1, 0.1}, {0.25, 0.06, 0.08}, {0.1, 0.03, 0.05}}, plat = {{0.5, 0.42, 0.42}, {0.3, 0.24, 0.26}, {0.16, 0.12, 0.14}}},
+    {nombre = "ESPACIO", tipos = {"globo", "robot", "fantasmita", "gelatina"}, musica = "mundoC", dulces = {6, 7, 4}, espacio = true,
+     cielo = {{0.12, 0.05, 0.25}, {0.05, 0.03, 0.14}, {0.01, 0.01, 0.05}}, plat = {{0.55, 0.6, 0.95}, {0.3, 0.32, 0.6}, {0.15, 0.15, 0.35}}},
+    -- NUEVO: mundo 7, reino de las nubes (se abre al vencer al OVNI SUPREMO)
+    {nombre = "NUBES",   tipos = {"nube", "abeja", "erizo", "rana", "escudito"}, musica = "mundoD", dulces = {3, 6, 7},
+     cielo = {{0.5, 0.72, 1}, {0.72, 0.84, 1}, {1, 0.86, 0.92}}, plat = {{1, 1, 1}, {0.86, 0.88, 0.98}, {0.62, 0.66, 0.86}}},
+}
+-- NUEVO: desde la etapa 4 de cada mundo viejo sale tambien un enemigo nuevo
+MUNDOS[1].nuevo = "escudito"; MUNDOS[2].nuevo = "rana"; MUNDOS[3].nuevo = "abeja"
+MUNDOS[4].nuevo = "erizo"; MUNDOS[5].nuevo = "nube"; MUNDOS[6].nuevo = "abeja"
+local ETAPAS = 8
+local TOTAL_ETAPAS = #MUNDOS * ETAPAS
+
+local DIFS = {
+    {nombre = "FACIL",   corazones = 4, vel = 0.7,  enojo = 40, jefeHp = 0.6, premio = 0.18, desc = "PARA EMPEZAR: ENEMIGOS LENTOS"},
+    {nombre = "NORMAL",  corazones = 3, vel = 0.9,  enojo = 26, jefeHp = 1.0, premio = 0.12, desc = "UN RETO JUSTO"},
+    {nombre = "DIFICIL", corazones = 2, vel = 1.12, enojo = 16, jefeHp = 1.4, premio = 0.08, desc = "SOLO PARA EXPERTOS"},
+}
+
+local ENEMIGOS = {
+    gelatina   = {nombre = "GELATINA",   vel = 32, peso = 0.8, puntos = 100},
+    bicho      = {nombre = "BICHO",      vel = 38, peso = 1.0, puntos = 150},
+    robot      = {nombre = "ROBOT LOCO", vel = 50, peso = 1.3, puntos = 200},
+    fantasmita = {nombre = "FANTASMITA", vel = 24, peso = 1.1, puntos = 200, vuela = true},
+    globo      = {nombre = "GLOBO",      vel = 28, peso = 0.9, puntos = 150, vuela = true},
+    -- NUEVOS
+    erizo      = {nombre = "ERIZO",      vel = 30, peso = 1.0, puntos = 250},              -- se hace bola y rueda: asi no se aspira
+    rana       = {nombre = "SAPO",       vel = 34, peso = 1.0, puntos = 200},              -- salta hacia ti
+    nube       = {nombre = "NUBE GRUNONA", vel = 26, peso = 0.9, puntos = 250, vuela = true}, -- te tira gotas desde arriba
+    abeja      = {nombre = "ABEJA",      vel = 34, peso = 0.8, puntos = 250, vuela = true}, -- zumba y se lanza contra ti
+    escudito   = {nombre = "ESCUDITO",   vel = 22, peso = 1.2, puntos = 300},              -- con escudo: aspiralo por la espalda
+}
+
+local DULCES = {
+    {id = "manzana", pts = 100}, {id = "dona", pts = 200}, {id = "helado", pts = 300}, {id = "pastel", pts = 500},
+    {id = "sandia", pts = 250}, {id = "cereza", pts = 150}, {id = "paleta", pts = 400}, {id = "galleta", pts = 120},
+}
+
+-- (antes) local PODERES = {"turbo", "tanque", "escudo", "iman", "bomba", "corazon"}
+local PODERES = {"turbo", "tanque", "escudo", "iman", "bomba", "corazon", "triple", "veloz", "cohete"}
+local NOMBRE_PODER = {turbo = "ASPIRADORA TURBO!", tanque = "TANQUE GRANDE!", escudo = "ESCUDO!", iman = "IMAN!", bomba = "+1 BOMBA", corazon = "+1 CORAZON",
+    triple = "BOLA TRIPLE!", veloz = "SUPER VELOZ!", cohete = "+1 COHETE"}
+
+local PALABRA = {"S", "U", "P", "E", "R"}
+
+local MEJORAS = {
+    {id = "motor",    nombre = "MOTOR",     max = 5, precios = {40, 90, 160, 260},  desc = "ASPIRA MAS RAPIDO A LOS ENEMIGOS."},
+    {id = "tanque",   nombre = "TANQUE",    max = 3, precios = {120, 300},          desc = "CABEN MAS ENEMIGOS: LA BOLA SALE MAS GRANDE."},
+    {id = "potencia", nombre = "POTENCIA",  max = 4, precios = {80, 180, 320},      desc = "LA BOLA PEGA MAS FUERTE A LOS JEFES Y REBOTA MAS."},
+    {id = "botas",    nombre = "BOTAS",     max = 3, precios = {60, 150},           desc = "SALTAS MAS ALTO."},
+    {id = "corazon",  nombre = "CORAZONES", max = 3, precios = {150, 350},          desc = "EMPIEZAS CADA ETAPA CON UN CORAZON MAS."},
+    {id = "iman",     nombre = "IMAN",      max = 4, precios = {50, 110, 200},      desc = "JALA MONEDAS Y DULCES DESDE MAS LEJOS."},
+}
+local OBJETOS = {
+    {id = "bombas",  nombre = "BOMBA",      precio = 60,  max = 9, desc = "X O Y: EXPLOTA, TUMBA A LOS CERCANOS Y MAREA A LOS DEMAS."},
+    {id = "escudos", nombre = "ESCUDO",     precio = 80,  max = 5, desc = "EMPIEZAS LA SIGUIENTE ETAPA CON UN ESCUDO."},
+    {id = "vidas",   nombre = "VIDA EXTRA", precio = 200, max = 9, desc = "UNA VIDA MAS PARA SEGUIR JUGANDO."},
+    -- NUEVAS ARMAS (se abren al vencer al jefe del mundo "jefe")
+    {id = "cohetes",     nombre = "COHETE",     precio = 50,  max = 9, jefe = 1, desc = "L1/R1 ELIGE EL ARMA, X O Y LA USA. EL COHETE VA DERECHO Y TUMBA AL PRIMERO."},
+    {id = "hielos",      nombre = "CONGELADOR", precio = 70,  max = 9, jefe = 2, desc = "CONGELA A TODOS UN RATO. CONGELADOS SE ASPIRAN MUY RAPIDO."},
+    {id = "drones",      nombre = "DRON AMIGO", precio = 90,  max = 9, jefe = 3, desc = "UN DRON TE SIGUE 20 SEGUNDOS Y MAREA A LOS ENEMIGOS CON CHISPAS."},
+    {id = "invencibles", nombre = "ESTRELLA",   precio = 120, max = 5, jefe = 4, desc = "8 SEGUNDOS SIN DANO. TUMBAS A TODOS LOS QUE TOQUES."},
+}
+-- NUEVO: armas que se eligen con L1/R1 en el juego y se usan con X/Y
+local ARMAS = {
+    {save = "bombas",      nombre = "BOMBA",    icono = "bomba"},
+    {save = "cohetes",     nombre = "COHETE",   icono = "cohete",    jefe = 1},
+    {save = "hielos",      nombre = "HIELO",    icono = "hielo",     jefe = 2},
+    {save = "drones",      nombre = "DRON",     icono = "dron",      jefe = 3},
+    {save = "invencibles", nombre = "ESTRELLA", icono = "estrellaI", jefe = 4},
+}
+for k, a in ipairs(ARMAS) do a.pref = a.nombre .. " "; a.clave = "arma" .. k end   -- textos hechos una vez (sin basura en el HUD)
+local PINTURAS = {
+    {nombre = "AZUL",     precio = 0,   c1 = {0.35, 0.65, 1},    c2 = {0.2, 0.38, 0.75}},
+    {nombre = "ROJO",     precio = 100, c1 = {1, 0.4, 0.35},     c2 = {0.7, 0.2, 0.2}},
+    {nombre = "VERDE",    precio = 100, c1 = {0.45, 0.9, 0.45},  c2 = {0.2, 0.6, 0.3}},
+    {nombre = "AMARILLO", precio = 150, c1 = {1, 0.88, 0.3},     c2 = {0.8, 0.6, 0.15}},
+    {nombre = "MORADO",   precio = 150, c1 = {0.72, 0.5, 1},     c2 = {0.45, 0.28, 0.75}},
+    {nombre = "ROSA",     precio = 200, c1 = {1, 0.6, 0.85},     c2 = {0.8, 0.35, 0.6}},
+    {nombre = "BLANCO",   precio = 250, c1 = {0.95, 0.95, 0.98}, c2 = {0.65, 0.68, 0.78}},
+    {nombre = "DORADO",   precio = 500, c1 = {1, 0.8, 0.2},      c2 = {0.75, 0.5, 0.1}},
+}
+
+-- formas de las pantallas: {fila, columna inicial, columna final}
+-- (columnas 2..24 son el interior; filas 7..20 las plataformas, la 23 es el piso)
+local PATRONES = {
+    {{19, 2, 8}, {19, 18, 24}, {15, 9, 17}, {11, 2, 8}, {11, 18, 24}, {7, 9, 17}},
+    {{19, 5, 21}, {15, 2, 9}, {15, 17, 24}, {11, 6, 20}, {7, 2, 7}, {7, 19, 24}},
+    {{19, 2, 6}, {19, 11, 15}, {19, 20, 24}, {15, 4, 10}, {15, 16, 22}, {11, 2, 6}, {11, 11, 15}, {11, 20, 24}, {7, 7, 19}},
+    {{19, 2, 14}, {15, 12, 24}, {11, 2, 14}, {7, 12, 24}},
+    {{19, 3, 23}, {15, 6, 20}, {11, 9, 17}, {7, 11, 15}},
+    {{19, 2, 7}, {19, 19, 24}, {17, 10, 16}, {13, 3, 9}, {13, 17, 23}, {9, 10, 16}},
+    {{19, 2, 5}, {19, 9, 17}, {19, 21, 24}, {15, 2, 10}, {15, 16, 24}, {11, 6, 20}, {7, 2, 9}, {7, 17, 24}},
+    {{19, 6, 10}, {19, 16, 20}, {15, 2, 5}, {15, 11, 15}, {15, 21, 24}, {11, 6, 10}, {11, 16, 20}, {7, 2, 5}, {7, 11, 15}, {7, 21, 24}},
+    {{20, 3, 8}, {20, 18, 23}, {17, 9, 17}, {14, 3, 8}, {14, 18, 23}, {11, 9, 17}, {8, 3, 8}, {8, 18, 23}},
+    {{19, 2, 4}, {19, 8, 18}, {19, 22, 24}, {15, 2, 4}, {15, 10, 16}, {15, 22, 24}, {11, 2, 4}, {11, 8, 18}, {11, 22, 24}, {7, 2, 10}, {7, 16, 24}},
+}
+local PATRON_JEFE = {{19, 2, 6}, {19, 20, 24}, {15, 6, 10}, {15, 16, 20}}
+
+-- ------------------------------------------------------------------ guardado
+local porDefecto, guardar, cargarGuardado
+do
+function porDefecto()
+    local s = {monedas = 0, vidas = 3, dif = 2, musica = true, sonido = true, pintura = 1,
+        bombas = 1, escudos = 0, recordSinFin = 0, olaSinFin = 0, puntos = 0, mundo = 1,
+        estrellas = {}, jefes = {}, letras = {}, pinturas = {true}, sinFin = false, finVisto = false}
+    for i = 1, TOTAL_ETAPAS do s.estrellas[i] = 0 end
+    for _, m in ipairs(MEJORAS) do s[m.id] = 1 end
+    -- NUEVO: armas nuevas, arma elegida y final del mundo 7
+    s.cohetes, s.hielos, s.drones, s.invencibles, s.arma, s.finVisto2 = 0, 0, 0, 0, 1, false
+    return s
+end
+
+local function entero(v, a, b, def)
+    if type(v) ~= "number" or v ~= v or v == math.huge or v == -math.huge then return def end
+    return max(a, min(b, floor(v)))
+end
+local function bits(t, n) local r = {} for i = 1, n do r[i] = t[i] and "1" or "0" end return table.concat(r) end
+local function leerBits(s, n) local t = {} if type(s) == "string" then for i = 1, n do t[i] = s:sub(i, i) == "1" end end return t end
+
+local ARCHIVO, RESPALDO = "partida.lua", "partida-respaldo.lua"
+
+local function textoGuardado()
+    local partes = {"return {"}
+    local function poner(k, v)
+        if type(v) == "string" then partes[#partes + 1] = k .. "=" .. string.format("%q", v) .. ","
+        else partes[#partes + 1] = k .. "=" .. tostring(v) .. "," end
+    end
+    -- (antes) for _, k in ipairs({"monedas", "vidas", "dif", "musica", "sonido", "pintura", "bombas", "escudos",
+    -- (antes)     "recordSinFin", "olaSinFin", "puntos", "mundo", "sinFin", "finVisto"}) do poner(k, save[k]) end
+    for _, k in ipairs({"monedas", "vidas", "dif", "musica", "sonido", "pintura", "bombas", "escudos",
+        "recordSinFin", "olaSinFin", "puntos", "mundo", "sinFin", "finVisto",
+        "cohetes", "hielos", "drones", "invencibles", "arma", "finVisto2"}) do poner(k, save[k]) end
+    for _, m in ipairs(MEJORAS) do poner(m.id, save[m.id]) end
+    local e = {}
+    for i = 1, TOTAL_ETAPAS do e[i] = tostring(save.estrellas[i] or 0) end
+    poner("estrellas", table.concat(e))
+    poner("jefes", bits(save.jefes, #MUNDOS))
+    poner("letras", bits(save.letras, #PALABRA))
+    poner("pinturas", bits(save.pinturas, #PINTURAS))
+    partes[#partes + 1] = "}"
+    return table.concat(partes)
+end
+
+function guardar()
+    if not save then return end
+    local txt = textoGuardado()
+    -- primero el respaldo, luego el bueno: si se apaga a medias uno de los dos queda entero
+    love.filesystem.write(RESPALDO, txt)
+    love.filesystem.write(ARCHIVO, txt)
+end
+
+local function leerArchivo(nombre)
+    if not love.filesystem.getInfo(nombre) then return nil end
+    local ok, d = pcall(function()
+        local f = love.filesystem.load(nombre)
+        setfenv(f, {})          -- el archivo no puede tocar nada del juego
+        return f()
+    end)
+    if ok and type(d) == "table" then return d end
+    return nil
+end
+
+function cargarGuardado()
+    save = porDefecto()
+    local d = leerArchivo(ARCHIVO) or leerArchivo(RESPALDO)
+    if not d then return false end
+    save.monedas = entero(d.monedas, 0, 999999, 0)
+    save.vidas = entero(d.vidas, 1, 9, 3)
+    save.dif = entero(d.dif, 1, #DIFS, 2)
+    if type(d.musica) == "boolean" then save.musica = d.musica end
+    if type(d.sonido) == "boolean" then save.sonido = d.sonido end
+    save.bombas = entero(d.bombas, 0, 9, 1)
+    save.escudos = entero(d.escudos, 0, 5, 0)
+    save.recordSinFin = entero(d.recordSinFin, 0, 99999999, 0)
+    save.olaSinFin = entero(d.olaSinFin, 0, 9999, 0)
+    save.puntos = entero(d.puntos, 0, 999999999, 0)
+    save.mundo = entero(d.mundo, 1, #MUNDOS, 1)
+    save.sinFin = d.sinFin == true
+    save.finVisto = d.finVisto == true
+    for _, m in ipairs(MEJORAS) do save[m.id] = entero(d[m.id], 1, m.max, 1) end
+    if type(d.estrellas) == "string" then
+        for i = 1, TOTAL_ETAPAS do save.estrellas[i] = entero(tonumber(d.estrellas:sub(i, i)), 0, 3, 0) end
+    end
+    save.jefes = leerBits(d.jefes, #MUNDOS)
+    save.letras = leerBits(d.letras, #PALABRA)
+    save.pinturas = leerBits(d.pinturas, #PINTURAS); save.pinturas[1] = true
+    save.pintura = entero(d.pintura, 1, #PINTURAS, 1)
+    if not save.pinturas[save.pintura] then save.pintura = 1 end
+    if save.jefes[2] then save.sinFin = true end
+    -- NUEVO (si no estan, se quedan en 0: las partidas viejas cargan igual)
+    save.cohetes = entero(d.cohetes, 0, 9, 0)
+    save.hielos = entero(d.hielos, 0, 9, 0)
+    save.drones = entero(d.drones, 0, 9, 0)
+    save.invencibles = entero(d.invencibles, 0, 5, 0)
+    save.arma = entero(d.arma, 1, #ARMAS, 1)
+    save.finVisto2 = d.finVisto2 == true
+    return true
+end
+end -- guardado
+
+local function etapaIdx(m, e) return (m - 1) * ETAPAS + e end
+local function etapaAbierta(m, e)
+    local i = etapaIdx(m, e)
+    return i == 1 or (save.estrellas[i - 1] or 0) > 0
+end
+local function mundoAbierto(m) return etapaAbierta(m, 1) end
+local function totalEstrellas()
+    local n = 0
+    for i = 1, TOTAL_ETAPAS do n = n + (save.estrellas[i] or 0) end
+    return n
+end
+local function capacidad() return 3 + save.tanque + ((G.j and G.j.tanqueGrande) and 2 or 0) end
+local function maxCorazones() return DIFS[save.dif].corazones + save.corazon - 1 end
+local function dif() return DIFS[save.dif] end
+
+local function avisar(txt, col, dur)
+    G.aviso = {txt = txt, col = col or C.blanco, t = dur or 2}
+end
+
+-- =====================================================================
+-- ARTE: todo se dibuja con codigo una sola vez en un ATLAS (una imagen)
+-- y en cada cuadro se pinta con un solo SpriteBatch
+-- =====================================================================
+do -- arte
+local PAL = {
+    k = {0.08, 0.07, 0.12}, w = {1, 1, 1}, g = {0.78, 0.8, 0.87}, G = {0.42, 0.44, 0.52},
+    r = {0.95, 0.27, 0.3}, R = {0.6, 0.12, 0.18}, o = {1, 0.6, 0.2}, y = {1, 0.9, 0.3}, Y = {0.82, 0.6, 0.15},
+    l = {0.48, 0.9, 0.35}, L = {0.2, 0.58, 0.25}, b = {0.32, 0.58, 1}, B = {0.16, 0.3, 0.68},
+    c = {0.5, 0.95, 1}, C = {0.1, 0.22, 0.38}, m = {1, 0.52, 0.76}, p = {0.75, 0.55, 1}, P = {0.45, 0.3, 0.72},
+    n = {0.68, 0.44, 0.24}, N = {0.42, 0.25, 0.12},
+}
+local CONTORNO = PAL.k
+
+local SPR = {
+    robot = {
+        idle = {
+            "......y.....",
+            "......G.....",
+            "...XXXXXX...",
+            "..XXXXXXXX..",
+            "gGXCCCCCCX..",
+            "gyXCCwCCwX..",
+            "gGXCCCCCCX..",
+            "gGxXXXXXXx..",
+            "gG.xXXXXxGG.",
+            ".g..XxxX....",
+            "....X..X....",
+            "...xx..xx...",
+        },
+        paso1 = {
+            "......y.....",
+            "......G.....",
+            "...XXXXXX...",
+            "..XXXXXXXX..",
+            "gGXCCCCCCX..",
+            "gyXCCwCCwX..",
+            "gGXCCCCCCX..",
+            "gGxXXXXXXx..",
+            "gG.xXXXXxGG.",
+            ".g..XxxX....",
+            "...X....X...",
+            "..xx....xx..",
+        },
+        paso2 = {
+            "............",
+            "......y.....",
+            "...XXXXXX...",
+            "..XXXXXXXX..",
+            "gGXCCCCCCX..",
+            "gyXCCwCCwX..",
+            "gGXCCCCCCX..",
+            "gGxXXXXXXx..",
+            "gG.xXXXXxGG.",
+            ".g..XxxX....",
+            ".....XX.....",
+            ".....xx.....",
+        },
+        salto = {
+            ".....y......",
+            "......G.....",
+            "...XXXXXX...",
+            "..XXXXXXXX..",
+            "gGXCCCCCCX..",
+            "gyXCCwCCwX..",
+            "gGXCCCCCCXG.",
+            "gGxXXXXXXxG.",
+            "gG.xXXXXx...",
+            ".g.XXxxXX...",
+            "...x....x...",
+            "............",
+        },
+        aspira = {
+            "......y.....",
+            "......G.....",
+            "...XXXXXX...",
+            "..XXXXXXXX..",
+            "gGXCCCCCCX..",
+            "gyXCCwCCwX..",
+            "gGXCCCCCCX..",
+            "gGxXXXXXXxGG",
+            "gG.xXXXXxGgG",
+            ".g..XxxX..GG",
+            "....X..X....",
+            "...xx..xx...",
+        },
+    },
+    gelatina = {
+        {
+            "............",
+            "............",
+            "....llll....",
+            "...llllll...",
+            "..lwllllll..",
+            "..lwlkllkl..",
+            ".llllkllkll.",
+            ".llllllllll.",
+            ".lllLLLLlll.",
+            ".LllllllllL.",
+            "..LLLLLLLL..",
+            "............",
+        },
+        {
+            "............",
+            "............",
+            "............",
+            "............",
+            "...llllll...",
+            ".lwllllllll.",
+            "llwllkllklll",
+            "lllllkllklll",
+            "llllllllllll",
+            "lllLLLLLLlll",
+            ".LLLLLLLLLL.",
+            "............",
+        },
+    },
+    fantasmita = {
+        {
+            "....wwww....",
+            "..wwwwwwww..",
+            ".wwwwwwwwww.",
+            ".wwkwwwwkww.",
+            ".wwkwwwwkww.",
+            ".wmwwwwwwmw.",
+            ".wwwwrrwwww.",
+            ".wwwwwwwwww.",
+            ".wwwwwwwwww.",
+            ".wPwwPwwPww.",
+            ".P.wP.wP.wP.",
+            "............",
+        },
+        {
+            "............",
+            "....wwww....",
+            "..wwwwwwww..",
+            ".wwwwwwwwww.",
+            ".wwkwwwwkww.",
+            ".wwkwwwwkww.",
+            ".wmwwrrwwmw.",
+            ".wwwwwwwwww.",
+            ".wwwwwwwwww.",
+            ".wwPwwPwwPw.",
+            ".wP.wP.wP.w.",
+            "............",
+        },
+    },
+    robot_e = {
+        {
+            ".....y......",
+            ".....G......",
+            "..GGGGGGGG..",
+            "..GggggggG..",
+            "..GgrrggrG..",
+            "..GggggggG..",
+            "..GgkkkkgG..",
+            "..GGGGGGGG..",
+            "...GggggG...",
+            "..g.GggG.g..",
+            "....G..G....",
+            "...GG..GG...",
+        },
+        {
+            "......y.....",
+            ".....G......",
+            "..GGGGGGGG..",
+            "..GggggggG..",
+            "..GrgggrgG..",
+            "..GggggggG..",
+            "..GgkwkwgG..",
+            "..GGGGGGGG..",
+            "...GggggG...",
+            ".g..GggG..g.",
+            "...G....G...",
+            "..GG....GG..",
+        },
+    },
+    bicho = {
+        {
+            "............",
+            "............",
+            "............",
+            "....BBBB....",
+            "..BBbbbbBB..",
+            ".BbcbbbbbbB.",
+            ".BbcbbbbbbBw",
+            "BbbbbbbbbbBk",
+            "BBBBBBBBBBB.",
+            ".k.k..k.k...",
+            "k.k..k.k....",
+            "............",
+        },
+        {
+            "............",
+            "............",
+            "............",
+            "....BBBB....",
+            "..BBbbbbBB..",
+            ".BbcbbbbbbB.",
+            ".BbcbbbbbbBw",
+            "BbbbbbbbbbBk",
+            "BBBBBBBBBBB.",
+            "k.k..k.k....",
+            ".k.k..k.k...",
+            "............",
+        },
+    },
+    globo = {
+        {
+            "....oooo....",
+            "..oooooooo..",
+            ".oyooooooooo",
+            ".oyokookooo.",
+            ".oooooooooo.",
+            ".ooorrrrooo.",
+            "..oooooooo..",
+            "...oooooo...",
+            ".....oo.....",
+            "......G.....",
+            ".....G......",
+            "......G.....",
+        },
+        {
+            "....oooo....",
+            "..oooooooo..",
+            ".oyooooooooo",
+            ".oyokookooo.",
+            ".oooooooooo.",
+            ".oooorrooo..",
+            "..oooooooo..",
+            "...oooooo...",
+            ".....oo.....",
+            ".....G......",
+            "......G.....",
+            ".....G......",
+        },
+    },
+    -- NUEVOS ENEMIGOS (miran a la derecha)
+    erizo = {
+        {
+            "............",
+            "....N.N.N...",
+            "...NNNNNNN..",
+            "..NNNNNNNNN.",
+            ".NNNNNNNnnn.",
+            "NNNNNNNnnkn.",
+            "NNNNNNnnnnnm",
+            ".NNNNnnnnnn.",
+            "..nnnnnnnn..",
+            "...k...k....",
+            "..kk..kk....",
+            "............",
+        },
+        {
+            "............",
+            "...N.NN.N...",
+            "..NNNNNNNN..",
+            ".NNNNNNNNNN.",
+            "NNNNnNNNNNNN",
+            ".NNNNNNNnNN.",
+            "NNNnNNNNNNNN",
+            ".NNNNNNNNNN.",
+            "NNNNNNNnNNNN",
+            ".NNNNNNNNNN.",
+            "..NN.NN.NN..",
+            "............",
+        },
+    },
+    rana = {
+        {
+            "............",
+            "............",
+            "............",
+            "..ww...ww...",
+            ".wkw..wkwl..",
+            ".lllllllll..",
+            "llrrrrrrlll.",
+            "lllllllllll.",
+            ".lyyyyyyll..",
+            "LL.LLLL.LL..",
+            "LL......LL..",
+            "............",
+        },
+        {
+            "..ww...ww...",
+            ".wkw..wkwl..",
+            ".lllllllll..",
+            "llrrrrrrlll.",
+            "lllllllllll.",
+            ".lyyyyyyll..",
+            "..LLLLLLL...",
+            ".L.......L..",
+            "L.........L.",
+            "L.........L.",
+            "............",
+            "............",
+        },
+    },
+    nube = {
+        {
+            "............",
+            "....gggg....",
+            "..gggggggg..",
+            ".ggwwggggggg",
+            "ggggGggggGgg",
+            "gggkkGggGkkg",
+            "gggkkggggkkg",
+            "ggggggggggg.",
+            ".gggGGGGggg.",
+            "..GGGGGGGG..",
+            "...b....b...",
+            ".....b......",
+        },
+        {
+            "............",
+            "....gggg....",
+            "..gggggggg..",
+            ".ggwwggggggg",
+            "ggggGggggGgg",
+            "gggkkGggGkkg",
+            "gggkkggggkkg",
+            "ggggggggggg.",
+            ".gggGGGGggg.",
+            "..GGGGGGGG..",
+            ".....b......",
+            "..b.....b...",
+        },
+    },
+    abeja = {
+        {
+            "............",
+            "...ww..ww...",
+            "...www.ww...",
+            "....ww.w....",
+            "...yykyyyy..",
+            "..yykyykywk.",
+            "kyykyykyyyy.",
+            "..yykyykyyy.",
+            "...yykyyyy..",
+            "....k..k....",
+            "............",
+            "............",
+        },
+        {
+            "............",
+            "............",
+            "..ww....ww..",
+            "...wwwwww...",
+            "...yykyyyy..",
+            "..yykyykywk.",
+            "kyykyykyyyy.",
+            "..yykyykyyy.",
+            "...yykyyyy..",
+            "....k..k....",
+            "............",
+            "............",
+        },
+    },
+    escudito = {
+        {
+            "............",
+            "...GGGGG..B.",
+            "..GgggggG.Bb",
+            "..GgkgkgG.Bb",
+            "..GgggggG.Bb",
+            "..GGGGGGGgBb",
+            "...GgggG.gBb",
+            "...GgggG..Bb",
+            "...GGGGG..B.",
+            "....G..G....",
+            "...GG..GG...",
+            "............",
+        },
+        {
+            "............",
+            "...GGGGG..B.",
+            "..GgggggG.Bb",
+            "..GgkgkgG.Bb",
+            "..GgggggG.Bb",
+            "..GGGGGGGgBb",
+            "...GgggG.gBb",
+            "...GgggG..Bb",
+            "...GGGGG..B.",
+            "...G....G...",
+            "..GG....GG..",
+            "............",
+        },
+    },
+    dulces = {
+        manzana = {"....L...", "...L....", ".rrrrrr.", "rrwrrrrr", "rwrrrrrr", "rrrrrrrr", ".rrrrrr.", "..rrrr.."},
+        dona    = {"..mmmm..", ".mwmymm.", "mmm..mym", "mm....mm", "nm....mn", "nnn..nnn", ".nnnnnn.", "..nnnn.."},
+        helado  = {"..mmmm..", ".mwmmmm.", ".mmmmmm.", "..yyyy..", "..yYyy..", "...yy...", "...yY...", "....y..."},
+        pastel  = {"......r.", "....wwww", "..wwwwww", "wwwwwwww", "nnnnnnnn", "mmmmmmmm", "nnnnnnnn", "........"},
+        sandia  = {"........", "rrrrrrrr", "rkrrrkrr", ".rrrkrr.", ".wwwwww.", "..llll..", "...LL...", "........"},
+        cereza  = {"....LL..", "...L..L.", "..L...L.", ".rr..rr.", "rwrrrwrr", "rrrrrrrr", ".rr..rr.", "........"},
+        paleta  = {"..mmmm..", ".mywwym.", "mymmmmym", "mymyymym", ".mmyymm.", "..mmmm..", "....g...", "....g..."},
+        galleta = {"..nnnn..", ".nnNnnn.", "nnnnnNnn", "nNnnnnnn", "nnnnNnnn", "nnNnnnNn", ".nnnnnn.", "..nnnn.."},
+    },
+    iconos = {
+        turbo   = {"....yy..", "...yy...", "..yy....", ".yyyyyy.", "....yy..", "...yy...", "..yy....", ".y......"},
+        tanque  = {"...ll...", "...ll...", "...ll...", "llllllll", "llllllll", "...ll...", "...ll...", "...ll..."},
+        escudo  = {".bbbbbb.", "bwwbbbbb", "bwbbbbbb", "bbbbbbbb", ".bbbbbb.", ".bbbbbb.", "..bbbb..", "...bb..."},
+        iman    = {"gg....gg", "rr....rr", "rr....rr", "rr....rr", "rrr..rrr", ".rrrrrr.", "..rrrr..", "........"},
+        bomba   = {".....y..", "....o...", "...GG...", "..GGGG..", ".GwGGGG.", ".GwGGGG.", ".GGGGGG.", "..GGGG.."},
+        corazon = {".rr..rr.", "rwrrrrrr", "rrrrrrrr", "rrrrrrrr", ".rrrrrr.", "..rrrr..", "...rr...", "........"},
+        corazonV = {".GG..GG.", "GGGGGGGG", "GGGGGGGG", "GGGGGGGG", ".GGGGGG.", "..GGGG..", "...GG...", "........"},
+        estrella = {"...yy...", "...yy...", "yyyyyyyy", ".yyyyyy.", "..yyyy..", ".yyyyyy.", "yy....yy", "........"},
+        estrellaV = {"...GG...", "...GG...", "GGGGGGGG", ".GGGGGG.", "..GGGG..", ".GGGGGG.", "GG....GG", "........"},
+        candado = {"..GGGG..", ".G....G.", ".G....G.", "yyyyyyyy", "yyyGGyyy", "yyyGGyyy", "yyyyyyyy", "........"},
+        corona  = {"y..yy..y", "yy.yy.yy", "yyyyyyyy", "yryybyry", "yyyyyyyy", "YYYYYYYY", "........", "........"},
+        moneda  = {".yyyy.", "yywyyy", "ywyyYy", "yyyyYy", "yyyYYy", ".yyyy."},
+        moneda2 = {"..yy..", "..wy..", "..yY..", "..yY..", "..yY..", "..yy.."},
+        corazonP  = {".r.r.", "rrrrr", "rrrrr", ".rrr.", "..r.."},
+        corazonPV = {".G.G.", "GGGGG", "GGGGG", ".GGG.", "..G.."},
+        estrellaP  = {".y.", "yyy", ".y."},
+        estrellaPV = {".G.", "GGG", ".G."},
+        pip     = {"cc", "cc", "cc", "cc"},
+        pipV    = {"GG", "GG", "GG", "GG"},
+        -- NUEVOS: armas y poderes
+        cohete  = {"........", "..ww....", ".rwwggg.", "orrggggr", "orrggggr", ".rwwggg.", "..ww....", "........"},
+        hielo   = {"...c....", ".c.c.c..", "..ccc...", "ccc.ccc.", "..ccc...", ".c.c.c..", "...c....", "........"},
+        dron    = {"gggggggg", "...gg...", ".GGGGGG.", "GGcGGcGG", "GGGGGGGG", ".GrGGrG.", "..G..G..", "........"},
+        estrellaI = {"...mm...", "...mm...", "mmmwmmmm", ".mmmmmm.", "..mmmm..", ".mmmmmm.", "mm....mm", "........"},
+        triple  = {"..cc....", ".cwcc...", ".cccc.cc", "..cc.cwc", "cc...ccc", "cwc...cc", "ccc.....", ".c......"},
+        veloz   = {"........", "....rr..", "yy.rrrr.", "...rrrrr", "yy.rrrr.", "...rwr..", "yy.k.k..", "........"},
+    },
+}
+local ORDEN_ROBOT = {"idle", "paso1", "paso2", "salto", "aspira"}
+
+local atlasId
+local cursor = {x = 0, y = 0, fila = 0}
+Arte.s = {}
+
+local function px(x, y, c, a)
+    if x >= 0 and y >= 0 and x < atlasId:getWidth() and y < atlasId:getHeight() then
+        atlasId:setPixel(x, y, c[1], c[2], c[3], a or 1)
+    end
+end
+local function rect(x, y, w, h, c) for yy = y, y + h - 1 do for xx = x, x + w - 1 do px(xx, yy, c) end end end
+local function elipse(cx, cy, rx, ry, c)
+    for yy = floor(cy - ry), floor(cy + ry + 0.5) do
+        for xx = floor(cx - rx), floor(cx + rx + 0.5) do
+            local dx, dy = (xx - cx) / (rx + 0.35), (yy - cy) / (ry + 0.35)
+            if dx * dx + dy * dy <= 1 then px(xx, yy, c) end
+        end
+    end
+end
+local function circulo(cx, cy, r, c) elipse(cx, cy, r, r, c) end
+local function triangulo(x1, y1, x2, y2, x3, y3, c)
+    local minx, maxx = floor(min(x1, x2, x3)), floor(max(x1, x2, x3) + 0.5)
+    local miny, maxy = floor(min(y1, y2, y3)), floor(max(y1, y2, y3) + 0.5)
+    for yy = miny, maxy do for xx = minx, maxx do
+        local d1 = (xx - x2) * (y1 - y2) - (x1 - x2) * (yy - y2)
+        local d2 = (xx - x3) * (y2 - y3) - (x2 - x3) * (yy - y3)
+        local d3 = (xx - x1) * (y3 - y1) - (x3 - x1) * (yy - y1)
+        local neg = (d1 < 0) or (d2 < 0) or (d3 < 0)
+        local pos = (d1 > 0) or (d2 > 0) or (d3 > 0)
+        if not (neg and pos) then px(xx, yy, c) end
+    end end
+end
+
+local function pintarFilas(filas, ox, oy, extra)
+    local ancho = #filas[1]
+    for f = 1, #filas do
+        local fila = filas[f]
+        assert(#fila == ancho, "sprite con filas de distinto ancho: " .. fila)
+        for c = 1, ancho do
+            local ch = fila:sub(c, c)
+            local col = (extra and extra[ch]) or PAL[ch]
+            if col then px(ox + c - 1, oy + f - 1, col) end
+        end
+    end
+end
+
+-- contorno negro automatico alrededor de lo pintado
+local function contorno(x0, y0, w, h)
+    local marcar = {}
+    for y = y0, y0 + h - 1 do for x = x0, x0 + w - 1 do
+        local _, _, _, a = atlasId:getPixel(x, y)
+        if a == 0 then
+            local vecino = false
+            for _, d in ipairs({{1, 0}, {-1, 0}, {0, 1}, {0, -1}}) do
+                local nx, ny = x + d[1], y + d[2]
+                if nx >= x0 and ny >= y0 and nx < x0 + w and ny < y0 + h then
+                    local _, _, _, a2 = atlasId:getPixel(nx, ny)
+                    if a2 > 0 then vecino = true end
+                end
+            end
+            if vecino then marcar[#marcar + 1] = x; marcar[#marcar + 1] = y end
+        end
+    end end
+    for i = 1, #marcar, 2 do px(marcar[i], marcar[i + 1], CONTORNO) end
+end
+
+-- reserva un lugar en el atlas, llama a dibujar(ox, oy) y guarda el quad
+local function registrar(nombre, w, h, dibujar, sinContorno)
+    local m = sinContorno and 0 or 1
+    local cw, ch = w + 2 * m, h + 2 * m
+    if cursor.x + cw + 1 > atlasId:getWidth() then cursor.x = 0; cursor.y = cursor.y + cursor.fila + 1; cursor.fila = 0 end
+    local x0, y0 = cursor.x, cursor.y
+    dibujar(x0 + m, y0 + m)
+    if not sinContorno then contorno(x0, y0, cw, ch) end
+    cursor.x = cursor.x + cw + 1
+    cursor.fila = max(cursor.fila, ch)
+    local s = {x = x0, y = y0, w = cw, h = ch}
+    Arte.s[nombre] = s
+    return s
+end
+
+-- ------------------------------------------------------------------ jefes dibujados con figuras
+local DIBUJO_JEFE = {}
+DIBUJO_JEFE[1] = function(ox, oy, f)   -- BASURON: bote de basura robot
+    local metal, metal2, metal3 = {0.6, 0.66, 0.72}, {0.42, 0.47, 0.55}, {0.8, 0.85, 0.9}
+    rect(ox + 3, oy + 10, 24, 20, metal)
+    for x = 5, 25, 4 do rect(ox + x, oy + 11, 1, 18, metal2) end
+    rect(ox + 4, oy + 11, 1, 18, metal3)
+    local tapa = (f == 2) and 3 or 0
+    elipse(ox + 15, oy + 8 - tapa, 14, 3, {0.35, 0.4, 0.48})
+    rect(ox + 12, oy + 3 - tapa, 7, 2, {0.3, 0.33, 0.4})
+    rect(ox + 6, oy + 6 - tapa, 3, 1, PAL.y); rect(ox + 7, oy + 5 - tapa, 2, 1, PAL.y)   -- cascara de platano
+    circulo(ox + 10, oy + 15, 3, PAL.w); circulo(ox + 20, oy + 15, 3, PAL.w)
+    rect(ox + 9, oy + 15, 2, 2, PAL.k); rect(ox + 19, oy + 15, 2, 2, PAL.k)
+    rect(ox + 6, oy + 11, 6, 1, PAL.k); rect(ox + 18, oy + 11, 6, 1, PAL.k)
+    rect(ox + 8, oy + 21, 14, 4, PAL.k)
+    for x = 8, 20, 3 do px(ox + x + 1, oy + 21, PAL.w); px(ox + x + 2, oy + 22, PAL.w); px(ox + x, oy + 24, PAL.w) end
+    rect(ox + 7, oy + 30, 5, 2, PAL.G); rect(ox + 19, oy + 30, 5, 2, PAL.G)
+    if f == 2 then rect(ox + 7, oy + 31, 5, 1, PAL.k) end
+end
+DIBUJO_JEFE[2] = function(ox, oy, f)   -- PULPOTE: pulpo con lentes de sol
+    local piel, piel2 = {1, 0.52, 0.46}, {0.82, 0.32, 0.36}
+    for i = 0, 5 do
+        local tx = 4 + i * 5
+        for y = 17, 27 do
+            local dx = floor(sin(y * 0.6 + i + f * 1.6) * 1.5)
+            rect(ox + tx + dx, oy + y, 3, 1, (y % 3 == 0) and piel2 or piel)
+        end
+    end
+    circulo(ox + 16, oy + 11, 10, piel)
+    elipse(ox + 16, oy + 17, 9, 2, piel2)
+    circulo(ox + 12, oy + 6, 3, {1, 0.75, 0.7})
+    rect(ox + 6, oy + 9, 21, 2, PAL.k)
+    rect(ox + 7, oy + 9, 8, 4, PAL.k); rect(ox + 18, oy + 9, 8, 4, PAL.k)
+    px(ox + 8, oy + 10, PAL.w); px(ox + 19, oy + 10, PAL.w)
+    circulo(ox + 16, oy + 15, 1, PAL.R)
+end
+DIBUJO_JEFE[3] = function(ox, oy, f)   -- FLOR TRAGONA
+    rect(ox + 14, oy + 20, 4, 14, PAL.L)
+    elipse(ox + 9, oy + 27, 5, 2, PAL.l); elipse(ox + 23, oy + 24, 5, 2, PAL.l)
+    for k = 0, 7 do
+        local a = k * pi / 4 + f * 0.2
+        circulo(ox + 16 + cos(a) * 10, oy + 12 + sin(a) * 10, 4, (k % 2 == 0) and {1, 0.35, 0.4} or {1, 0.7, 0.25})
+    end
+    circulo(ox + 16, oy + 12, 8, {0.55, 0.85, 0.3})
+    if f == 1 then
+        circulo(ox + 16, oy + 14, 5, {0.45, 0.05, 0.1})
+        for x = -3, 3, 2 do px(ox + 16 + x, oy + 10, PAL.w); px(ox + 16 + x, oy + 18, PAL.w) end
+    else
+        rect(ox + 11, oy + 14, 11, 2, {0.45, 0.05, 0.1})
+        for x = -4, 4, 2 do px(ox + 16 + x, oy + 13, PAL.w) end
+    end
+    rect(ox + 12, oy + 7, 2, 2, PAL.k); rect(ox + 19, oy + 7, 2, 2, PAL.k)
+end
+DIBUJO_JEFE[4] = function(ox, oy, f)   -- CONGELOTE: muneco de nieve gigante
+    local nieve, sombra = {0.96, 0.98, 1}, {0.7, 0.8, 0.95}
+    local palo = PAL.n
+    local by = (f == 1) and 16 or 26
+    for t = 0, 6 do px(ox + 5 - t, oy + 22 - floor((22 - by) * t / 6), palo); px(ox + 23 + t, oy + 22 - floor((22 - by) * t / 6), palo) end
+    circulo(ox + 14, oy + 27, 9, nieve)
+    elipse(ox + 17, oy + 31, 6, 3, sombra)
+    circulo(ox + 14, oy + 12, 7, nieve)
+    elipse(ox + 16, oy + 16, 4, 2, sombra)
+    rect(ox + 6, oy + 4, 17, 2, PAL.k)
+    rect(ox + 9, oy + 0, 11, 5, PAL.k)
+    rect(ox + 9, oy + 3, 11, 1, PAL.r)
+    rect(ox + 11, oy + 10, 2, 2, PAL.k); rect(ox + 16, oy + 10, 2, 2, PAL.k)
+    triangulo(ox + 14, oy + 12, ox + 14, oy + 14, ox + 20, oy + 13, PAL.o)
+    for x = 11, 17, 2 do px(ox + x, oy + 16, PAL.k) end
+    rect(ox + 6, oy + 18, 17, 3, PAL.r); rect(ox + 18, oy + 20, 3, 6, PAL.r); rect(ox + 6, oy + 19, 17, 1, PAL.R)
+    rect(ox + 14, oy + 24, 2, 2, PAL.k); rect(ox + 14, oy + 28, 2, 2, PAL.k); rect(ox + 14, oy + 32, 2, 2, PAL.k)
+end
+DIBUJO_JEFE[5] = function(ox, oy, f)   -- DRAGON MAGMA
+    local roj, roj2, panza = {0.92, 0.28, 0.2}, {0.62, 0.12, 0.12}, {1, 0.78, 0.3}
+    if f == 1 then triangulo(ox + 13, oy + 11, ox + 20, oy + 0, ox + 27, oy + 11, roj2)
+    else triangulo(ox + 13, oy + 14, ox + 20, oy + 25, ox + 27, oy + 14, roj2) end
+    circulo(ox + 9, oy + 16, 3, roj); circulo(ox + 5, oy + 18, 2, roj); circulo(ox + 2, oy + 19, 1, PAL.o)
+    px(ox + 0, oy + 19, PAL.y)
+    elipse(ox + 20, oy + 15, 11, 6, roj)
+    elipse(ox + 21, oy + 18, 8, 2, panza)
+    circulo(ox + 33, oy + 10, 5, roj)
+    rect(ox + 35, oy + 10, 5, 4, roj); rect(ox + 36, oy + 13, 4, 1, roj2)
+    rect(ox + 33, oy + 7, 3, 3, PAL.w); rect(ox + 34, oy + 8, 2, 2, PAL.k)
+    px(ox + 31, oy + 4, PAL.y); px(ox + 30, oy + 3, PAL.y); px(ox + 35, oy + 4, PAL.y)
+    rect(ox + 16, oy + 21, 2, 3, roj2); rect(ox + 24, oy + 21, 2, 3, roj2)
+    if f == 2 then px(ox + 39, oy + 11, PAL.o); px(ox + 39, oy + 12, PAL.y) end
+end
+DIBUJO_JEFE[6] = function(ox, oy, f)   -- OVNI SUPREMO
+    elipse(ox + 18, oy + 9, 8, 7, {0.6, 0.92, 1})
+    circulo(ox + 18, oy + 9, 3, PAL.l)
+    px(ox + 17, oy + 8, PAL.k); px(ox + 19, oy + 8, PAL.k)
+    px(ox + 14, oy + 5, PAL.w); px(ox + 15, oy + 4, PAL.w)
+    elipse(ox + 18, oy + 14, 17, 4, {0.72, 0.74, 0.82})
+    rect(ox + 3, oy + 15, 31, 2, {0.45, 0.46, 0.56})
+    for k = 0, 4 do
+        local col = ((k + f) % 2 == 0) and PAL.y or PAL.r
+        rect(ox + 5 + k * 6, oy + 13, 2, 2, col)
+    end
+    rect(ox + 14, oy + 18, 9, 2, PAL.G)
+    rect(ox + 16, oy + 19, 5, 1, PAL.c)
+end
+DIBUJO_JEFE[7] = function(ox, oy, f)   -- NUEVO: REY TRUENO, nube de tormenta con corona
+    local gris, gris2, gris3 = {0.5, 0.52, 0.62}, {0.36, 0.37, 0.48}, {0.68, 0.7, 0.8}
+    circulo(ox + 10, oy + 16, 8, gris); circulo(ox + 30, oy + 16, 8, gris)
+    circulo(ox + 20, oy + 13, 11, gris); circulo(ox + 14, oy + 10, 6, gris3); circulo(ox + 27, oy + 10, 6, gris)
+    elipse(ox + 20, oy + 21, 17, 4, gris2)
+    circulo(ox + 13, oy + 8, 2, PAL.w)
+    -- corona
+    rect(ox + 14, oy + 1, 13, 3, PAL.y)
+    px(ox + 14, oy + 0, PAL.y); px(ox + 20, oy + 0, PAL.y); px(ox + 26, oy + 0, PAL.y)
+    px(ox + 17, oy + 2, PAL.r); px(ox + 23, oy + 2, PAL.b)
+    -- ojos enojados
+    rect(ox + 13, oy + 12, 4, 3, PAL.w); rect(ox + 23, oy + 12, 4, 3, PAL.w)
+    rect(ox + 15, oy + 13, 2, 2, PAL.k); rect(ox + 23, oy + 13, 2, 2, PAL.k)
+    rect(ox + 12, oy + 10, 5, 1, PAL.k); rect(ox + 23, oy + 10, 5, 1, PAL.k)
+    px(ox + 17, oy + 11, PAL.k); px(ox + 22, oy + 11, PAL.k)
+    if f == 1 then
+        rect(ox + 16, oy + 18, 8, 1, PAL.k)
+    else
+        rect(ox + 16, oy + 17, 8, 3, PAL.k); rect(ox + 17, oy + 17, 6, 1, PAL.w)
+    end
+    -- rayitos abajo
+    local dx = (f == 1) and 0 or 2
+    for k = 0, 2 do
+        local x = ox + 8 + k * 11 + dx
+        px(x, oy + 24, PAL.y); px(x - 1, oy + 25, PAL.y); px(x, oy + 26, PAL.y); px(x - 1, oy + 27, PAL.y)
+    end
+end
+-- (antes) Arte.TAM_JEFE = {{30, 32}, {32, 28}, {32, 34}, {28, 36}, {40, 26}, {36, 21}}
+Arte.TAM_JEFE = {{30, 32}, {32, 28}, {32, 34}, {28, 36}, {40, 26}, {36, 21}, {40, 28}}
+local TAM_JEFE = Arte.TAM_JEFE
+
+function Arte.crearAtlas()
+    atlasId = love.image.newImageData(512, 512)
+    cursor.x, cursor.y, cursor.fila = 0, 0, 0
+    -- robot en cada pintura
+    Arte.robot = {}
+    for i, p in ipairs(PINTURAS) do
+        Arte.robot[i] = {}
+        local extra = {X = p.c1, x = p.c2}
+        for _, fr in ipairs(ORDEN_ROBOT) do
+            Arte.robot[i][fr] = registrar("robot" .. i .. fr, 12, 12, function(ox, oy) pintarFilas(SPR.robot[fr], ox, oy, extra) end)
+        end
+    end
+    -- enemigos
+    Arte.ene = {}
+    -- (antes) local mapaSpr = {gelatina = "gelatina", fantasmita = "fantasmita", robot = "robot_e", bicho = "bicho", globo = "globo"}
+    local mapaSpr = {gelatina = "gelatina", fantasmita = "fantasmita", robot = "robot_e", bicho = "bicho", globo = "globo",
+        erizo = "erizo", rana = "rana", nube = "nube", abeja = "abeja", escudito = "escudito"}
+    for tipo, nombre in pairs(mapaSpr) do
+        Arte.ene[tipo] = {}
+        for k = 1, 2 do
+            Arte.ene[tipo][k] = registrar(tipo .. k, 12, 12, function(ox, oy) pintarFilas(SPR[nombre][k], ox, oy) end)
+        end
+    end
+    -- dulces e iconos
+    Arte.dulce = {}
+    for i, d in ipairs(DULCES) do
+        Arte.dulce[i] = registrar("dulce" .. i, 8, 8, function(ox, oy) pintarFilas(SPR.dulces[d.id], ox, oy) end)
+    end
+    for nombre, filas in pairs(SPR.iconos) do
+        registrar(nombre, #filas[1], #filas, function(ox, oy) pintarFilas(filas, ox, oy) end, nombre == "pip" or nombre == "pipV")
+    end
+    -- bolas (una por tamano: 1 a 6 enemigos adentro)
+    Arte.bola = {}
+    for n = 1, 6 do
+        local r = 3 + n
+        Arte.bola[n] = registrar("bola" .. n, 2 * r + 1, 2 * r + 1, function(ox, oy)
+            for yy = 0, 2 * r do for xx = 0, 2 * r do
+                local dx, dy = xx - r, yy - r
+                local d = sqrt(dx * dx + dy * dy)
+                if d <= r + 0.3 then
+                    local col = {0.72, 0.95, 1}
+                    if d > r - 1.2 then col = {0.3, 0.6, 0.9}
+                    elseif floor((xx + yy) / 3) % 2 == 0 then col = {0.55, 0.85, 1} end
+                    px(ox + xx, oy + yy, col)
+                end
+            end end
+            circulo(ox + r - r * 0.45, oy + r - r * 0.45, max(1, floor(r / 4)), PAL.w)
+        end)
+    end
+    -- burbuja de poderes y letras
+    registrar("burbuja", 13, 13, function(ox, oy)
+        for yy = 0, 12 do for xx = 0, 12 do
+            local dx, dy = xx - 6, yy - 6
+            local d = sqrt(dx * dx + dy * dy)
+            if d <= 6.3 and d > 5.1 then px(ox + xx, oy + yy, {0.6, 0.95, 1}, 0.95)
+            elseif d <= 5.1 then px(ox + xx, oy + yy, {0.5, 0.8, 1}, 0.25) end
+        end end
+        px(ox + 3, oy + 3, PAL.w); px(ox + 4, oy + 2, PAL.w)
+    end, true)
+    -- particulas y piezas
+    registrar("px", 1, 1, function(ox, oy) px(ox, oy, PAL.w) end, true)
+    registrar("px2", 2, 2, function(ox, oy) rect(ox, oy, 2, 2, PAL.w) end, true)
+    registrar("chispa", 3, 3, function(ox, oy) px(ox + 1, oy, PAL.w); rect(ox, oy + 1, 3, 1, PAL.w); px(ox + 1, oy + 2, PAL.w) end, true)
+    registrar("humo", 5, 5, function(ox, oy) circulo(ox + 2, oy + 2, 2, PAL.w) end, true)
+    registrar("nodo", 9, 9, function(ox, oy) circulo(ox + 4, oy + 4, 4, PAL.w); circulo(ox + 3, oy + 3, 1, {0.8, 0.8, 0.8}) end)
+    registrar("nodoJefe", 13, 13, function(ox, oy) circulo(ox + 6, oy + 6, 6, PAL.w); circulo(ox + 4, oy + 4, 2, {0.85, 0.85, 0.85}) end)
+    -- balas de los jefes
+    registrar("tinta", 5, 5, function(ox, oy) circulo(ox + 2, oy + 2, 2, {0.25, 0.1, 0.4}); px(ox + 1, oy + 1, PAL.p) end)
+    registrar("semilla", 4, 4, function(ox, oy) circulo(ox + 1.5, oy + 1.5, 1.6, {0.55, 0.35, 0.15}); px(ox + 1, oy + 1, PAL.y) end)
+    registrar("nieve", 8, 8, function(ox, oy) circulo(ox + 3.5, oy + 3.5, 3.6, {0.95, 0.97, 1}); px(ox + 5, oy + 5, {0.7, 0.8, 0.95}); px(ox + 2, oy + 2, PAL.w) end)
+    registrar("fuego", 5, 6, function(ox, oy) circulo(ox + 2, oy + 3, 2, PAL.o); px(ox + 2, oy + 0, PAL.y); px(ox + 2, oy + 3, PAL.y); px(ox + 1, oy + 1, PAL.o) end)
+    registrar("laser", 2, 7, function(ox, oy) rect(ox, oy, 2, 7, {0.5, 1, 0.5}); rect(ox, oy + 2, 1, 3, PAL.w) end)
+    registrar("lata", 6, 6, function(ox, oy) rect(ox, oy + 1, 6, 4, PAL.r); rect(ox, oy, 6, 1, PAL.g); rect(ox, oy + 5, 6, 1, PAL.g); rect(ox + 1, oy + 2, 2, 2, PAL.w) end)
+    registrar("chispaE", 5, 5, function(ox, oy) circulo(ox + 2, oy + 2, 2, PAL.y); px(ox + 2, oy + 2, PAL.w) end)
+    -- NUEVO: gota de lluvia, rayo del REY TRUENO, chispa del dron, dron amigo
+    registrar("gota", 3, 5, function(ox, oy) px(ox + 1, oy, PAL.c); rect(ox, oy + 1, 3, 3, PAL.b); px(ox + 1, oy + 4, PAL.b); px(ox, oy + 1, PAL.c) end)
+    registrar("rayo", 5, 10, function(ox, oy)
+        rect(ox + 2, oy, 3, 1, PAL.y); rect(ox + 1, oy + 1, 3, 1, PAL.y); rect(ox + 0, oy + 2, 3, 1, PAL.y)
+        rect(ox + 0, oy + 3, 5, 1, PAL.w); rect(ox + 2, oy + 4, 3, 1, PAL.y); rect(ox + 1, oy + 5, 3, 1, PAL.y)
+        rect(ox + 0, oy + 6, 3, 1, PAL.y); rect(ox + 1, oy + 7, 2, 1, PAL.y); px(ox + 1, oy + 8, PAL.y); px(ox, oy + 9, PAL.y)
+    end)
+    registrar("perdigon", 3, 3, function(ox, oy) px(ox + 1, oy, PAL.c); rect(ox, oy + 1, 3, 1, PAL.w); px(ox + 1, oy + 2, PAL.c) end, true)
+    registrar("dronV", 10, 6, function(ox, oy)
+        rect(ox, oy, 10, 1, PAL.g); rect(ox + 4, oy + 1, 2, 1, PAL.G)
+        rect(ox + 1, oy + 2, 8, 3, PAL.b); rect(ox + 2, oy + 3, 2, 1, PAL.w); rect(ox + 6, oy + 3, 2, 1, PAL.w)
+        rect(ox + 3, oy + 5, 4, 1, PAL.B)
+    end)
+    -- jefes (2 cuadros cada uno)
+    Arte.jefe = {}
+    -- (antes) for i = 1, 6 do
+    for i = 1, #DIBUJO_JEFE do
+        Arte.jefe[i] = {}
+        for f = 1, 2 do
+            Arte.jefe[i][f] = registrar("jefe" .. i .. "_" .. f, TAM_JEFE[i][1], TAM_JEFE[i][2], function(ox, oy) DIBUJO_JEFE[i](ox, oy, f) end)
+        end
+    end
+    Arte.atlas = lg.newImage(atlasId)
+    Arte.atlas:setFilter("nearest", "nearest")
+    for _, s in pairs(Arte.s) do s.q = lg.newQuad(s.x, s.y, s.w, s.h, 512, 512) end
+    Arte.lote = lg.newSpriteBatch(Arte.atlas, 2000, "stream")
+    Arte.atlasUsado = cursor.y + cursor.fila
+end
+
+end -- arte
+-- ------------------------------------------------------------------ dibujar en el lote
+local lote
+local function spr(s, x, y, flip, r, g, b, a, esc)
+    esc = esc or 1
+    lote:setColor(r or 1, g or 1, b or 1, a or 1)
+    if flip then lote:add(s.q, floor(x) + s.w * esc, floor(y), 0, -esc, esc)
+    else lote:add(s.q, floor(x), floor(y), 0, esc, esc) end
+end
+-- centrado en cx con los pies en "pie"
+local function sprPie(s, cx, pie, flip, r, g, b, a)
+    spr(s, cx - s.w / 2, pie - s.h + 1, flip, r, g, b, a)
+end
+local function sprCentro(s, cx, cy, r, g, b, a, esc, rot)
+    esc = esc or 1
+    lote:setColor(r or 1, g or 1, b or 1, a or 1)
+    lote:add(s.q, floor(cx), floor(cy), rot or 0, esc, esc, s.w / 2, s.h / 2)
+end
+local function pixel(x, y, w, h, r, g, b, a)
+    lote:setColor(r, g, b, a or 1)
+    lote:add(Arte.s.px.q, floor(x), floor(y), 0, w, h)
+end
+
+do -- fondos
+-- ------------------------------------------------------------------ fondos de cada mundo (canvas hechos una vez)
+local function cielo(m, rg)
+    local c = MUNDOS[m].cielo
+    local pasos = 14
+    for y = 0, H - 1 do
+        local t = y / (H - 1) * 2
+        local i = min(1, floor(t))
+        local f = t - i
+        local v = f * pasos
+        local b0 = floor(v)
+        local function col(k)
+            local ff = min(1, k / pasos)
+            return c[i + 1][1] + (c[i + 2][1] - c[i + 1][1]) * ff, c[i + 1][2] + (c[i + 2][2] - c[i + 1][2]) * ff, c[i + 1][3] + (c[i + 2][3] - c[i + 1][3]) * ff
+        end
+        lg.setColor(col(b0))
+        lg.rectangle("fill", 0, y, W, 1)
+        if v - b0 > 0.5 then
+            lg.setColor(col(b0 + 1))
+            for x = y % 2, W - 1, 2 do lg.rectangle("fill", x, y, 1, 1) end
+        end
+    end
+end
+
+local DECORADO = {}
+DECORADO[1] = function(rg)   -- CIUDAD al atardecer
+    for k = 0, 6 do lg.setColor(1, 0.85 - k * 0.04, 0.45, 1); lg.circle("fill", 150, 112, 24 - k * 3) end
+    lg.setColor(1, 0.9, 0.75, 0.7)
+    for k = 1, 25 do lg.rectangle("fill", rg:random(0, W), rg:random(16, 60), 1, 1) end
+    local x = -4
+    while x < W do
+        local w, h = rg:random(12, 24), rg:random(50, 110)
+        lg.setColor(0.3, 0.18, 0.38); lg.rectangle("fill", x, H - h, w, h)
+        lg.setColor(1, 0.85, 0.4, 0.75)
+        for wy = H - h + 4, H - 6, 5 do for wx = x + 2, x + w - 3, 4 do
+            if rg:random() < 0.35 then lg.rectangle("fill", wx, wy, 2, 2) end
+        end end
+        x = x + w + rg:random(1, 4)
+    end
+    x = -6
+    while x < W do
+        local w, h = rg:random(16, 30), rg:random(25, 60)
+        lg.setColor(0.16, 0.1, 0.22); lg.rectangle("fill", x, H - h, w, h)
+        lg.rectangle("fill", x + floor(w / 2) - 1, H - h - 6, 2, 6)
+        lg.setColor(1, 0.3, 0.3); lg.rectangle("fill", x + floor(w / 2) - 1, H - h - 7, 2, 1)
+        lg.setColor(1, 0.95, 0.6, 0.6)
+        for wy = H - h + 4, H - 4, 6 do for wx = x + 3, x + w - 4, 5 do
+            if rg:random() < 0.25 then lg.rectangle("fill", wx, wy, 2, 3) end
+        end end
+        x = x + w + rg:random(2, 8)
+    end
+end
+DECORADO[2] = function(rg)   -- PLAYA
+    lg.setColor(1, 0.95, 0.5); lg.circle("fill", 165, 38, 13)
+    lg.setColor(1, 1, 0.8); lg.circle("fill", 162, 35, 5)
+    for k = 1, 5 do
+        local cx, cy = rg:random(10, 190), rg:random(25, 90)
+        lg.setColor(1, 1, 1, 0.9)
+        for b = 0, 3 do lg.circle("fill", cx + b * 6 - 9, cy + ((b % 2 == 0) and 0 or -3), 5) end
+        lg.setColor(0.85, 0.92, 1, 0.9); lg.rectangle("fill", cx - 14, cy + 2, 26, 3)
+    end
+    for y = 130, 172 do
+        local t = (y - 130) / 42
+        lg.setColor(0.15 + t * 0.1, 0.55 + t * 0.15, 0.85 - t * 0.1)
+        lg.rectangle("fill", 0, y, W, 1)
+    end
+    lg.setColor(1, 1, 1, 0.8)
+    for k = 1, 40 do lg.rectangle("fill", rg:random(0, W), rg:random(132, 170), rg:random(2, 5), 1) end
+    lg.setColor(0.98, 0.88, 0.62); lg.rectangle("fill", 0, 172, W, 28)
+    lg.setColor(0.88, 0.74, 0.5)
+    for k = 1, 60 do lg.rectangle("fill", rg:random(0, W), rg:random(174, 199), 1, 1) end
+    for _, px0 in ipairs({16, 186}) do
+        local dirP = (px0 < 100) and 1 or -1
+        lg.setColor(0.55, 0.36, 0.2)
+        for k = 0, 11 do lg.rectangle("fill", px0 + floor(dirP * k * k * 0.06), 174 - k * 7, 4, 7) end
+        local tx, ty = px0 + floor(dirP * 121 * 0.06) + 2, 174 - 84
+        lg.setColor(0.25, 0.7, 0.3)
+        for a = 0, 5 do
+            local ang = a * pi / 5 + pi
+            for r = 0, 16 do lg.rectangle("fill", tx + cos(ang) * r, ty + sin(ang) * r * 0.6 + r * r * 0.03, 3, 2) end
+        end
+    end
+end
+DECORADO[3] = function(rg)   -- SELVA
+    for k = 1, 14 do
+        lg.setColor(0.1, 0.3 + rg:random() * 0.08, 0.18)
+        lg.circle("fill", rg:random(0, W), rg:random(120, 170), rg:random(18, 30))
+    end
+    for k = 1, 7 do
+        local x = rg:random(0, W)
+        lg.setColor(0.3, 0.2, 0.12); lg.rectangle("fill", x, 0, rg:random(5, 9), H)
+        lg.setColor(0.22, 0.14, 0.08); lg.rectangle("fill", x, 0, 2, H)
+    end
+    for k = 1, 10 do
+        local x = rg:random(0, W)
+        local largo = rg:random(25, 90)
+        lg.setColor(0.25, 0.6, 0.25)
+        for y = 16, 16 + largo do lg.rectangle("fill", x + floor(sin(y * 0.15) * 2), y, 1, 1) end
+        lg.setColor(0.4, 0.8, 0.35)
+        for y = 20, 16 + largo, 7 do lg.rectangle("fill", x + floor(sin(y * 0.15) * 2) + 1, y, 2, 2) end
+    end
+    lg.setColor(0.14, 0.45, 0.2)
+    for k = 1, 9 do lg.ellipse("fill", rg:random(0, W), rg:random(180, 200), rg:random(10, 18), rg:random(4, 8)) end
+    lg.setColor(1, 1, 0.5, 0.9)
+    for k = 1, 18 do lg.rectangle("fill", rg:random(0, W), rg:random(30, 180), 1, 1) end
+end
+DECORADO[4] = function(rg)   -- HIELO
+    for b = 0, 2 do
+        lg.setColor(0.5 + b * 0.2, 1 - b * 0.2, 0.7 + b * 0.1, 0.25)
+        for x = 0, W - 1, 2 do lg.rectangle("fill", x, 30 + b * 6 + floor(sin(x * 0.05 + b) * 8), 2, 4) end
+    end
+    local picos = {{-10, 60}, {40, 85}, {95, 55}, {150, 80}, {205, 60}}
+    for _, p in ipairs(picos) do
+        lg.setColor(0.45, 0.58, 0.85)
+        lg.polygon("fill", p[1] - 50, H, p[1], H - p[2] - 40, p[1] + 50, H)
+        lg.setColor(0.95, 0.98, 1)
+        lg.polygon("fill", p[1] - 14, H - p[2] - 40 + 18, p[1], H - p[2] - 40, p[1] + 14, H - p[2] - 40 + 18)
+    end
+    lg.setColor(1, 1, 1, 0.9)
+    for k = 1, 50 do lg.rectangle("fill", rg:random(0, W), rg:random(16, 200), 1, 1) end
+end
+DECORADO[5] = function(rg)   -- VOLCAN
+    lg.setColor(0.35, 0.08, 0.1)
+    lg.polygon("fill", -30, H, 40, 120, 90, H)
+    lg.polygon("fill", 120, H, 185, 110, 240, H)
+    lg.setColor(0.2, 0.06, 0.07)
+    lg.polygon("fill", 30, H, 85, 75, 115, 75, 170, H)
+    lg.setColor(1, 0.45, 0.1); lg.rectangle("fill", 86, 74, 28, 3)
+    lg.setColor(1, 0.6, 0.15)
+    for k = 0, 2 do
+        local x = 92 + k * 8
+        for y = 77, 199 do lg.rectangle("fill", x + floor(sin(y * 0.1 + k) * 3) + floor((y - 77) * (k - 1) * 0.3), y, 2, 1) end
+    end
+    lg.setColor(0.4, 0.3, 0.3, 0.6)
+    for k = 1, 8 do lg.circle("fill", 100 + rg:random(-20, 20), 60 - k * 6, 6 + k) end
+    lg.setColor(1, 0.6, 0.2, 0.9)
+    for k = 1, 30 do lg.rectangle("fill", rg:random(0, W), rg:random(16, 190), 1, 1) end
+end
+DECORADO[6] = function(rg)   -- ESPACIO
+    lg.setColor(0.5, 0.2, 0.6, 0.12)
+    for k = 1, 10 do lg.circle("fill", rg:random(0, W), rg:random(20, 180), rg:random(15, 35)) end
+    for k = 1, 90 do
+        local v = rg:random()
+        lg.setColor(0.8 + v * 0.2, 0.8 + v * 0.2, 1, 0.5 + v * 0.5)
+        lg.rectangle("fill", rg:random(0, W), rg:random(0, H), 1, 1)
+    end
+    lg.setColor(1, 1, 0.9)
+    for k = 1, 6 do
+        local x, y = rg:random(5, 195), rg:random(20, 190)
+        lg.rectangle("fill", x - 1, y, 3, 1); lg.rectangle("fill", x, y - 1, 1, 3)
+    end
+    lg.setColor(0.95, 0.6, 0.35); lg.circle("fill", 42, 62, 16)
+    lg.setColor(0.8, 0.45, 0.25); lg.rectangle("fill", 27, 58, 31, 3); lg.rectangle("fill", 28, 66, 29, 2)
+    lg.setColor(1, 0.85, 0.6); lg.setLineWidth(2); lg.ellipse("line", 42, 62, 27, 6); lg.setLineWidth(1)
+    lg.setColor(0.95, 0.6, 0.35); lg.rectangle("fill", 30, 54, 24, 6)
+    lg.setColor(0.8, 0.82, 0.9); lg.circle("fill", 162, 42, 9)
+    lg.setColor(0.6, 0.62, 0.72); lg.circle("fill", 159, 40, 2); lg.circle("fill", 165, 46, 2)
+end
+DECORADO[7] = function(rg)   -- NUEVO: NUBES (arcoiris y castillo en el cielo)
+    for k = 1, 6 do
+        local c = ARCOIRIS[k]
+        lg.setColor(c[1], c[2], c[3], 0.45)
+        lg.setLineWidth(3)
+        lg.arc("line", "open", 100, 150, 96 - k * 4, pi, 2 * pi)
+    end
+    lg.setLineWidth(1)
+    -- castillo lejano
+    lg.setColor(0.9, 0.8, 0.95)
+    lg.rectangle("fill", 140, 60, 36, 30); lg.rectangle("fill", 136, 50, 10, 40); lg.rectangle("fill", 170, 50, 10, 40)
+    lg.setColor(0.95, 0.55, 0.75)
+    lg.polygon("fill", 134, 50, 141, 38, 148, 50); lg.polygon("fill", 168, 50, 175, 38, 182, 50)
+    lg.setColor(0.6, 0.5, 0.75); lg.rectangle("fill", 154, 76, 8, 14)
+    lg.setColor(1, 0.9, 0.4); lg.rectangle("fill", 140, 58, 2, 3); lg.rectangle("fill", 174, 58, 2, 3)
+    -- nubes grandes
+    for k = 1, 9 do
+        local cx, cy = rg:random(0, W), rg:random(70, 190)
+        lg.setColor(1, 1, 1, 0.85)
+        for b = 0, 3 do lg.circle("fill", cx + b * 8 - 12, cy + ((b % 2 == 0) and 0 or -4), 7) end
+        lg.setColor(0.85, 0.85, 1, 0.85); lg.rectangle("fill", cx - 18, cy + 3, 32, 3)
+    end
+    lg.setColor(1, 1, 0.8, 0.9)
+    for k = 1, 20 do lg.rectangle("fill", rg:random(0, W), rg:random(16, 60), 1, 1) end
+end
+
+Arte.fondos = {}
+function Arte.fondo(m)
+    if Arte.fondos[m] then return Arte.fondos[m] end
+    local cv = lg.newCanvas(W, H)
+    cv:setFilter("nearest", "nearest")
+    lg.push("all")
+    lg.setCanvas(cv)
+    lg.clear(0, 0, 0, 1)
+    lg.origin()
+    local rg = love.math.newRandomGenerator(1000 + m * 77)
+    cielo(m, rg)
+    DECORADO[m](rg)
+    lg.pop()
+    Arte.fondos[m] = cv
+    return cv
+end
+
+-- un cuadro de plataforma con el estilo del mundo
+local function bloque(m, x, y, tapa, solido, rg)
+    local p = MUNDOS[m].plat
+    local cl, cm, cd = p[1], p[2], p[3]
+    if solido then cm = {cm[1] * 0.85, cm[2] * 0.85, cm[3] * 0.85} end
+    lg.setColor(cm); lg.rectangle("fill", x, y, T, T)
+    lg.setColor(cd); lg.rectangle("fill", x, y + T - 1, T, 1)
+    if m == 1 then
+        lg.setColor(cd); lg.line(x + 0.5, y + 1.5, x + 7.5, y + 6.5); lg.line(x + 7.5, y + 1.5, x + 0.5, y + 6.5)
+        lg.setColor(cl); lg.rectangle("fill", x + 1, y + 3, 1, 1); lg.rectangle("fill", x + 6, y + 3, 1, 1)
+    elseif m == 2 then
+        lg.setColor(cd); lg.rectangle("fill", x + ((x / T) % 2) * 4, y + 2, 1, 5)
+        lg.setColor(cl); lg.rectangle("fill", x + 2, y + 4, 2, 1)
+    elseif m == 3 then
+        lg.setColor(cd); lg.rectangle("fill", x + 1, y + 4, 5, 1)
+        lg.setColor(cl[1] * 0.6, cl[2] * 0.6, cl[3] * 0.6); lg.rectangle("fill", x, y + 2, T, 1)
+    elseif m == 4 then
+        lg.setColor(1, 1, 1, 0.8); lg.rectangle("fill", x + 2, y + 3, 1, 1); lg.rectangle("fill", x + 3, y + 4, 1, 1)
+        lg.setColor(cd); lg.rectangle("fill", x + 7, y, 1, T)
+    elseif m == 5 then
+        lg.setColor(1, 0.5, 0.1)
+        if rg:random() < 0.6 then lg.rectangle("fill", x + rg:random(1, 5), y + rg:random(3, 5), 2, 1) end
+        lg.setColor(cd); lg.rectangle("fill", x + 4, y + 2, 1, 1)
+    -- (antes) else
+    elseif m == 6 then
+        lg.setColor(cd); lg.rectangle("line", x + 0.5, y + 0.5, T - 1, T - 1)
+        lg.setColor(0.5, 1, 1); lg.rectangle("fill", x + 3, y + 4, 2, 1)
+    else   -- NUEVO: bloque de nube
+        lg.setColor(cl); lg.circle("fill", x + 2, y + 3, 2); lg.circle("fill", x + 6, y + 4, 2)
+        lg.setColor(1, 0.8, 0.9, 0.7); lg.rectangle("fill", x + 3, y + 6, 2, 1)
+    end
+    if tapa then
+        lg.setColor(cl); lg.rectangle("fill", x, y, T, 2)
+        lg.setColor(1, 1, 1, 0.35); lg.rectangle("fill", x, y, T, 1)
+        if m == 3 and rg:random() < 0.5 then lg.setColor(cl); lg.rectangle("fill", x + rg:random(0, 6), y - 1, 1, 1) end
+        if m == 4 and rg:random() < 0.4 then lg.setColor(1, 1, 1); lg.rectangle("fill", x + rg:random(1, 6), y + 2, 1, 2) end
+    end
+end
+
+-- pinta la pantalla completa de una etapa (fondo + marcador + plataformas)
+function Arte.pintarNivel(cv, m, grid)
+    lg.push("all")
+    lg.setCanvas(cv)
+    lg.origin()
+    lg.clear(0, 0, 0, 1)
+    lg.setColor(1, 1, 1, 1)
+    lg.draw(Arte.fondo(m), 0, 0)
+    lg.setColor(0, 0, 0, 0.18); lg.rectangle("fill", 0, OY, W, H - OY)
+    local rg = love.math.newRandomGenerator(55 + m)
+    for f = 1, FILAS do for c = 1, COLS do
+        local v = grid[f][c]
+        if v > 0 then
+            local arriba = (f > 1) and grid[f - 1][c] or 0
+            bloque(m, (c - 1) * T, OY + (f - 1) * T, arriba == 0, v == 2, rg)
+        end
+    end end
+    lg.setColor(0.07, 0.07, 0.13, 0.94); lg.rectangle("fill", 0, 0, W, OY)
+    lg.setColor(0.35, 0.35, 0.5); lg.rectangle("fill", 0, OY - 1, W, 1)
+    lg.pop()
+end
+end -- fondos
+
+-- =====================================================================
+-- NIVEL: cuadricula de cuadros. 0 vacio, 1 plataforma (se atraviesa
+-- desde abajo y se baja con abajo+A), 2 solido (piso y paredes)
+-- =====================================================================
+local N = {grid = {}, segs = {}, mundo = 1, etapa = 1, patron = 1, espejo = false}
+for f = 1, FILAS do N.grid[f] = {} for c = 1, COLS do N.grid[f][c] = 0 end end
+
+local function celda(c, f)
+    if c < 1 or c > COLS then return 2 end
+    if f < 1 then return 0 end
+    if f > FILAS then return 2 end
+    return N.grid[f][c]
+end
+
+local function construirNivel(patron, espejo)
+    for f = 1, FILAS do for c = 1, COLS do
+        N.grid[f][c] = (f == FILAS or c == 1 or c == COLS) and 2 or 0
+    end end
+    N.segs = {}
+    for _, s in ipairs(patron) do
+        local c1, c2 = s[2], s[3]
+        if espejo then c1, c2 = COLS + 1 - s[3], COLS + 1 - s[2] end
+        for c = c1, c2 do N.grid[s[1]][c] = 1 end
+        N.segs[#N.segs + 1] = {s[1], c1, c2}
+    end
+end
+
+-- que etapa usa que forma de pantalla
+local function patronDe(m, e)
+    if e == ETAPAS then return PATRON_JEFE, false end
+    local i = (m * 3 + e * 7) % #PATRONES + 1
+    return PATRONES[i], ((m + e) % 2 == 1), i
+end
+
+-- =====================================================================
+-- FISICA comun: cuerpos con x, y (arriba-izquierda), w, h, vx, vy
+-- =====================================================================
+local GRAV = 560
+local function gravedad() return (MUNDOS[N.mundo] and MUNDOS[N.mundo].espacio) and 400 or GRAV end
+
+-- mueve un cuerpo; regresa true si choco con una pared de lado
+local function moverCuerpo(b, dt, grav, atraviesa)
+    local chocoX = false
+    b.x = b.x + b.vx * dt
+    local f1 = floor((b.y - OY) / T) + 1
+    local f2 = floor((b.y + b.h - 1 - OY) / T) + 1
+    if b.vx < 0 then
+        local c = floor(b.x / T) + 1
+        for f = f1, f2 do if celda(c, f) == 2 then b.x = c * T; chocoX = true; break end end
+    elseif b.vx > 0 then
+        local c = floor((b.x + b.w) / T) + 1
+        for f = f1, f2 do if celda(c, f) == 2 then b.x = (c - 1) * T - b.w; chocoX = true; break end end
+    end
+    b.vy = min(b.vy + grav * dt, 320)
+    local pieAnt = b.y + b.h
+    b.y = b.y + b.vy * dt
+    b.suelo = false
+    if b.vy >= 0 then
+        local pie = b.y + b.h
+        local fa = max(1, floor((pieAnt - OY) / T) + 1)
+        local fb = min(FILAS, floor((pie - OY) / T) + 1)
+        local c1 = floor((b.x + 1) / T) + 1
+        local c2 = floor((b.x + b.w - 1) / T) + 1
+        for f = fa, fb do
+            local yTop = OY + (f - 1) * T
+            if pieAnt <= yTop + 0.5 and pie >= yTop then
+                local hay = false
+                for c = c1, c2 do
+                    local v = celda(c, f)
+                    if v == 2 or (v == 1 and not atraviesa) then hay = true; break end
+                end
+                if hay then b.y = yTop - b.h; b.vy = 0; b.suelo = true; break end
+            end
+        end
+    end
+    if b.y < OY - b.h then b.y = OY - b.h; if b.vy < 0 then b.vy = 0 end end
+    if b.y + b.h > PISO then b.y = PISO - b.h; b.vy = 0; b.suelo = true end
+    return chocoX
+end
+
+-- hay plataforma (de las que se atraviesan) justo debajo de los pies?
+local function sobrePlataforma(b)
+    local f = floor((b.y + b.h + 1 - OY) / T) + 1
+    local c1 = floor((b.x + 1) / T) + 1
+    local c2 = floor((b.x + b.w - 1) / T) + 1
+    for c = c1, c2 do if celda(c, f) == 1 then return true end end
+    return false
+end
+local function hayPisoAdelante(b, dir)
+    local x = (dir > 0) and (b.x + b.w + 1) or (b.x - 1)
+    local c = floor(x / T) + 1
+    local f = floor((b.y + b.h + 1 - OY) / T) + 1
+    return celda(c, f) > 0
+end
+local function toca(a, b)
+    return a.x < b.x + b.w and b.x < a.x + a.w and a.y < b.y + b.h and b.y < a.y + a.h
+end
+
+-- =====================================================================
+-- POOLS: particulas, textos flotantes, objetos, balas, bolas (sin basura)
+-- =====================================================================
+local function nuevoPool(n, crear)
+    local p = {n = 0, max = n}
+    for i = 1, n do p[i] = crear() end
+    return p
+end
+local function poolSacar(p)
+    if p.n >= p.max then return nil end
+    p.n = p.n + 1
+    return p[p.n]
+end
+local function poolQuitar(p, i)   -- cambia el ultimo a este lugar
+    local x = p[i]
+    p[i] = p[p.n]
+    p[p.n] = x
+    p.n = p.n - 1
+end
+local function poolVaciar(p) p.n = 0 end
+
+local parts = nuevoPool(260, function() return {x = 0, y = 0, vx = 0, vy = 0, vida = 0, vmax = 1, r = 1, g = 1, b = 1, grav = 0, tam = 1, haciaX = nil} end)
+local flotantes = nuevoPool(14, function() return {x = 0, y = 0, t = 0, txt = "", col = C.blanco} end)
+local items = nuevoPool(60, function() return {x = 0, y = 0, w = 8, h = 8, vx = 0, vy = 0, t = 0, clase = "", id = 1, suelo = false, jalado = false} end)
+local balas = nuevoPool(40, function() return {x = 0, y = 0, w = 4, h = 4, vx = 0, vy = 0, grav = 0, tipo = "", t = 0, rueda = false, suelo = false} end)
+-- (antes) local bolas = nuevoPool(4, function() return {x = 0, y = 0, w = 8, h = 8, vx = 0, vy = 0, n = 1, t = 0, rebotes = 0, maxReb = 3, kills = 0, rot = 0, tipos = {}, suelo = false} end)
+local bolas = nuevoPool(9, function() return {x = 0, y = 0, w = 8, h = 8, vx = 0, vy = 0, n = 1, t = 0, rebotes = 0, maxReb = 3, kills = 0, rot = 0, tipos = {}, suelo = false, extra = false, nTipos = 0} end)
+-- NUEVO: cohetes y chispas del dron (del jugador) + estado de lo nuevo
+local misiles = nuevoPool(12, function() return {x = 0, y = 0, w = 6, h = 4, vx = 0, vy = 0, t = 0, tipo = "cohete"} end)
+local NV = {dron = {t = 0, x = 0, y = 0, tDisp = 0}}
+
+local function particula(x, y, vx, vy, vida, col, grav, tam)
+    local p = poolSacar(parts)
+    if not p then return end
+    p.x, p.y, p.vx, p.vy, p.vida, p.vmax = x, y, vx, vy, vida, vida
+    p.r, p.g, p.b = col[1], col[2], col[3]
+    p.grav, p.tam, p.haciaX = grav or 0, tam or 1, nil
+    return p
+end
+local function explosion(x, y, n, col, vel)
+    for i = 1, n do
+        local a = rnd() * pi * 2
+        local v = (vel or 60) * (0.4 + rnd() * 0.8)
+        particula(x, y, cos(a) * v, sin(a) * v - 20, 0.4 + rnd() * 0.4, col or C.amarillo, 120, (rnd() < 0.3) and 2 or 1)
+    end
+end
+local function flotar(txt, x, y, col)
+    local f = poolSacar(flotantes)
+    if not f then return end
+    f.txt, f.x, f.y, f.t, f.col = txt, x, y, 1.1, col or C.blanco
+end
+
+-- =====================================================================
+-- ESTADO DE LA ETAPA
+-- =====================================================================
+local j = {x = 0, y = 0, w = 8, h = 11, vx = 0, vy = 0, dir = 1, tq = {}, nt = 0, enCamino = 0}
+G.j = j
+local enemigos = {}
+local jefe = nil
+local E = {}   -- funciones de la etapa
+
+local function puntos(n, x, y, col)
+    G.puntos = G.puntos + n
+    if x then flotar(numTxt("pts" .. (n % 97), n, "+"), x, y, col or C.blanco) end
+end
+
+-- enemigo nuevo (cayendo desde arriba con brillo)
+local function nuevoEnemigo(tipo, x, y)
+    local e = {tipo = tipo, x = x, y = y, w = 10, h = 10, vx = 0, vy = 0, dir = (rnd() < 0.5) and -1 or 1,
+        suelo = false, t = rnd() * 2, succ = 0, aparece = 0.7, vida = 0, enojado = false, aturdido = 0,
+        tSalto = 1.5 + rnd() * 2.5, tDisp = 2 + rnd() * 2, enHaz = false, muerto = false, entrando = 0, bajar = 0,
+        rueda = 0, congelado = 0, carga = 0, tCarga = 2.5 + rnd() * 2, yObj = OY + 12 + rnd(0, 36)}   -- NUEVO: rueda, congelado, carga...
+    if ENEMIGOS[tipo].vuela then e.vx = e.dir * 20; e.vy = 14 end
+    enemigos[#enemigos + 1] = e
+    explosion(x + 5, y + 5, 8, C.blanco, 40)
+    return e
+end
+
+-- NUEVO: un enemigo dispara (gota de la nube)
+function NV.disparoEnemigo(tipo, x, y, vx, vy, grav)
+    local b = poolSacar(balas)
+    if not b then return end
+    local s = Arte.s[tipo]
+    b.tipo, b.x, b.y, b.vx, b.vy, b.grav, b.rueda, b.t = tipo, x, y, vx, vy, grav or 0, false, 0
+    b.w, b.h = s.w - 2, s.h - 2
+    sonar(SFX.bala)
+    return b
+end
+
+local function lugarAparicion(i)
+    local segs = N.segs
+    if #segs == 0 then return 20 + rnd(0, 160), 30 end
+    local s = segs[(i * 5 + N.etapa) % #segs + 1]
+    local c = rnd(s[2], s[3])
+    return (c - 1) * T - 1, OY + (s[1] - 1) * T - 12
+end
+
+-- objetos que caen: dulces, monedas, letras, poderes
+local function soltarItem(clase, id, x, y, vx, vy)
+    local it = poolSacar(items)
+    if not it then return end
+    it.clase, it.id, it.x, it.y = clase, id, x, y
+    it.vx, it.vy = vx or 0, vy or -90
+    it.t, it.suelo, it.jalado = 0, false, false
+    it.w, it.h = (clase == "moneda") and 6 or ((clase == "dulce") and 8 or 11), (clase == "moneda") and 6 or ((clase == "dulce") and 8 or 11)
+    return it
+end
+
+local function letraFaltante()
+    for i = 1, #PALABRA do if not save.letras[i] then return i end end
+    return nil
+end
+
+local function derrotar(e, combo, desdeX)
+    if e.muerto then return end
+    e.muerto = true
+    local d = ENEMIGOS[e.tipo]
+    local mult = max(1, combo or 1)
+    puntos(d.puntos * mult, e.x, e.y - 4, (mult > 1) and C.amarillo or C.blanco)
+    explosion(e.x + 5, e.y + 5, 12, C.blanco, 70)
+    G.vencidos = G.vencidos + 1
+    local m = MUNDOS[N.mundo]
+    local id = m.dulces[rnd(1, #m.dulces)]
+    soltarItem("dulce", id, e.x + 1, e.y, (rnd() - 0.5) * 60, -110)
+    if rnd() < 0.7 then soltarItem("moneda", 1, e.x + 2, e.y, (rnd() - 0.5) * 70, -130) end
+    if mult >= 3 then soltarItem("moneda", 1, e.x + 2, e.y, (rnd() - 0.5) * 70, -150) end
+    local premio = dif().premio
+    local r = rnd()
+    if r < premio * 0.8 and not G.sinFin then
+        local l = letraFaltante()
+        if l then soltarItem("letra", l, e.x, e.y, 0, -120) end
+    elseif r < premio * 1.6 then
+        soltarItem("poder", rnd(1, #PODERES), e.x, e.y, 0, -120)
+    end
+end
+
+-- ------------------------------------------------------------------ jugador
+local function velSalto() return 205 + (save.botas - 1) * 18 end
+
+local function reaparecer()
+    j.x, j.y = 12 * T, PISO - j.h
+    j.vx, j.vy = 0, 0
+    j.inv = 2
+    j.dir = 1
+end
+
+local function perderVida()
+    if G.sinFin then
+        G.vidasSF = G.vidasSF - 1
+        if G.vidasSF <= 0 then E.terminarSinFin(); return end
+    else
+        save.vidas = save.vidas - 1
+        if save.vidas <= 0 then
+            save.vidas = 0
+            G.estado = "gameover"; G.menu = 1; G.tFin = 0; G.aviso = nil
+            aireSonando(false)
+            sonar(SFX.danio)
+            return
+        end
+    end
+    j.cor = maxCorazones()
+    -- lo que estaba en el tanque se escapa
+    for k = 1, j.nt do
+        local x, y = lugarAparicion(k + 3)
+        nuevoEnemigo(j.tq[k], x, y)
+    end
+    j.nt = 0
+    reaparecer()
+    avisar("UNA VIDA MENOS!", C.rojo, 1.5)
+end
+
+local function herir()
+    if j.inv > 0 or G.fase ~= "jugando" or G.invencible then return end
+    if (j.estrella or 0) > 0 then return end   -- NUEVO: con la ESTRELLA no te pasa nada
+    if j.escudo then
+        j.escudo = false; j.inv = 1.2
+        explosion(j.x + 4, j.y + 5, 14, C.cian, 60)
+        sonar(SFX.golpe)
+        return
+    end
+    j.cor = j.cor - 1
+    j.inv = 1.6
+    G.sinDanio = false
+    G.temblor = 0.25
+    sonar(SFX.danio)
+    explosion(j.x + 4, j.y + 5, 10, C.rojo, 60)
+    if j.cor <= 0 then perderVida() end
+end
+
+local function disparar()
+    if j.nt <= 0 then return end
+    local b = poolSacar(bolas)
+    if not b then return end
+    local n = min(6, j.nt)
+    local r = 3 + n
+    b.n = n
+    b.w, b.h = 2 * r + 1, 2 * r + 1
+    b.x = j.x + j.w / 2 + j.dir * 6 - b.w / 2
+    b.y = j.y + j.h - b.h
+    b.x = max(T, min(W - T - b.w, b.x))
+    b.vx = j.dir * 165
+    b.vy = -30
+    b.t, b.rebotes, b.kills, b.rot = 0, 0, 0, 0
+    b.maxReb = 2 + save.potencia
+    for k = 1, 6 do b.tipos[k] = j.tq[k] end
+    b.nTipos = j.nt
+    b.extra = false
+    -- NUEVO: BOLA TRIPLE: salen dos bolas mas hacia arriba (no sueltan premios, al jefe le pegan 1)
+    if (j.triple or 0) > 0 then
+        for k = 1, 2 do
+            local b2 = poolSacar(bolas)
+            if b2 then
+                b2.n, b2.w, b2.h, b2.x, b2.y = n, b.w, b.h, b.x, b.y - 2
+                b2.vx = j.dir * 150
+                b2.vy = (k == 1) and -170 or -280
+                b2.t, b2.rebotes, b2.kills, b2.rot = 0, 0, 0, 0
+                b2.maxReb = b.maxReb
+                b2.nTipos = 0
+                b2.extra = true
+            end
+        end
+    end
+    j.nt = 0
+    j.vx = -j.dir * 40
+    sonar(SFX.disparo)
+end
+
+local function usarBomba()
+    if G.estado ~= "juego" or G.fase ~= "jugando" then return end
+    if save.bombas <= 0 then avisar("NO TIENES BOMBAS", C.gris, 1); sonar(SFX.no); return end
+    save.bombas = save.bombas - 1
+    sonar(SFX.boom)
+    G.temblor = 0.4; G.flash = 0.25
+    local cx, cy = j.x + 4, j.y + 5
+    explosion(cx, cy, 40, C.naranja, 120)
+    for _, e in ipairs(enemigos) do
+        if not e.muerto and e.entrando == 0 then
+            local dx, dy = e.x + 5 - cx, e.y + 5 - cy
+            if dx * dx + dy * dy < 55 * 55 then derrotar(e, 1)
+            else e.aturdido = 4; e.succ = max(e.succ, 0.5) end
+        end
+    end
+    if jefe and not jefe.muriendo then
+        local dx, dy = jefe.x + jefe.w / 2 - cx, jefe.y + jefe.h / 2 - cy
+        if dx * dx + dy * dy < 85 * 85 then E.danarJefe(3) end
+    end
+end
+
+-- ------------------------------------------------------------------ NUEVO: armas (L1/R1 elige, X/Y usa)
+function NV.armaAbierta(k)
+    local a = ARMAS[k]
+    return (not a.jefe) or save.jefes[a.jefe] or (save[a.save] or 0) > 0
+end
+
+function NV.cambiarArma(d)
+    local k = save.arma or 1
+    for _ = 1, #ARMAS do
+        k = (k - 1 + d) % #ARMAS + 1
+        if NV.armaAbierta(k) then break end
+    end
+    save.arma = k
+    sonar(SFX.menu)
+    avisar(ARMAS[k].nombre .. ": " .. (save[ARMAS[k].save] or 0), C.cian, 1)
+end
+
+function NV.lanzarMisil(tipo, x, y, vx, vy)
+    local m = poolSacar(misiles)
+    if not m then return end
+    m.tipo, m.x, m.y, m.vx, m.vy, m.t = tipo, x, y, vx, vy, 0
+    if tipo == "cohete" then m.w, m.h = 8, 5 else m.w, m.h = 3, 3 end
+    return m
+end
+
+function NV.usarArma()
+    if G.estado ~= "juego" or G.fase ~= "jugando" then return end
+    local a = ARMAS[save.arma or 1] or ARMAS[1]
+    if a.save == "bombas" then usarBomba(); return end
+    if (save[a.save] or 0) <= 0 then avisar("NO TIENES " .. a.nombre, C.gris, 1); sonar(SFX.no); return end
+    save[a.save] = save[a.save] - 1
+    if a.save == "cohetes" then
+        local nx, ny = j.x + j.w / 2 + j.dir * 7, j.y + 4
+        NV.lanzarMisil("cohete", nx - 4, ny, j.dir * 175, 0)
+        sonar(SFX.disparo)
+    elseif a.save == "hielos" then
+        G.flash = 0.15
+        sonar(SFX.poder)
+        for _, e in ipairs(enemigos) do
+            if not e.muerto and e.entrando <= 0 then e.aturdido = 6; e.congelado = 6; e.rueda = 0; e.carga = 0 end
+        end
+        if jefe and not jefe.muriendo then jefe.congelado = 3 end
+        explosion(j.x + 4, j.y + 5, 30, C.cian, 110)
+        avisar("CONGELADOS!", C.cian, 1.2)
+    elseif a.save == "drones" then
+        local d = NV.dron
+        d.t, d.x, d.y, d.tDisp = 20, j.x, j.y - 14, 0.5
+        sonar(SFX.poder)
+        avisar("DRON AMIGO!", C.cian, 1.2)
+    elseif a.save == "invencibles" then
+        j.estrella = 8
+        sonar(SFX.vida)
+        avisar("ESTRELLA! NADIE TE PARA", C.rosa, 1.5)
+    end
+end
+
+local function actualizarJugador(dt)
+    local e = G.entrada
+    j.inv = max(0, j.inv - dt)
+    j.turbo = max(0, j.turbo - dt)
+    j.iman = max(0, j.iman - dt)
+    j.bajar = max(0, j.bajar - dt)
+    j.anim = j.anim + dt
+    -- (antes) local vel = j.aspirando and 34 or 64
+    j.triple = max(0, (j.triple or 0) - dt); j.veloz = max(0, (j.veloz or 0) - dt); j.estrella = max(0, (j.estrella or 0) - dt)
+    local vel = (j.aspirando and 34 or 64) * ((j.veloz > 0) and 1.5 or 1)   -- NUEVO: SUPER VELOZ
+    local objetivo = 0
+    if e.izq then objetivo = -vel; j.dir = -1 elseif e.der then objetivo = vel; j.dir = 1 end
+    if MUNDOS[N.mundo].hielo and j.suelo then
+        j.vx = j.vx + (objetivo - j.vx) * min(1, dt * 3.5)
+    elseif j.suelo or objetivo ~= 0 then
+        j.vx = j.vx + (objetivo - j.vx) * min(1, dt * 18)
+    end
+    -- salto: el boton se lee de las dos fuentes (control y teclado) y solo cuenta el borde
+    j.coyote = j.suelo and 0.09 or max(0, j.coyote - dt)
+    if e.salto and not j.saltoAnt then j.buffer = 0.12 end
+    j.buffer = max(0, j.buffer - dt)
+    if j.buffer > 0 then
+        if e.abajo and j.suelo and sobrePlataforma(j) then
+            j.bajar = 0.25; j.y = j.y + 2; j.suelo = false; j.buffer = 0; j.coyote = 0
+        elseif j.coyote > 0 then
+            j.vy = -velSalto(); j.suelo = false; j.coyote = 0; j.buffer = 0
+            sonar(SFX.salto)
+        end
+    end
+    if not e.salto and j.vy < -90 then j.vy = j.vy * 0.82 end   -- salto corto si sueltas A
+    j.saltoAnt = e.salto
+    moverCuerpo(j, dt, gravedad(), j.bajar > 0)
+    -- aspiradora: mantener = aspira, soltar = dispara (cualquier fuente)
+    if j.bloqueoAsp then
+        if not e.aspirar then j.bloqueoAsp = false end
+        j.aspirando = false
+    elseif e.aspirar then
+        j.aspirando = true
+    elseif j.aspirando then
+        j.aspirando = false
+        disparar()
+    end
+    aireSonando(j.aspirando and G.estado == "juego")
+end
+
+-- el chorro de la aspiradora: punta y si un punto esta adentro
+local function boquilla() return j.x + j.w / 2 + j.dir * 7, j.y + 7 end
+local function largoHaz() return (j.turbo > 0) and 58 or 44 end
+local function enHaz(cx, cy, medio)
+    local nx, ny = boquilla()
+    local dx = (cx - nx) * j.dir
+    if dx < -5 or dx > largoHaz() then return false end
+    return abs(cy - ny) < 5 + max(0, dx) * 0.32 + (medio or 0)
+end
+
+-- ------------------------------------------------------------------ NUEVO: como se mueven los enemigos nuevos
+function NV.vuelaNuevo(e, dt, v)
+    if e.tipo == "nube" then
+        -- pasea arriba de lado a lado y te tira gotas si estas abajo
+        e.vx = e.dir * v
+        e.vy = (e.yObj + sin(e.t * 2) * 4 - e.y) * 2
+        e.tDisp = e.tDisp - dt
+        if e.tDisp <= 0 and abs((j.x + j.w / 2) - (e.x + 5)) < 12 and j.y > e.y + 8 then
+            e.tDisp = 1.6 + rnd() * 1.2
+            NV.disparoEnemigo("gota", e.x + 3, e.y + 10, 0, 30, 220)
+        end
+        return true
+    elseif e.tipo == "abeja" then
+        e.tCarga = e.tCarga - dt
+        if e.carga > 0 then          -- se lanza contra ti
+            e.carga = e.carga - dt
+        elseif e.tCarga <= 0.5 then  -- aviso: se queda quieta temblando
+            e.vx, e.vy = e.vx * 0.85, e.vy * 0.85
+            if e.tCarga <= 0 then
+                local dx, dy = (j.x - e.x), (j.y - e.y)
+                local dist = max(1, sqrt(dx * dx + dy * dy))
+                e.vx, e.vy = dx / dist * v * 3.2, dy / dist * v * 3.2
+                e.carga = 0.7
+                e.tCarga = 2.8 + rnd() * 1.5
+            end
+        else                         -- zumba en zigzag arriba de ti
+            local ox, oy = j.x + sin(e.t * 1.3) * 40, j.y - 32
+            e.vx = e.vx + ((ox - e.x) * 1.2 - e.vx) * min(1, dt * 2)
+            e.vy = e.vy + ((oy - e.y) * 1.2 + sin(e.t * 8) * 30 - e.vy) * min(1, dt * 2)
+            local lim = v * 1.5
+            e.vx = max(-lim, min(lim, e.vx)); e.vy = max(-lim, min(lim, e.vy))
+        end
+        return true
+    end
+    return false
+end
+
+function NV.sueloNuevo(e, dt, v)
+    if e.tipo ~= "rana" then return false end
+    -- el SAPO espera y luego salta hacia donde estas
+    e.vx = 0
+    e.tSalto = e.tSalto - dt
+    if e.tSalto <= 0 then
+        e.dir = (j.x > e.x) and 1 or -1
+        e.vy = -velSalto() * ((j.y < e.y - 12) and 1.08 or 0.7)
+        e.vx = e.dir * v * 2.2
+        e.tSalto = 1.1 + rnd() * 0.8
+    end
+    return true
+end
+
+function NV.sueloExtra(e, dt, v)
+    if e.tipo == "erizo" then
+        if e.rueda > 0 then
+            e.vx = e.dir * v * 3
+        else
+            e.tDisp = e.tDisp - dt
+            if e.tDisp <= 0 and abs(j.y - e.y) < 14 then
+                e.tDisp = 3 + rnd() * 2
+                e.rueda = 1.6
+                e.dir = (j.x > e.x) and 1 or -1
+                flotar("!", e.x + 3, e.y - 6, C.naranja)
+            end
+        end
+    elseif e.tipo == "escudito" then
+        e.tDisp = e.tDisp - dt
+        if e.tDisp <= 0 then
+            e.tDisp = 1.2
+            if abs(j.y - e.y) < 14 then e.dir = (j.x > e.x) and 1 or -1; e.vx = e.dir * v end
+        end
+    end
+end
+
+-- ------------------------------------------------------------------ enemigos
+local function actualizarEnemigo(e, dt)
+    local d = ENEMIGOS[e.tipo]
+    e.t = e.t + dt
+    if e.aparece > 0 then
+        e.aparece = e.aparece - dt
+        if not d.vuela then moverCuerpo(e, dt, gravedad(), false) end
+        return
+    end
+    if e.entrando > 0 then   -- volando hacia la boquilla
+        local nx, ny = boquilla()
+        local k = min(1, dt * 18)
+        e.x = e.x + (nx - 5 - e.x) * k
+        e.y = e.y + (ny - 5 - e.y) * k
+        e.entrando = e.entrando - dt
+        if e.entrando <= 0 then
+            e.muerto = true; e.capturado = true
+            j.enCamino = max(0, j.enCamino - 1)
+            j.nt = j.nt + 1
+            j.tq[j.nt] = e.tipo
+            G.capturas = G.capturas + 1
+            sonar(SFX.captura)
+            flotar("TANQUE " .. j.nt .. "/" .. capacidad(), j.x - 6, j.y - 8, C.cian)
+        end
+        return
+    end
+    e.vida = e.vida + dt
+    if not e.enojado and e.vida > dif().enojo and not G.sinFin then
+        e.enojado = true
+        flotar("GRR!", e.x - 2, e.y - 6, C.rojo)
+    elseif G.sinFin and not e.enojado and e.vida > dif().enojo - min(12, G.ola) then
+        e.enojado = true
+    end
+    e.aturdido = max(0, e.aturdido - dt)
+    -- NUEVO: congelado (solo se ve) y el ERIZO hecho bola (asi no se puede aspirar)
+    e.congelado = max(0, e.congelado - dt)
+    e.rueda = (e.aturdido > 0) and 0 or max(0, e.rueda - dt)
+    -- la aspiradora
+    e.enHaz = false
+    -- (antes) if j.aspirando and enHaz(e.x + 5, e.y + 5, 5) then
+    if j.aspirando and enHaz(e.x + 5, e.y + 5, 5) and e.rueda <= 0 then
+        e.enHaz = true
+        local fuerza = (1.5 + 0.35 * (save.motor - 1)) * ((j.turbo > 0) and 1.8 or 1) / d.peso
+        if e.enojado then fuerza = fuerza * 0.75 end
+        if e.aturdido > 0 then fuerza = fuerza * 2 end
+        -- NUEVO: el ESCUDITO se tapa con su escudo si te mira
+        if e.tipo == "escudito" and e.aturdido <= 0 and e.dir == ((j.x > e.x) and 1 or -1) then fuerza = fuerza * 0.3 end
+        e.succ = min(1, e.succ + fuerza * dt)
+        local nx, ny = boquilla()
+        local jalon = 18 + 50 * e.succ
+        local dx, dy = nx - (e.x + 5), ny - (e.y + 5)
+        local dist = max(1, sqrt(dx * dx + dy * dy))
+        e.x = e.x + dx / dist * jalon * dt
+        if d.vuela then e.y = e.y + dy / dist * jalon * dt end
+        -- cuenta tambien los que ya van volando hacia la boquilla
+        if e.succ >= 1 and j.nt + j.enCamino < capacidad() then
+            e.entrando = 0.14
+            j.enCamino = j.enCamino + 1
+            return
+        end
+    else
+        e.succ = max(0, e.succ - dt * 0.7)
+    end
+    local quieto = e.enHaz or e.aturdido > 0
+    local v = d.vel * dif().vel * (e.enojado and 1.6 or 1) * (G.sinFin and (1 + min(0.6, G.ola * 0.03)) or 1)
+    if d.vuela then
+        if quieto then e.vx, e.vy = e.vx * 0.9, e.vy * 0.9
+        elseif e.tipo == "fantasmita" then
+            local dx, dy = (j.x - e.x), (j.y - e.y)
+            local dist = max(1, sqrt(dx * dx + dy * dy))
+            e.vx = e.vx + (dx / dist * v - e.vx) * min(1, dt * 1.5)
+            e.vy = e.vy + (dy / dist * v + sin(e.t * 3) * 14 - e.vy) * min(1, dt * 1.5)
+        elseif NV.vuelaNuevo(e, dt, v) then   -- NUEVO: NUBE GRUNONA y ABEJA
+        else   -- globo: rebota por toda la pantalla
+            if abs(e.vx) < 5 then e.vx = e.dir * v end
+            if abs(e.vy) < 5 then e.vy = v * 0.8 end
+            e.vx = (e.vx > 0) and v or -v
+            e.vy = (e.vy > 0) and v * 0.8 or -v * 0.8
+        end
+        e.x = e.x + e.vx * dt
+        e.y = e.y + e.vy * dt
+        if e.x < T then e.x = T; e.vx = abs(e.vx); e.dir = 1 end
+        if e.x + e.w > W - T then e.x = W - T - e.w; e.vx = -abs(e.vx); e.dir = -1 end
+        if e.y < OY + 2 then e.y = OY + 2; e.vy = abs(e.vy) end
+        if e.y + e.h > PISO then e.y = PISO - e.h; e.vy = -abs(e.vy) end
+        if e.vx ~= 0 then e.dir = (e.vx > 0) and 1 or -1 end
+    else
+        e.bajar = max(0, e.bajar - dt)
+        if quieto then
+            e.vx = e.vx * 0.8
+        elseif e.suelo then
+            if e.tipo == "gelatina" then
+                -- da saltitos
+                e.vx = 0
+                e.tSalto = e.tSalto - dt
+                if e.tSalto <= 0 then
+                    if not hayPisoAdelante(e, e.dir) and rnd() < 0.7 then e.dir = -e.dir end
+                    if rnd() < 0.18 then e.vy = -velSalto() * 1.02 else e.vy = -110 end
+                    e.vx = e.dir * v * 1.6
+                    e.tSalto = 0.5 + rnd() * 0.6
+                end
+            elseif NV.sueloNuevo(e, dt, v) then   -- NUEVO: el SAPO salta hacia ti
+            else
+                e.vx = e.dir * v
+                if not hayPisoAdelante(e, e.dir) and rnd() < 0.85 then e.dir = -e.dir; e.vx = e.dir * v end
+                e.tSalto = e.tSalto - dt
+                if e.tSalto <= 0 then
+                    e.tSalto = 2 + rnd() * 3
+                    if j.y < e.y - 12 or rnd() < 0.3 then e.vy = -velSalto() * 1.02
+                    elseif sobrePlataforma(e) and j.y > e.y + 12 then e.bajar = 0.25; e.y = e.y + 2 end
+                end
+            end
+            -- el robot loco avienta chispas si estas en su piso (desde la SELVA)
+            if e.tipo == "robot" and N.mundo >= 3 then
+                e.tDisp = e.tDisp - dt
+                if e.tDisp <= 0 and abs(j.y - e.y) < 10 then
+                    e.tDisp = 3 + rnd() * 2
+                    local b = poolSacar(balas)
+                    if b then
+                        b.tipo, b.x, b.y, b.w, b.h = "chispaE", e.x + 3, e.y + 3, 5, 5
+                        b.vx = ((j.x > e.x) and 1 or -1) * 80; b.vy = 0; b.grav = 0; b.t = 0; b.rueda = false
+                        e.dir = (j.x > e.x) and 1 or -1
+                        sonar(SFX.bala)
+                    end
+                end
+            end
+            NV.sueloExtra(e, dt, v)   -- NUEVO: ERIZO rueda, ESCUDITO voltea a verte
+        end
+        local choco = moverCuerpo(e, dt, gravedad(), e.bajar > 0)
+        if choco then e.dir = -e.dir; e.vx = -e.vx end
+    end
+    -- tocar al jugador
+    if (j.estrella or 0) > 0 and toca(e, j) then derrotar(e, 2); return end   -- NUEVO: ESTRELLA
+    if e.succ < 0.25 and e.aturdido <= 0 and toca(e, j) then herir() end
+end
+
+-- ------------------------------------------------------------------ bolas
+local function reventarBola(b)
+    local cx, cy = b.x + b.w / 2, b.y + b.h / 2
+    explosion(cx, cy, 18, C.cian, 80)
+    sonar(SFX.golpe)
+    for k = 1, b.nTipos do
+        b.kills = b.kills + 1
+        local d = ENEMIGOS[b.tipos[k]]
+        puntos(d.puntos, nil)
+        G.vencidos = G.vencidos + 1
+        local m = MUNDOS[N.mundo]
+        soltarItem("dulce", m.dulces[rnd(1, #m.dulces)], cx - 4, cy - 4, (rnd() - 0.5) * 100, -140)
+        if rnd() < 0.6 then soltarItem("moneda", 1, cx - 3, cy - 3, (rnd() - 0.5) * 100, -150) end
+        local r = rnd()
+        if r < dif().premio * 0.6 and not G.sinFin then
+            local l = letraFaltante()
+            if l then soltarItem("letra", l, cx - 5, cy - 5, (rnd() - 0.5) * 60, -130) end
+        elseif r < dif().premio * 1.2 then
+            soltarItem("poder", rnd(1, #PODERES), cx - 5, cy - 5, (rnd() - 0.5) * 60, -130)
+        end
+    end
+    b.nTipos = 0
+    if b.kills >= 2 then
+        G.mejorCombo = max(G.mejorCombo, b.kills)
+        flotar(numTxt("combo" .. min(b.kills, 12), b.kills, "COMBO x"), cx - 18, cy - 14, C.amarillo)
+        puntos(250 * b.kills * (b.kills - 1), nil)
+        sonar(SFX.combo)
+    end
+end
+
+local function actualizarBolas(dt)
+    local i = 1
+    while i <= bolas.n do
+        local b = bolas[i]
+        b.t = b.t + dt
+        b.rot = b.rot + b.vx * dt * 0.15
+        local choco = moverCuerpo(b, dt, gravedad(), false)
+        if choco then
+            b.vx = -b.vx; b.rebotes = b.rebotes + 1
+            explosion(b.x + b.w / 2, b.y + b.h / 2, 4, C.blanco, 40)
+        end
+        local fin = b.rebotes > b.maxReb or b.t > 6
+        -- tumbar enemigos en el camino
+        for _, e in ipairs(enemigos) do
+            if not e.muerto and e.entrando <= 0 and e.aparece <= 0 and toca(b, e) then
+                b.kills = b.kills + 1
+                derrotar(e, b.kills)
+                if b.kills >= 2 then sonar(SFX.combo) else sonar(SFX.golpe) end
+            end
+        end
+        if jefe and not jefe.muriendo and jefe.inv <= 0 and not jefe.escondido and toca(b, jefe) then
+            -- (antes) E.danarJefe(b.n + save.potencia - 1)
+            E.danarJefe(b.extra and 1 or (b.n + save.potencia - 1))   -- NUEVO: las bolas extra de la TRIPLE pegan 1
+            fin = true
+        end
+        if fin then
+            reventarBola(b)
+            poolQuitar(bolas, i)
+        else
+            i = i + 1
+        end
+    end
+end
+
+-- ------------------------------------------------------------------ objetos
+local function recoger(it)
+    if it.clase == "dulce" then
+        puntos(DULCES[it.id].pts, it.x, it.y - 6, C.rosa)
+        sonar(SFX.dulce)
+        if rnd() < 0.35 then save.monedas = save.monedas + 1; G.monedasEtapa = G.monedasEtapa + 1 end
+    elseif it.clase == "moneda" then
+        save.monedas = save.monedas + 1; G.monedasEtapa = G.monedasEtapa + 1
+        sonar(SFX.moneda)
+    elseif it.clase == "letra" then
+        save.letras[it.id] = true
+        sonar(SFX.letra)
+        flotar(PALABRA[it.id] .. "!", it.x, it.y - 6, C.amarillo)
+        if not letraFaltante() then
+            save.letras = {}
+            save.vidas = min(9, save.vidas + 1)
+            avisar("SUPER! VIDA EXTRA!", C.amarillo, 2.5)
+            sonar(SFX.vida)
+        end
+    elseif it.clase == "poder" then
+        local p = PODERES[it.id]
+        if p == "turbo" then j.turbo = 12
+        elseif p == "tanque" then j.tanqueGrande = true
+        elseif p == "escudo" then j.escudo = true
+        elseif p == "iman" then j.iman = 15
+        elseif p == "bomba" then save.bombas = min(9, save.bombas + 1)
+        elseif p == "corazon" then j.cor = min(maxCorazones(), j.cor + 1)
+        -- NUEVOS poderes
+        elseif p == "triple" then j.triple = 15
+        elseif p == "veloz" then j.veloz = 12
+        elseif p == "cohete" then save.cohetes = min(9, save.cohetes + 1) end
+        avisar(NOMBRE_PODER[p], C.cian, 1.6)
+        sonar(SFX.poder)
+        G.poderes = G.poderes + 1
+    end
+end
+
+local function actualizarItems(dt)
+    local radio = 10 + (save.iman - 1) * 8 + ((j.iman > 0) and 60 or 0)
+    local jx, jy = j.x + j.w / 2, j.y + j.h / 2
+    local i = 1
+    while i <= items.n do
+        local it = items[i]
+        it.t = it.t + dt
+        local cx, cy = it.x + it.w / 2, it.y + it.h / 2
+        local dx, dy = jx - cx, jy - cy
+        local d2 = dx * dx + dy * dy
+        local jala = d2 < radio * radio or (j.aspirando and enHaz(cx, cy, 4)) or G.fase == "limpio" and G.tFase > 1.2
+        if jala and it.t > 0.25 then
+            local dist = max(1, sqrt(d2))
+            local v = 150
+            it.x = it.x + dx / dist * v * dt
+            it.y = it.y + dy / dist * v * dt
+            it.vy = 0
+        elseif it.clase == "poder" or it.clase == "letra" then
+            -- las burbujas flotan despacio
+            it.vy = min(it.vy + 200 * dt, 18)
+            it.x = it.x + it.vx * dt; it.vx = it.vx * (1 - dt)
+            it.y = it.y + it.vy * dt
+            if it.y + it.h > PISO then it.y = PISO - it.h; it.vy = 0 end
+            it.x = max(T, min(W - T - it.w, it.x))
+        else
+            moverCuerpo(it, dt, gravedad(), false)
+            if it.suelo then it.vx = it.vx * 0.8 end
+        end
+        local limite = (it.clase == "moneda" or it.clase == "dulce") and 12 or 16
+        if toca(it, j) and it.t > 0.2 then
+            recoger(it)
+            poolQuitar(items, i)
+        elseif it.t > limite then
+            poolQuitar(items, i)
+        else
+            i = i + 1
+        end
+    end
+end
+
+-- ------------------------------------------------------------------ balas de jefes y robots
+local function actualizarBalas(dt)
+    local i = 1
+    while i <= balas.n do
+        local b = balas[i]
+        b.t = b.t + dt
+        local quitar = false
+        if b.rueda then
+            local choco = moverCuerpo(b, dt, gravedad(), true)
+            if choco then quitar = true end
+        else
+            b.vy = b.vy + b.grav * dt
+            b.x = b.x + b.vx * dt
+            b.y = b.y + b.vy * dt
+            if b.y + b.h >= PISO and b.vy > 0 then quitar = true; explosion(b.x + 2, PISO - 1, 5, C.naranja, 30) end
+            if b.x < T or b.x + b.w > W - T then quitar = true end
+        end
+        if b.t > 7 then quitar = true end
+        if not quitar and toca(b, j) then herir(); quitar = true end
+        if quitar then poolQuitar(balas, i) else i = i + 1 end
+    end
+end
+local function bala(tipo, x, y, vx, vy, grav, rueda)
+    local b = poolSacar(balas)
+    if not b then return end
+    local s = Arte.s[tipo]
+    b.tipo, b.x, b.y, b.vx, b.vy, b.grav, b.rueda, b.t = tipo, x, y, vx, vy, grav or 0, rueda or false, 0
+    b.w, b.h = s.w - 2, s.h - 2
+    return b
+end
+
+-- ------------------------------------------------------------------ NUEVO: cohetes, chispas del dron y el dron
+function NV.actualizarMisiles(dt)
+    local i = 1
+    while i <= misiles.n do
+        local m = misiles[i]
+        m.t = m.t + dt
+        m.x = m.x + m.vx * dt
+        m.y = m.y + m.vy * dt
+        local quitar = m.x < T - 2 or m.x + m.w > W - T + 2 or m.y < OY or m.y > PISO or m.t > 3
+        if m.tipo == "cohete" and floor(m.t * 30) % 2 == 0 then
+            particula(m.x + ((m.vx > 0) and 0 or m.w), m.y + 2, -m.vx * 0.2, (rnd() - 0.5) * 20, 0.25, C.naranja, 0, 1)
+        end
+        if not quitar then
+            for _, e in ipairs(enemigos) do
+                if not e.muerto and e.entrando <= 0 and e.aparece <= 0 and toca(m, e) then
+                    if m.tipo == "cohete" then
+                        derrotar(e, 1); sonar(SFX.boom); explosion(m.x + 4, m.y + 2, 16, C.naranja, 80)
+                    else
+                        e.aturdido = max(e.aturdido, 3); e.rueda = 0; e.carga = 0
+                        explosion(m.x + 1, m.y + 1, 5, C.cian, 40)
+                    end
+                    quitar = true
+                    break
+                end
+            end
+        end
+        if not quitar and m.tipo == "cohete" and jefe and not jefe.muriendo and not jefe.entrando and not jefe.escondido and toca(m, jefe) then
+            E.danarJefe(3); explosion(m.x + 4, m.y + 2, 16, C.naranja, 80)
+            quitar = true
+        end
+        if quitar then poolQuitar(misiles, i) else i = i + 1 end
+    end
+end
+
+function NV.actualizarDron(dt)
+    local d = NV.dron
+    if d.t <= 0 then return end
+    d.t = d.t - dt
+    local ox, oy = j.x + j.w / 2 - j.dir * 10 - 5, j.y - 16 + sin(tiempo * 4) * 2
+    d.x = d.x + (ox - d.x) * min(1, dt * 4)
+    d.y = d.y + (oy - d.y) * min(1, dt * 4)
+    d.tDisp = d.tDisp - dt
+    if d.tDisp <= 0 then
+        d.tDisp = 0.9
+        -- busca al enemigo mas cercano
+        local mejor, md = nil, 80 * 80
+        for _, e in ipairs(enemigos) do
+            if not e.muerto and e.entrando <= 0 and e.aparece <= 0 and e.aturdido <= 0 then
+                local dx, dy = e.x + 5 - (d.x + 5), e.y + 5 - (d.y + 3)
+                local d2 = dx * dx + dy * dy
+                if d2 < md then mejor, md = e, d2 end
+            end
+        end
+        if mejor then
+            local dx, dy = mejor.x + 5 - (d.x + 5), mejor.y + 5 - (d.y + 3)
+            local dist = max(1, sqrt(dx * dx + dy * dy))
+            NV.lanzarMisil("perdigon", d.x + 4, d.y + 3, dx / dist * 150, dy / dist * 150)
+            sonar(SFX.bala)
+        end
+    end
+end
+
+-- ------------------------------------------------------------------ particulas
+local function actualizarParticulas(dt)
+    local i = 1
+    while i <= parts.n do
+        local p = parts[i]
+        p.vida = p.vida - dt
+        if p.vida <= 0 then poolQuitar(parts, i)
+        else
+            if p.haciaX then
+                local k = min(1, dt * 10)
+                p.x = p.x + (p.haciaX - p.x) * k
+                p.y = p.y + (p.haciaY - p.y) * k
+            else
+                p.vy = p.vy + p.grav * dt
+                p.x = p.x + p.vx * dt; p.y = p.y + p.vy * dt
+            end
+            i = i + 1
+        end
+    end
+    i = 1
+    while i <= flotantes.n do
+        local f = flotantes[i]
+        f.t = f.t - dt
+        f.y = f.y - 14 * dt
+        if f.t <= 0 then poolQuitar(flotantes, i) else i = i + 1 end
+    end
+end
+
+-- =====================================================================
+-- JEFES (uno al final de cada mundo)
+-- =====================================================================
+local JEFES = {
+    {nombre = "BASURON",      hp = 12, minion = {"gelatina", "bicho"}},
+    {nombre = "PULPOTE",      hp = 14, minion = {"bicho", "globo"}},
+    {nombre = "FLOR TRAGONA", hp = 16, minion = {"bicho", "gelatina"}},
+    {nombre = "CONGELOTE",    hp = 18, minion = {"globo", "gelatina"}},
+    {nombre = "DRAGON MAGMA", hp = 20, minion = {"fantasmita", "bicho"}},
+    {nombre = "OVNI SUPREMO", hp = 22, minion = {"robot", "fantasmita"}},
+    {nombre = "REY TRUENO",   hp = 24, minion = {"nube", "abeja", "erizo"}},   -- NUEVO
+}
+local FLOR_X = {20, 84, 148}
+
+function E.nuevoJefe(m)
+    local tam = Arte.TAM_JEFE[m]
+    local b = {tipo = m, w = tam[1], h = tam[2], t = 0, anim = 0, inv = 0, dir = -1, vx = 0, vy = 0,
+        est = "inicio", timer = 3, timer2 = 0, tDisp = 2, tMin = 1.5, escondido = false, escalaY = 1, pos = 2}
+    b.hpMax = max(6, floor(JEFES[m].hp * dif().jefeHp + 0.5))
+    b.hp = b.hpMax
+    b.x = W / 2 - b.w / 2
+    b.y = OY - b.h
+    -- (antes) local volador = (m == 2 or m == 5 or m == 6)
+    local volador = (m == 2 or m == 5 or m == 6 or m == 7)
+    G.jefeAntes = save.jefes[m] and true or false   -- NUEVO: para regalar el arma nueva la primera vez
+    b.yEntrada = volador and 26 or (PISO - b.h)
+    b.entrando = true
+    if m == 3 then b.x = FLOR_X[2] + 15 - b.w / 2 end
+    return b
+end
+
+local function cxJefe(b) return b.x + b.w / 2 end
+local function hacia(v, obj, paso) if v < obj then return min(obj, v + paso) else return max(obj, v - paso) end end
+
+local COMPORTA = {}
+COMPORTA[1] = function(b, dt, f2)   -- BASURON: camina, salta y suelta latas
+    if b.est == "salta" then
+        b.vy = b.vy + 600 * dt
+        b.y = b.y + b.vy * dt
+        b.x = b.x + b.vx * dt * 1.4
+        if b.y >= PISO - b.h then
+            b.y = PISO - b.h; b.est = "camina"
+            G.temblor = 0.3; sonar(SFX.boom)
+            explosion(cxJefe(b), PISO - 1, 12, C.gris, 60)
+            local haciaJ = (j.x > cxJefe(b)) and 1 or -1
+            bala("lata", cxJefe(b) - 3, PISO - 8, haciaJ * 70, -60, 0, true)
+            if f2 then bala("lata", cxJefe(b) - 3, PISO - 8, -haciaJ * 70, -60, 0, true) end
+        end
+    else
+        b.est = "camina"
+        b.vx = b.dir * (f2 and 44 or 28) * dif().vel
+        b.x = b.x + b.vx * dt
+        b.timer = b.timer - dt
+        if b.timer <= 0 then
+            b.timer = f2 and 2.5 or 3.6
+            b.est = "salta"; b.vy = -230
+            b.dir = (j.x > cxJefe(b)) and 1 or -1
+            b.vx = b.dir * 40
+        end
+    end
+    if b.x < T then b.x = T; b.dir = 1 end
+    if b.x + b.w > W - T then b.x = W - T - b.w; b.dir = -1 end
+end
+COMPORTA[2] = function(b, dt, f2)   -- PULPOTE: flota, tira tinta y baja a pelear
+    if b.est == "baja" then
+        b.y = hacia(b.y, PISO - b.h, 80 * dt)
+        b.x = hacia(b.x, j.x - b.w / 2, 22 * dt)
+        if b.y >= PISO - b.h then
+            b.timer2 = b.timer2 - dt
+            if b.timer2 <= 0 then b.est = "sube" end
+        end
+    elseif b.est == "sube" then
+        b.y = hacia(b.y, 26, 70 * dt)
+        if b.y <= 26 then b.est = "arriba"; b.timer = f2 and 5 or 6.5 end
+    else
+        b.est = "arriba"
+        local obj = W / 2 - b.w / 2 + sin(b.t * 0.8) * 62
+        b.x = hacia(b.x, obj, 60 * dt)
+        b.y = hacia(b.y, 26, 40 * dt)
+        b.tDisp = b.tDisp - dt
+        if b.tDisp <= 0 then
+            b.tDisp = f2 and 1.2 or 1.8
+            bala("tinta", cxJefe(b) - 2, b.y + b.h - 4, (j.x - cxJefe(b)) * 0.35, 20, 200)
+            sonar(SFX.bala)
+        end
+        b.timer = b.timer - dt
+        if b.timer <= 0 then b.est = "baja"; b.timer2 = 3.8 end
+    end
+    b.x = max(T, min(W - T - b.w, b.x))
+end
+COMPORTA[3] = function(b, dt, f2)   -- FLOR TRAGONA: escupe semillas y cambia de lugar bajo tierra
+    if b.est == "hunde" then
+        b.escalaY = max(0, b.escalaY - dt * 2)
+        if b.escalaY <= 0.3 then b.escondido = true end
+        if b.escalaY <= 0 then
+            local nueva = b.pos
+            while nueva == b.pos do nueva = rnd(1, 3) end
+            b.pos = nueva
+            b.x = FLOR_X[nueva] + 15 - b.w / 2
+            b.est = "sale"
+        end
+    elseif b.est == "sale" then
+        b.escalaY = min(1, b.escalaY + dt * 2)
+        if b.escalaY > 0.3 then b.escondido = false end
+        if b.escalaY >= 1 then b.est = "planta"; b.timer = f2 and 4.5 or 6 end
+    else
+        b.est = "planta"
+        b.y = PISO - b.h
+        b.tDisp = b.tDisp - dt
+        if b.tDisp <= 0 then
+            b.tDisp = f2 and 1.4 or 2
+            local d = (j.x > cxJefe(b)) and 1 or -1
+            for k = -1, 1 do bala("semilla", cxJefe(b) - 2, b.y + 6, d * 50 + k * 38, -200 - abs(k) * 20, 330) end
+            sonar(SFX.bala)
+        end
+        b.timer = b.timer - dt
+        if b.timer <= 0 then b.est = "hunde"; sonar(SFX.golpe) end
+    end
+end
+COMPORTA[4] = function(b, dt, f2)   -- CONGELOTE: resbala y rueda bolas de nieve
+    b.y = PISO - b.h
+    local obj = ((j.x > cxJefe(b)) and 1 or -1) * (f2 and 26 or 18) * dif().vel
+    b.vx = b.vx + (obj - b.vx) * min(1, dt * 1.2)
+    b.x = b.x + b.vx * dt
+    if b.x < T then b.x = T; b.vx = abs(b.vx) end
+    if b.x + b.w > W - T then b.x = W - T - b.w; b.vx = -abs(b.vx) end
+    b.timer = b.timer - dt
+    if b.timer <= 0 then
+        b.timer = f2 and 2.3 or 3.2
+        local d = (j.x > cxJefe(b)) and 1 or -1
+        bala("nieve", cxJefe(b) + d * (b.w / 2) - 4, PISO - 9, d * 72, 0, 0, true)
+        if f2 then b.timer2 = 0.6 end
+        sonar(SFX.bala)
+    end
+    if b.timer2 > 0 then
+        b.timer2 = b.timer2 - dt
+        if b.timer2 <= 0 then
+            local d = (j.x > cxJefe(b)) and 1 or -1
+            bala("nieve", cxJefe(b) + d * (b.w / 2) - 4, PISO - 9, d * 90, 0, 0, true)
+        end
+    end
+end
+COMPORTA[5] = function(b, dt, f2)   -- DRAGON MAGMA: vuela, suelta fuego y barre el piso
+    if b.est == "picada" then
+        local lado = (b.dir > 0) and T + 2 or (W - T - 2 - b.w)
+        b.x = hacia(b.x, lado, 110 * dt)
+        b.y = hacia(b.y, PISO - b.h, 100 * dt)
+        if b.x == lado and b.y >= PISO - b.h then b.est = "barre" end
+    elseif b.est == "barre" then
+        b.x = b.x + b.dir * (f2 and 75 or 62) * dif().vel * dt
+        if b.x < T or b.x + b.w > W - T then
+            b.x = max(T, min(W - T - b.w, b.x))
+            b.est = "sube"
+        end
+    elseif b.est == "sube" then
+        b.y = hacia(b.y, 26, 70 * dt)
+        if b.y <= 26 then b.est = "vuela"; b.timer = f2 and 6 or 8 end
+    else
+        b.est = "vuela"
+        local obj = W / 2 - b.w / 2 + sin(b.t * 0.7) * 66
+        b.x = hacia(b.x, obj, 70 * dt)
+        b.y = hacia(b.y, 26 + sin(b.t * 1.4) * 8, 40 * dt)
+        b.tDisp = b.tDisp - dt
+        if b.tDisp <= 0 then
+            b.tDisp = f2 and 1.1 or 1.6
+            bala("fuego", cxJefe(b) - 2, b.y + b.h - 4, 0, 40, 160)
+            sonar(SFX.bala)
+        end
+        b.timer = b.timer - dt
+        if b.timer <= 0 then b.est = "picada"; b.dir = (b.x + b.w / 2 < W / 2) and 1 or -1 end
+    end
+    if b.est == "barre" then b.flip = b.dir < 0 else b.flip = (j.x < b.x) end
+end
+COMPORTA[6] = function(b, dt, f2)   -- OVNI SUPREMO: rayos desde arriba y baja a recoger
+    if b.est == "baja" then
+        b.y = hacia(b.y, PISO - b.h - 1, 75 * dt)
+        b.x = hacia(b.x, j.x - b.w / 2, 20 * dt)
+        if b.y >= PISO - b.h - 1 then
+            b.timer2 = b.timer2 - dt
+            if b.timer2 <= 0 then b.est = "sube" end
+        end
+    elseif b.est == "sube" then
+        b.y = hacia(b.y, 24, 70 * dt)
+        if b.y <= 24 then b.est = "flota"; b.timer = f2 and 5.5 or 7 end
+    else
+        b.est = "flota"
+        b.x = hacia(b.x, j.x - b.w / 2, (f2 and 50 or 35) * dt)
+        b.y = hacia(b.y, 24, 40 * dt)
+        b.tDisp = b.tDisp - dt
+        if b.tDisp <= 0 then
+            b.tDisp = f2 and 1.0 or 1.5
+            bala("laser", cxJefe(b) - 1, b.y + b.h, 0, 140, 0)
+            if f2 then
+                bala("laser", cxJefe(b) - 12, b.y + b.h - 2, -25, 130, 0)
+                bala("laser", cxJefe(b) + 10, b.y + b.h - 2, 25, 130, 0)
+            end
+            sonar(SFX.bala)
+        end
+        b.timer = b.timer - dt
+        if b.timer <= 0 then b.est = "baja"; b.timer2 = 3.6 end
+    end
+    b.x = max(T, min(W - T - b.w, b.x))
+end
+
+COMPORTA[7] = function(b, dt, f2)   -- NUEVO: REY TRUENO: lluvia, rayos donde estas y baja a aplastar
+    if b.est == "baja" then
+        b.y = hacia(b.y, PISO - b.h, 85 * dt)
+        b.x = hacia(b.x, j.x + j.w / 2 - b.w / 2, (f2 and 34 or 24) * dt)
+        if b.y >= PISO - b.h then
+            if not b.piso then b.piso = true; G.temblor = 0.3; sonar(SFX.boom); explosion(cxJefe(b), PISO - 1, 14, C.blanco, 70) end
+            b.timer2 = b.timer2 - dt
+            if b.timer2 <= 0 then b.est = "sube" end
+        end
+    elseif b.est == "sube" then
+        b.piso = false
+        b.y = hacia(b.y, 24, 70 * dt)
+        if b.y <= 24 then b.est = "arriba"; b.timer = f2 and 5 or 6.5 end
+    else
+        b.est = "arriba"
+        local obj = W / 2 - b.w / 2 + sin(b.t * 0.9) * 62
+        b.x = hacia(b.x, obj, 60 * dt)
+        b.y = hacia(b.y, 24 + sin(b.t * 2) * 3, 40 * dt)
+        b.tDisp = b.tDisp - dt
+        if b.tDisp <= 0 then
+            b.tDisp = f2 and 0.9 or 1.3
+            bala("gota", b.x + 6 + rnd() * (b.w - 12), b.y + b.h - 4, 0, 30, 220)
+            sonar(SFX.bala)
+            b.cuenta = (b.cuenta or 0) + 1
+            if b.cuenta >= (f2 and 2 or 3) then b.cuenta = 0; b.aviso = 0.7 end
+        end
+        if b.aviso and b.aviso > 0 then   -- brilla y luego suelta el rayo
+            b.aviso = b.aviso - dt
+            if b.aviso <= 0 then
+                bala("rayo", cxJefe(b) - 2, b.y + b.h - 2, 0, 190, 0)
+                if f2 then
+                    bala("rayo", cxJefe(b) - 14, b.y + b.h - 4, -40, 180, 0)
+                    bala("rayo", cxJefe(b) + 10, b.y + b.h - 4, 40, 180, 0)
+                end
+                sonar(SFX.boom); G.flash = 0.08
+            end
+        end
+        b.timer = b.timer - dt
+        if b.timer <= 0 then b.est = "baja"; b.timer2 = 3.6; b.aviso = 0 end
+    end
+    b.x = max(T, min(W - T - b.w, b.x))
+end
+
+local function enemigosVivos()
+    local n = 0
+    for _, e in ipairs(enemigos) do if not e.muerto then n = n + 1 end end
+    return n
+end
+
+function E.danarJefe(n)
+    local b = jefe
+    if not b or b.muriendo then return end
+    b.hp = b.hp - n
+    b.inv = 0.45
+    G.temblor = 0.2
+    sonar(SFX.jefeGolpe)
+    explosion(cxJefe(b), b.y + b.h / 2, 16, C.amarillo, 90)
+    flotar(numTxt("dj" .. n, n, "-"), cxJefe(b) - 4, b.y - 6, C.rojo)
+    puntos(100 * n, nil)
+    if b.hp <= 0 then
+        b.hp = 0
+        b.muriendo = 2.2
+        puntos(5000, cxJefe(b) - 10, b.y)
+        for _, e in ipairs(enemigos) do if not e.muerto and e.entrando <= 0 then derrotar(e, 1) end end
+        poolVaciar(balas)
+        save.jefes[N.mundo] = true
+        for k = 1, 10 do soltarItem("moneda", 1, cxJefe(b) - 3, b.y + b.h / 2, (rnd() - 0.5) * 160, -120 - rnd() * 80) end
+    end
+end
+
+function E.actualizarJefe(dt)
+    local b = jefe
+    b.t = b.t + dt; b.anim = b.anim + dt
+    b.inv = max(0, b.inv - dt)
+    if b.entrando then
+        b.y = b.y + 70 * dt
+        if b.y >= b.yEntrada then b.y = b.yEntrada; b.entrando = false; G.temblor = 0.3; sonar(SFX.boom) end
+        return
+    end
+    if b.muriendo then
+        b.muriendo = b.muriendo - dt
+        if rnd() < 0.4 then explosion(b.x + rnd() * b.w, b.y + rnd() * b.h, 6, (rnd() < 0.5) and C.naranja or C.amarillo, 80) end
+        if floor(b.muriendo * 10) % 4 == 0 then G.temblor = 0.1 end
+        if b.muriendo <= 0 then
+            explosion(cxJefe(b), b.y + b.h / 2, 50, C.blanco, 140)
+            sonar(SFX.boom)
+            jefe = nil
+        end
+        return
+    end
+    local f2 = b.hp <= b.hpMax / 2
+    -- NUEVO: el CONGELADOR tambien deja quieto al jefe un ratito
+    if b.congelado and b.congelado > 0 then
+        b.congelado = b.congelado - dt
+        if not b.escondido and toca(b, j) then herir() end
+        return
+    end
+    COMPORTA[b.tipo](b, dt, f2)
+    -- ayudantes: siempre hay algo que aspirar para tener "balas"
+    b.tMin = b.tMin - dt
+    local vivos = enemigosVivos()
+    if vivos == 0 and j.nt == 0 and bolas.n == 0 then b.tMin = min(b.tMin, 0.6) end
+    if b.tMin <= 0 then
+        b.tMin = f2 and 3.2 or 4.2
+        if vivos < 3 then
+            local lista = JEFES[b.tipo].minion
+            local x, y = lugarAparicion(rnd(1, 12))
+            nuevoEnemigo(lista[rnd(1, #lista)], x, y)
+        end
+    end
+    if not b.escondido and toca(b, j) then herir() end
+end
+
+-- =====================================================================
+-- FLUJO DE LA ETAPA
+-- =====================================================================
+local function limpiarEtapa()
+    for k = #enemigos, 1, -1 do enemigos[k] = nil end
+    poolVaciar(parts); poolVaciar(flotantes); poolVaciar(items); poolVaciar(balas); poolVaciar(bolas)
+    poolVaciar(misiles)   -- NUEVO
+    jefe = nil
+end
+
+local function reiniciarJugador()
+    j.cor = maxCorazones()
+    j.nt = 0
+    j.enCamino = 0
+    j.turbo, j.iman, j.bajar, j.anim, j.buffer, j.coyote = 0, 0, 0, 0, 0, 0
+    j.tanqueGrande = false
+    j.triple, j.veloz, j.estrella = 0, 0, 0   -- NUEVO
+    NV.dron.t = 0
+    j.escudo = false
+    j.aspirando = false
+    j.saltoAnt = true       -- hay que soltar A antes del primer salto
+    j.bloqueoAsp = true     -- y soltar B antes de aspirar
+    j.suelo = true
+    reaparecer()
+    j.inv = 0
+end
+
+local function enemigosEtapa(m, e)
+    local n = 3 + floor(e / 2) + floor((m - 1) / 2)
+    if save.dif == 1 then n = n - 1 elseif save.dif == 3 then n = n + 1 end
+    return max(2, min(8, n))
+end
+
+local function nombreEtapa(m, e)
+    return numTxt("nom" .. m .. "-" .. e, m .. "-" .. e .. "  " .. MUNDOS[m].nombre)
+end
+
+function E.iniciar(m, e, sinFin)
+    G.estado = "juego"
+    G.sinFin = sinFin or false
+    N.mundo, N.etapa = m, e
+    local pat, esp, ip
+    if G.sinFin then
+        ip = rnd(1, #PATRONES); pat = PATRONES[ip]; esp = rnd() < 0.5
+    else
+        pat, esp, ip = patronDe(m, e)
+    end
+    N.patron, N.espejo = ip, esp
+    construirNivel(pat, esp)
+    Arte.pintarNivel(N.canvas, m, N.grid)
+    limpiarEtapa()
+    reiniciarJugador()
+    if save.escudos > 0 and not G.sinFin then save.escudos = save.escudos - 1; j.escudo = true end
+    G.puntos, G.monedasEtapa, G.vencidos, G.capturas, G.mejorCombo, G.poderes = 0, 0, 0, 0, 0, 0
+    G.sinDanio = true
+    G.tEtapa = 0
+    G.etiquetaHud = m .. "-" .. e
+    G.fase, G.tFase = "intro", 0
+    G.tPoder = 14
+    G.aviso = nil
+    if G.sinFin then
+        G.ola = G.ola or 1
+        E.olaEnemigos()
+        G.titulo = numTxt("ola", G.ola, "OLA ")
+        tocarMusica(MUNDOS[m].musica)
+    elseif e == ETAPAS then
+        jefe = E.nuevoJefe(m)
+        G.nInicial = 0
+        G.titulo = "JEFE: " .. JEFES[m].nombre
+        tocarMusica("jefe")
+    else
+        local n = enemigosEtapa(m, e)
+        local tipos = MUNDOS[m].tipos
+        for k = 1, n do
+            local x, y = lugarAparicion(k)
+            -- (antes) nuevoEnemigo(tipos[(k + e) % #tipos + 1], x, y)
+            local tipo = tipos[(k + e) % #tipos + 1]
+            -- NUEVO: desde la etapa 4 de los mundos viejos el ultimo es un enemigo nuevo
+            if k == n and e >= 4 and MUNDOS[m].nuevo then tipo = MUNDOS[m].nuevo end
+            nuevoEnemigo(tipo, x, y)
+        end
+        G.nInicial = n
+        G.titulo = nombreEtapa(m, e)
+        tocarMusica(MUNDOS[m].musica)
+    end
+end
+
+function E.olaEnemigos()
+    local m = N.mundo
+    local n = min(9, 3 + floor(G.ola / 2))
+    local tipos = MUNDOS[m].tipos
+    for k = 1, n do
+        local x, y = lugarAparicion(k + G.ola)
+        nuevoEnemigo(tipos[rnd(1, #tipos)], x, y)
+    end
+    G.nInicial = n
+end
+
+function E.empezarSinFin()
+    G.ola = 1
+    G.vidasSF = 3
+    G.puntosSF = 0
+    E.iniciar(1, 1, true)
+end
+
+local function siguienteOla()
+    G.puntosSF = G.puntosSF + G.puntos
+    G.ola = G.ola + 1
+    local m = floor((G.ola - 1) / 4) % #MUNDOS + 1
+    if (G.ola - 1) % 4 == 0 then
+        -- otro mundo y otra pantalla
+        local cor, nt, tq, esc = j.cor, j.nt, j.tq, j.escudo
+        E.iniciar(m, 1, true)
+        j.cor, j.escudo = cor, esc
+        G.fase = "intro"
+    else
+        G.fase, G.tFase = "intro", 0.6
+        G.titulo = numTxt("ola", G.ola, "OLA ")
+        E.olaEnemigos()
+        G.puntos = 0
+    end
+    if G.ola % 3 == 0 then soltarItem("poder", rnd(1, #PODERES), rnd(30, 160), OY + 4, 0, 10) end
+end
+
+function E.terminarSinFin()
+    G.puntosSF = (G.puntosSF or 0) + G.puntos
+    local r = {sinFin = true, puntos = G.puntosSF, ola = G.ola, monedas = G.monedasEtapa}
+    r.record = G.puntosSF > save.recordSinFin
+    save.recordSinFin = max(save.recordSinFin, G.puntosSF)
+    save.olaSinFin = max(save.olaSinFin, G.ola)
+    save.puntos = save.puntos + G.puntosSF
+    guardar()
+    G.res = r
+    G.estado = "resultado"; G.menu = 1; G.tFin = 0; G.aviso = nil
+    aireSonando(false)
+    tocarMusica("titulo")
+end
+
+function E.terminar()
+    local m, e = N.mundo, N.etapa
+    local idx = etapaIdx(m, e)
+    local par = (e == ETAPAS) and 110 or (22 + 7 * G.nInicial)
+    local est = 1 + (G.sinDanio and 1 or 0) + ((G.tEtapa <= par) and 1 or 0)
+    local r = {mundo = m, etapa = e, estrellas = est, puntos = G.puntos, tiempo = G.tEtapa, par = par,
+        sinDanio = G.sinDanio, combo = G.mejorCombo, antes = save.estrellas[idx]}
+    local bono = 5 + 5 * est + ((e == ETAPAS) and 40 or 0)
+    save.monedas = save.monedas + bono
+    r.monedas = G.monedasEtapa + bono
+    r.nueva = est > (save.estrellas[idx] or 0)
+    save.estrellas[idx] = max(save.estrellas[idx] or 0, est)
+    save.puntos = save.puntos + G.puntos
+    if e == ETAPAS then
+        save.jefes[m] = true
+        r.jefe = true
+        if m == 2 and not save.sinFin then save.sinFin = true; r.desbloqueo = true end
+        -- NUEVO: la primera vez que vences a un jefe se abre un arma nueva y te regalan una
+        if not G.jefeAntes then
+            for _, a in ipairs(ARMAS) do
+                if a.jefe == m then save[a.save] = min(9, (save[a.save] or 0) + 1); r.armaNueva = a.nombre end
+            end
+        end
+        if m == #MUNDOS then r.fin = true end
+        if m < #MUNDOS then save.mundo = m + 1 end
+    end
+    guardar()
+    G.res = r
+    G.estado = "resultado"; G.menu = 1; G.tFin = 0; G.aviso = nil
+    aireSonando(false)
+    tocarMusica("titulo")
+end
+
+local function chorroParticulas()
+    local nx, ny = boquilla()
+    local L = largoHaz()
+    for k = 1, 2 do
+        local d = 6 + rnd() * L
+        local hh = 5 + d * 0.32
+        local p = particula(nx + j.dir * d, ny + (rnd() * 2 - 1) * hh, 0, 0, 0.25, (j.turbo > 0) and C.amarillo or C.cian, 0, 1)
+        if p then p.haciaX, p.haciaY = nx, ny end
+    end
+end
+
+function E.actualizar(dt)
+    G.tFase = G.tFase + dt
+    if G.fase == "intro" then
+        actualizarParticulas(dt)
+        if jefe and jefe.entrando then E.actualizarJefe(dt) end
+        if G.tFase > 1.7 then G.fase = "jugando"; G.tFase = 0 end
+        return
+    end
+    if G.fase == "jugando" then G.tEtapa = G.tEtapa + dt end
+    actualizarJugador(dt)
+    if G.estado ~= "juego" then return end
+    for k = 1, #enemigos do
+        local e = enemigos[k]
+        if not e.muerto then actualizarEnemigo(e, dt) end
+        if G.estado ~= "juego" then return end
+    end
+    -- quitar los que ya no estan (sin crear tablas nuevas)
+    local n = 0
+    for k = 1, #enemigos do
+        local e = enemigos[k]
+        if not e.muerto then n = n + 1; enemigos[n] = e end
+    end
+    for k = #enemigos, n + 1, -1 do enemigos[k] = nil end
+    if jefe then E.actualizarJefe(dt) end
+    actualizarBolas(dt)
+    actualizarItems(dt)
+    actualizarBalas(dt)
+    if G.estado ~= "juego" then return end
+    NV.actualizarMisiles(dt)   -- NUEVO
+    NV.actualizarDron(dt)
+    actualizarParticulas(dt)
+    if j.aspirando then chorroParticulas() end
+    if G.fase == "jugando" then
+        G.tPoder = G.tPoder - dt
+        if G.tPoder <= 0 then
+            G.tPoder = 24
+            soltarItem("poder", rnd(1, #PODERES), rnd(30, 160), OY + 4, 0, 10)
+        end
+        if #enemigos == 0 and j.nt == 0 and bolas.n == 0 and jefe == nil then
+            G.fase, G.tFase = "limpio", 0
+            sonar(SFX.limpio)
+            if not G.sinFin then explosion(W / 2, 90, 30, C.amarillo, 100) end
+        end
+    elseif G.fase == "limpio" then
+        if G.sinFin then
+            if G.tFase > 1.4 then siguienteOla() end
+        elseif G.tFase > 2.6 then
+            E.terminar()
+        end
+    end
+end
+
+-- =====================================================================
+-- DIBUJO
+-- =====================================================================
+local Dib = {}
+local LETRAS_TXT = {}
+for k = 1, #PALABRA do LETRAS_TXT[2 * k - 1] = C.oscuro; LETRAS_TXT[2 * k] = PALABRA[k] end
+
+local function panel(x, y, w, h, borde, a)
+    lg.setColor(C.panel[1], C.panel[2], C.panel[3], a or 0.94)
+    lg.rectangle("fill", x, y, w, h)
+    color(borde or C.gris)
+    lg.rectangle("line", x + 0.5, y + 0.5, w - 1, h - 1)
+end
+
+local COLOR_BOTON = {A = C.verde, B = C.rojo, X = C.azul, Y = C.amarillo}
+-- dibuja "[A] JUGAR" como en los otros juegos; regresa el ancho
+local function botonTxt(b, txt, x, y)
+    local cb = COLOR_BOTON[b] or C.oscuro
+    local wb = textoAncho(b) + 4
+    color(cb); lg.rectangle("fill", x, y - 1, wb, 7)
+    texto(b, x + 2, y, 1, (b == "Y") and C.negro or C.blanco)
+    texto(txt, x + wb + 3, y, 1, C.blanco)
+    return wb + 3 + textoAncho(txt)
+end
+local function pieBotones(lista, y)
+    -- lista = {"A", "JUGAR", "B", "SALIR"...}: se centra todo
+    local total = 0
+    for k = 1, #lista, 2 do total = total + textoAncho(lista[k]) + 7 + textoAncho(lista[k + 1]) + ((k > 1) and 8 or 0) end
+    local x = floor((W - total) / 2)
+    for k = 1, #lista, 2 do
+        if k > 1 then x = x + 8 end
+        x = x + botonTxt(lista[k], lista[k + 1], x, y)
+    end
+end
+
+-- ------------------------------------------------------------------ escena de juego
+function Dib.jugador()
+    if j.inv > 0 and floor(j.inv * 15) % 2 == 0 and G.fase == "jugando" then return end
+    local fr = "idle"
+    if j.aspirando then fr = "aspira"
+    elseif not j.suelo then fr = "salto"
+    elseif abs(j.vx) > 8 then fr = (floor(j.anim * 8) % 2 == 0) and "paso1" or "paso2" end
+    local s = Arte.robot[save.pintura][fr]
+    local bx, by = 0, 0
+    if j.aspirando then bx = (floor(tiempo * 30) % 2 == 0) and 1 or 0 end
+    -- (antes) sprPie(s, j.x + j.w / 2 + bx, j.y + j.h + by, j.dir < 0)
+    if (j.estrella or 0) > 0 then   -- NUEVO: con ESTRELLA brilla de colores
+        local c = ARCOIRIS[floor(tiempo * 12) % 6 + 1]
+        sprPie(s, j.x + j.w / 2 + bx, j.y + j.h + by, j.dir < 0, 0.5 + c[1] * 0.5, 0.5 + c[2] * 0.5, 0.5 + c[3] * 0.5)
+    else
+        sprPie(s, j.x + j.w / 2 + bx, j.y + j.h + by, j.dir < 0)
+    end
+    if (j.veloz or 0) > 0 and abs(j.vx) > 20 and floor(tiempo * 20) % 2 == 0 then   -- NUEVO: rayitas de velocidad
+        pixel(j.x + ((j.dir > 0) and -6 or (j.w + 2)), j.y + 3, 4, 1, 1, 0.9, 0.3, 0.8)
+        pixel(j.x + ((j.dir > 0) and -8 or (j.w + 4)), j.y + 7, 5, 1, 1, 0.9, 0.3, 0.8)
+    end
+    if j.escudo then
+        local a = 0.6 + sin(tiempo * 8) * 0.25
+        sprCentro(Arte.s.burbuja, j.x + j.w / 2, j.y + j.h / 2 - 1, 0.6, 1, 1, a, 1.45)
+    end
+    -- el tanque se ve lleno en la espalda
+    if j.nt > 0 then
+        local tx = (j.dir > 0) and (j.x - 3) or (j.x + j.w + 1)
+        for k = 1, j.nt do pixel(tx, j.y + j.h - 2 - k * 2, 2, 1, 0.5, 1, 1, 1) end
+    end
+end
+
+function Dib.enemigos()
+    for _, e in ipairs(enemigos) do
+        if not e.muerto then
+            local d = Arte.ene[e.tipo]
+            local fr = (e.tipo == "gelatina") and ((e.suelo and e.vx == 0) and 1 or 2) or (floor(e.t * 4) % 2 + 1)
+            -- NUEVO: cuadros del ERIZO (bola) y del SAPO (saltando)
+            if e.tipo == "erizo" then fr = (e.rueda > 0) and 2 or 1
+            elseif e.tipo == "rana" then fr = e.suelo and 1 or 2 end
+            local s = d[fr]
+            local cx, pie = e.x + e.w / 2, e.y + e.h
+            if e.entrando > 0 then
+                sprCentro(s, cx, e.y + e.h / 2, 0.7, 1, 1, 1, max(0.25, e.entrando / 0.14))
+            elseif e.aparece > 0 then
+                if floor(e.aparece * 20) % 2 == 0 then sprPie(s, cx, pie, e.dir < 0, 1, 1, 1, 0.6) end
+            else
+                local r, g, b = 1, 1, 1
+                if e.enojado then g, b = 0.5, 0.5 end
+                if e.congelado > 0 then r, g, b = 0.55, 0.85, 1 end   -- NUEVO: congelado
+                local sx = 0
+                if e.succ > 0.05 then
+                    sx = (floor(tiempo * 40) % 2 == 0) and floor(e.succ * 2) or -floor(e.succ * 2)
+                    r, g, b = r * (1 - e.succ * 0.3), g, b
+                end
+                -- NUEVO: la ABEJA tiembla antes de lanzarse
+                if e.tipo == "abeja" and e.carga <= 0 and e.tCarga < 0.5 and e.aturdido <= 0 then sx = (floor(tiempo * 30) % 2 == 0) and 1 or -1 end
+                -- (antes) sprPie(s, cx + sx, pie, e.dir < 0, r, g, b, 1)
+                if e.tipo == "erizo" and e.rueda > 0 then
+                    sprCentro(s, cx, e.y + e.h / 2, r, g, b, 1, 1, e.t * 14 * e.dir)
+                else
+                    sprPie(s, cx + sx, pie, e.dir < 0, r, g, b, 1)
+                end
+                if e.aturdido > 0 or e.succ > 0.25 then
+                    for k = 0, 1 do
+                        local a = tiempo * 6 + k * pi
+                        sprCentro(Arte.s.chispa, cx + cos(a) * 6, e.y - 3 + sin(a) * 2, 1, 0.95, 0.3, 1)
+                    end
+                end
+            end
+        end
+    end
+end
+
+function Dib.jefe()
+    local b = jefe
+    if not b then return end
+    if b.inv > 0 and floor(b.inv * 20) % 2 == 0 then return end
+    if b.muriendo and floor(b.muriendo * 12) % 2 == 0 then return end
+    local fr = floor(b.anim * 3) % 2 + 1
+    if b.tipo == 1 and b.est == "salta" then fr = 2 end
+    if b.tipo == 3 and b.tDisp < 0.4 then fr = 1 elseif b.tipo == 3 then fr = 2 end
+    local s = Arte.jefe[b.tipo][fr]
+    local flip = false
+    if b.tipo == 5 then flip = b.flip
+    elseif b.tipo ~= 6 then flip = (j.x + j.w / 2 < b.x + b.w / 2) end
+    local x = floor(b.x + b.w / 2 - s.w / 2)
+    local y = floor(b.y + b.h - s.h + 1)
+    local esc = b.escalaY or 1
+    local r, g, bb = 1, 1, 1
+    if b.hp <= b.hpMax / 2 and floor(tiempo * 4) % 2 == 0 then g, bb = 0.75, 0.75 end
+    if b.congelado and b.congelado > 0 then r, g, bb = 0.55, 0.85, 1 end   -- NUEVO
+    if b.aviso and b.aviso > 0 and floor(tiempo * 16) % 2 == 0 then r, g, bb = 1, 1, 0.4 end   -- NUEVO: el rayo va a caer
+    lote:setColor(r, g, bb, 1)
+    local yy = y + floor(s.h * (1 - esc))
+    if flip then lote:add(s.q, x + s.w, yy, 0, -1, esc) else lote:add(s.q, x, yy, 0, 1, esc) end
+    -- rayo del ovni cuando baja
+    if b.tipo == 6 and b.est == "baja" and b.y >= PISO - b.h - 2 then
+        pixel(b.x + b.w / 2 - 3, b.y + b.h, 6, PISO - b.y - b.h, 0.5, 1, 0.6, 0.35)
+    end
+end
+
+function Dib.cosas()
+    -- objetos
+    for i = 1, items.n do
+        local it = items[i]
+        local limite = (it.clase == "moneda" or it.clase == "dulce") and 12 or 16
+        if not (it.t > limite - 2 and floor(it.t * 10) % 2 == 0) then
+            if it.clase == "dulce" then spr(Arte.dulce[it.id], it.x - 1, it.y - 1)
+            elseif it.clase == "moneda" then spr((floor(it.t * 6) % 2 == 0) and Arte.s.moneda or Arte.s.moneda2, it.x - 1, it.y - 1)
+            else
+                local dy = floor(sin(it.t * 4) * 1.5)
+                spr(Arte.s.burbuja, it.x - 1, it.y - 1 + dy)
+                if it.clase == "poder" then
+                    local s = Arte.s[PODERES[it.id]]
+                    spr(s, it.x + 5 - s.w / 2 + 0.5, it.y + 5 - s.h / 2 + 0.5 + dy)
+                end
+            end
+        end
+    end
+    for i = 1, balas.n do
+        local b = balas[i]
+        local s = Arte.s[b.tipo]
+        sprCentro(s, b.x + b.w / 2, b.y + b.h / 2, 1, 1, 1, 1, 1, b.rueda and (b.t * 8 * ((b.vx > 0) and 1 or -1)) or 0)
+    end
+    for i = 1, bolas.n do
+        local b = bolas[i]
+        sprCentro(Arte.bola[b.n], b.x + b.w / 2, b.y + b.h / 2, 1, 1, 1, 1, 1, b.rot)
+    end
+    -- NUEVO: cohetes, chispas y el dron amigo
+    for i = 1, misiles.n do
+        local m = misiles[i]
+        if m.tipo == "cohete" then spr(Arte.s.cohete, m.x - 1, m.y - 3, m.vx < 0)
+        else sprCentro(Arte.s.perdigon, m.x + 1, m.y + 1) end
+    end
+    local d = NV.dron
+    if d.t > 0 and not (d.t < 3 and floor(tiempo * 8) % 2 == 0) then
+        spr(Arte.s.dronV, d.x, d.y)
+        pixel(d.x + 1 + floor(tiempo * 40) % 9, d.y + 1, 2, 1, 1, 1, 1, 0.9)
+    end
+end
+
+function Dib.particulas()
+    local q = Arte.s.px.q
+    for i = 1, parts.n do
+        local p = parts[i]
+        lote:setColor(p.r, p.g, p.b, min(1, p.vida / p.vmax * 1.5))
+        lote:add(q, floor(p.x), floor(p.y), 0, p.tam, p.tam)
+    end
+end
+
+function Dib.hudIconos()
+    local mc = maxCorazones()
+    for k = 1, mc do spr((k <= j.cor) and Arte.s.corazonP or Arte.s.corazonPV, 22 + (k - 1) * 7, 1) end
+    local cap = capacidad()
+    for k = 1, cap do spr((k <= j.nt) and Arte.s.pip or Arte.s.pipV, 3 + (k - 1) * 3, 9) end
+    spr(Arte.s.moneda, 150, 1)
+    if j.turbo > 0 then spr(Arte.s.turbo, 166, 8, false, 1, 1, 1, (j.turbo < 3 and floor(tiempo * 8) % 2 == 0) and 0.3 or 1) end
+    if j.iman > 0 then spr(Arte.s.iman, 178, 8, false, 1, 1, 1, (j.iman < 3 and floor(tiempo * 8) % 2 == 0) and 0.3 or 1) end
+    if j.tanqueGrande then spr(Arte.s.tanque, 190, 8) end
+    -- NUEVO: poderes nuevos activos
+    if (j.triple or 0) > 0 then spr(Arte.s.triple, 142, 8, false, 1, 1, 1, (j.triple < 3 and floor(tiempo * 8) % 2 == 0) and 0.3 or 1) end
+    if (j.veloz or 0) > 0 then spr(Arte.s.veloz, 154, 8, false, 1, 1, 1, (j.veloz < 3 and floor(tiempo * 8) % 2 == 0) and 0.3 or 1) end
+    if jefe and not jefe.entrando then
+        local w = 100
+        pixel(50, 18, w, 4, 0.1, 0.05, 0.1, 0.9)
+        pixel(51, 19, floor((w - 2) * jefe.hp / jefe.hpMax), 2, 1, 0.3, 0.3, 1)
+    end
+end
+
+function Dib.hudTextos()
+    if G.sinFin then texto(numTxt("olaHud", G.ola, "OLA "), 2, 2, 1, C.amarillo)
+    else texto(G.etiquetaHud or "", 2, 2, 1, C.amarillo) end
+    texto(numTxt("pts", (G.sinFin and (G.puntosSF or 0) or 0) + G.puntos), 70, 2, 1, C.blanco)
+    texto(numTxt("mon", save.monedas), 160, 2, 1, C.amarillo)
+    if not G.sinFin then
+        for k = 1, #PALABRA do LETRAS_TXT[2 * k - 1] = save.letras[k] and C.amarillo or C.oscuro end
+        lg.setColor(1, 1, 1, 1)
+        lg.print(LETRAS_TXT, 34, 9)
+    else
+        texto(numTxt("vsf", G.vidasSF, "VIDAS "), 34, 9, 1, C.rosa)
+    end
+    -- (antes) texto(numTxt("bom", save.bombas, "BOMBAS "), 64, 9, 1, C.naranja)
+    local arma = ARMAS[save.arma or 1] or ARMAS[1]   -- NUEVO: el arma elegida (L1/R1) y cuantas tienes
+    texto(numTxt(arma.clave, save[arma.save] or 0, arma.pref), 64, 9, 1, C.naranja)
+    if not G.sinFin then texto(numTxt("vid", save.vidas, "VIDAS "), 112, 9, 1, C.rosa) end
+    if jefe and not jefe.entrando then textoCentro(JEFES[jefe.tipo].nombre, 24, 1, C.blanco, 0.8) end
+end
+
+function Dib.juego()
+    local sx, sy = 0, 0
+    if G.temblor > 0 then sx, sy = rnd(-2, 2), rnd(-1, 1) end
+    lg.push()
+    lg.translate(sx, sy)
+    lg.setColor(1, 1, 1, 1)
+    lg.draw(N.canvas, 0, 0)
+    lote:clear()
+    Dib.cosas()
+    Dib.enemigos()
+    Dib.jefe()
+    Dib.jugador()
+    Dib.particulas()
+    Dib.hudIconos()
+    lg.setColor(1, 1, 1, 1)
+    lg.draw(lote)
+    lg.pop()
+    -- textos
+    for i = 1, items.n do
+        local it = items[i]
+        if it.clase == "letra" then texto(PALABRA[it.id], it.x + 4, it.y + 3 + floor(sin(it.t * 4) * 1.5), 1, C.amarillo) end
+    end
+    for i = 1, flotantes.n do
+        local f = flotantes[i]
+        local x = max(1, min(W - 1 - textoAncho(f.txt), f.x))
+        local y = max(OY + 1, f.y)
+        texto(f.txt, x + 1, y + 1, 1, C.negro, min(1, f.t * 2))
+        texto(f.txt, x, y, 1, f.col, min(1, f.t * 2))
+    end
+    Dib.hudTextos()
+    if G.fase == "intro" then
+        local t2 = (#G.titulo > 12) and 1 or 2
+        textoCentroSombra(G.titulo, 70, C.blanco, t2)
+        if G.tFase > 0.7 then textoCentroSombra("A LIMPIAR!", 90, C.amarillo, 2) end
+    elseif G.fase == "limpio" then
+        textoArcoiris(G.sinFin and "OLA LISTA!" or "LIMPIO!", 78, 3, true)
+    end
+    if G.flash > 0 then lg.setColor(1, 1, 1, G.flash * 2); lg.rectangle("fill", 0, 0, W, H) end
+end
+
+-- =====================================================================
+-- MENUS
+-- =====================================================================
+local M = {}
+local TITULO_OPS = {"JUGAR", "SIN FIN", "TALLER", "AJUSTES", "SALIR"}
+local AJUSTES_OPS = {"DIFICULTAD", "MUSICA", "SONIDO", "CONTROLES", "BORRAR PARTIDA", "VOLVER"}
+local PAUSA_OPS = {"SEGUIR", "REINICIAR ETAPA", "SALIR AL MAPA"}
+local TALLER_TABS = {"MEJORAS", "OBJETOS", "PINTURA"}
+local NODOS = {{28, 150}, {60, 132}, {40, 104}, {76, 84}, {116, 96}, {148, 124}, {172, 92}, {150, 52}}
+
+local function ir(estado) G.estado = estado; G.menu = 1 end
+
+function M.titulo()
+    ir("titulo")
+    tocarMusica("titulo")
+    aireSonando(false)
+end
+
+function M.abrirMapa(mundo)
+    ir("mapa")
+    local m = mundo or save.mundo
+    if not mundoAbierto(m) then m = 1 end
+    G.mapaMundo = m
+    G.sel = 1
+    for e = 1, ETAPAS do if etapaAbierta(m, e) then G.sel = e end end
+    for e = 1, ETAPAS do
+        if etapaAbierta(m, e) and save.estrellas[etapaIdx(m, e)] == 0 then G.sel = e; break end
+    end
+    tocarMusica("titulo")
+    aireSonando(false)
+end
+
+function M.abrirTaller(desde)
+    G.tallerDe = desde
+    ir("taller")
+    G.tab = 1
+    tocarMusica("taller")
+    aireSonando(false)
+end
+
+local function tallerFilas() return (G.tab == 1) and #MEJORAS or ((G.tab == 2) and #OBJETOS or #PINTURAS) end
+
+-- nombre, texto de nivel, precio (nil = no se compra), descripcion
+local function tallerInfo(tab, i)
+    if tab == 1 then
+        local m = MEJORAS[i]
+        local nv = save[m.id]
+        local precio = (nv < m.max) and m.precios[nv] or nil
+        local desc = m.desc .. ((nv < m.max) and (" AHORA NV " .. nv .. ", SIGUIENTE NV " .. (nv + 1) .. ".") or " YA ESTA AL MAXIMO.")
+        return m.nombre, "NV " .. nv .. "/" .. m.max, precio, desc
+    elseif tab == 2 then
+        local o = OBJETOS[i]
+        local n = save[o.id]
+        -- NUEVO: las armas nuevas se abren al vencer a un jefe
+        if o.jefe and not save.jefes[o.jefe] and n <= 0 then
+            return o.nombre, "BLOQUEADO", nil, "VENCE AL JEFE DEL MUNDO " .. o.jefe .. " (" .. JEFES[o.jefe].nombre .. ") PARA ABRIR ESTA ARMA."
+        end
+        return o.nombre, "TIENES " .. n, (n < o.max) and o.precio or nil, o.desc
+    else
+        local p = PINTURAS[i]
+        if save.pinturas[i] then
+            return p.nombre, (save.pintura == i) and "PUESTA" or "TUYA", nil, "PINTURA " .. p.nombre .. ". A PARA PONERLA."
+        end
+        return p.nombre, "", p.precio, "PINTURA " .. p.nombre .. " PARA TU ASPIRABOT."
+    end
+end
+
+local function comprar()
+    local tab, i = G.tab, G.menu
+    local _, _, precio = tallerInfo(tab, i)
+    if not precio then
+        if tab == 3 and save.pinturas[i] then save.pintura = i; sonar(SFX.compra); guardar()
+        elseif tab == 2 and OBJETOS[i].jefe and not save.jefes[OBJETOS[i].jefe] and save[OBJETOS[i].id] <= 0 then   -- NUEVO
+            avisar("VENCE AL JEFE " .. OBJETOS[i].jefe .. " PRIMERO", C.gris, 1.5); sonar(SFX.no)
+        else avisar("YA ESTA AL MAXIMO", C.gris, 1.2); sonar(SFX.no) end
+        return
+    end
+    if save.monedas < precio then
+        avisar("TE FALTAN " .. (precio - save.monedas) .. " MONEDAS", C.rojo, 1.5)
+        sonar(SFX.no)
+        return
+    end
+    save.monedas = save.monedas - precio
+    if tab == 1 then save[MEJORAS[i].id] = save[MEJORAS[i].id] + 1
+    elseif tab == 2 then save[OBJETOS[i].id] = save[OBJETOS[i].id] + 1
+    else save.pinturas[i] = true; save.pintura = i end
+    sonar(SFX.compra)
+    avisar("COMPRADO!", C.verde, 1)
+    guardar()
+end
+
+local function salirTaller()
+    guardar()
+    if G.tallerDe == "mapa" then M.abrirMapa(G.mapaMundo)
+    elseif G.tallerDe == "resultado" then G.estado = "resultado"; G.menu = 1; tocarMusica("titulo")
+    else M.titulo() end
+end
+
+local function jugarEtapa(m, e)
+    if not etapaAbierta(m, e) then avisar("PRIMERO PASA LA ETAPA ANTERIOR", C.gris, 1.5); sonar(SFX.no); return end
+    save.mundo = m
+    E.iniciar(m, e)
+end
+
+local function moverMapa(d)
+    local m, e = G.mapaMundo, G.sel + d
+    if e < 1 then
+        if m > 1 then G.mapaMundo = m - 1; G.sel = ETAPAS end
+    elseif e > ETAPAS then
+        if m < #MUNDOS and mundoAbierto(m + 1) then G.mapaMundo = m + 1; G.sel = 1 end
+    else G.sel = e end
+    sonar(SFX.menu)
+end
+
+local function cambiarMundo(d)
+    local m = G.mapaMundo + d
+    if m < 1 or m > #MUNDOS then return end
+    if not mundoAbierto(m) then avisar("VENCE AL JEFE DEL MUNDO " .. (m - 1), C.gris, 1.5); sonar(SFX.no); return end
+    G.mapaMundo = m; G.sel = 1
+    sonar(SFX.menu)
+end
+
+local function pausar()
+    G.estado = "pausa"; G.menu = 1
+    aireSonando(false)
+    sonar(SFX.menu)
+end
+
+local function accion(a)
+    local e = G.estado
+    local mover = (a == "arriba" and -1) or (a == "abajo" and 1) or 0
+    if e == "titulo" then
+        if G.confirmar then G.confirmar = nil end
+        if mover ~= 0 then G.menu = (G.menu - 1 + mover) % #TITULO_OPS + 1; sonar(SFX.menu)
+        elseif a == "aceptar" or a == "start" then
+            local op = TITULO_OPS[G.menu]
+            sonar(SFX.menu)
+            if op == "JUGAR" then M.abrirMapa()
+            elseif op == "SIN FIN" then
+                if save.sinFin then E.empezarSinFin()
+                else avisar("VENCE AL JEFE DE LA PLAYA", C.gris, 2); sonar(SFX.no) end
+            elseif op == "TALLER" then M.abrirTaller("titulo")
+            elseif op == "AJUSTES" then ir("ajustes")
+            elseif op == "SALIR" then guardar(); love.event.quit() end
+        end
+    elseif e == "ajustes" then
+        if G.ayuda then if a == "aceptar" or a == "atras" or a == "start" then G.ayuda = false; sonar(SFX.menu) end return end
+        local op = AJUSTES_OPS[G.menu]
+        if mover ~= 0 then G.menu = (G.menu - 1 + mover) % #AJUSTES_OPS + 1; G.confirmar = nil; sonar(SFX.menu)
+        elseif a == "atras" then guardar(); M.titulo(); G.menu = 4
+        elseif op == "DIFICULTAD" and (a == "izq" or a == "der" or a == "aceptar") then
+            local d = (a == "izq") and -1 or 1
+            save.dif = (save.dif - 1 + d) % #DIFS + 1
+            sonar(SFX.menu); guardar()
+        elseif a == "aceptar" or a == "izq" or a == "der" then
+            if op == "MUSICA" then save.musica = not save.musica; tocarMusica(save.musica and "titulo" or nil); if save.musica then tocarMusica("titulo") end
+            elseif op == "SONIDO" then save.sonido = not save.sonido
+            elseif op == "CONTROLES" and a == "aceptar" then G.ayuda = true
+            elseif op == "BORRAR PARTIDA" and a == "aceptar" then
+                if G.confirmar then
+                    local mus, son = save.musica, save.sonido
+                    save = porDefecto(); save.musica, save.sonido = mus, son
+                    guardar(); G.confirmar = nil
+                    avisar("PARTIDA NUEVA", C.amarillo, 1.5)
+                else G.confirmar = true end
+            elseif op == "VOLVER" and a == "aceptar" then guardar(); M.titulo(); G.menu = 4 end
+            sonar(SFX.menu)
+        end
+    elseif e == "mapa" then
+        if a == "der" or a == "arriba" then moverMapa(1)
+        elseif a == "izq" or a == "abajo" then moverMapa(-1)
+        elseif a == "l1" then cambiarMundo(-1)
+        elseif a == "r1" then cambiarMundo(1)
+        elseif a == "aceptar" or a == "start" then jugarEtapa(G.mapaMundo, G.sel)
+        elseif a == "x" then M.abrirTaller("mapa")
+        elseif a == "atras" then guardar(); M.titulo() end
+    elseif e == "taller" then
+        local n = tallerFilas()
+        if mover ~= 0 then G.menu = (G.menu - 1 + mover) % n + 1; sonar(SFX.menu)
+        elseif a == "izq" or a == "l1" then G.tab = (G.tab - 2) % #TALLER_TABS + 1; G.menu = 1; sonar(SFX.menu)
+        elseif a == "der" or a == "r1" then G.tab = G.tab % #TALLER_TABS + 1; G.menu = 1; sonar(SFX.menu)
+        elseif a == "aceptar" then comprar()
+        elseif a == "atras" or a == "start" then sonar(SFX.menu); salirTaller() end
+    elseif e == "pausa" then
+        if mover ~= 0 then G.menu = (G.menu - 1 + mover) % #PAUSA_OPS + 1; sonar(SFX.menu)
+        elseif a == "start" or a == "atras" then G.estado = "juego"; sonar(SFX.menu); j.bloqueoAsp = true
+        elseif a == "aceptar" then
+            local op = PAUSA_OPS[G.menu]
+            sonar(SFX.menu)
+            if op == "SEGUIR" then G.estado = "juego"; j.bloqueoAsp = true; j.saltoAnt = true
+            elseif op == "REINICIAR ETAPA" then
+                if G.sinFin then E.empezarSinFin() else E.iniciar(N.mundo, N.etapa) end
+            else
+                if G.sinFin then E.terminarSinFin() else guardar(); M.abrirMapa(N.mundo) end
+            end
+        end
+    elseif e == "resultado" then
+        local r = G.res
+        local ops = M.opsResultado()
+        if mover ~= 0 then G.menu = (G.menu - 1 + mover) % #ops + 1; sonar(SFX.menu)
+        elseif (a == "aceptar" or a == "start") and G.tFin > 0.6 then
+            local op = ops[G.menu]
+            sonar(SFX.menu)
+            if op == "SIGUIENTE" then
+                -- (antes) if r.fin and not save.finVisto then save.finVisto = true; guardar(); ir("fin"); G.tFin = 0
+                if r.fin and not save.finVisto2 then save.finVisto = true; save.finVisto2 = true; guardar(); ir("fin"); G.tFin = 0
+                elseif r.etapa < ETAPAS then jugarEtapa(r.mundo, r.etapa + 1)
+                elseif r.mundo < #MUNDOS then jugarEtapa(r.mundo + 1, 1)
+                else M.abrirMapa(r.mundo) end
+            elseif op == "OTRA VEZ" then
+                if r.sinFin then E.empezarSinFin() else E.iniciar(r.mundo, r.etapa) end
+            elseif op == "TALLER" then M.abrirTaller("resultado")
+            elseif op == "MAPA" then M.abrirMapa(r.mundo)
+            else M.titulo() end
+        end
+    elseif e == "gameover" then
+        if mover ~= 0 then G.menu = 3 - G.menu; sonar(SFX.menu)
+        elseif (a == "aceptar" or a == "start") and G.tFin > 0.8 then
+            save.vidas = 3
+            guardar()
+            if G.menu == 1 then E.iniciar(N.mundo, N.etapa) else M.abrirMapa(N.mundo) end
+        end
+    elseif e == "fin" then
+        if (a == "aceptar" or a == "start") and G.tFin > 1 then M.abrirMapa(#MUNDOS) end
+    end
+end
+
+function M.opsResultado()
+    local r = G.res
+    if r.sinFin then return {"OTRA VEZ", "MENU"} end
+    if r.mundo == #MUNDOS and r.etapa == ETAPAS then return {"SIGUIENTE", "OTRA VEZ", "MAPA"} end
+    return {"SIGUIENTE", "OTRA VEZ", "TALLER", "MAPA"}
+end
+
+-- ------------------------------------------------------------------ dibujo de menus
+local function fondoMenu(m, oscuro)
+    lg.setColor(1, 1, 1, 1)
+    lg.draw(Arte.fondo(m), 0, 0)
+    lg.setColor(0, 0, 0, oscuro or 0.45)
+    lg.rectangle("fill", 0, 0, W, H)
+end
+
+local function listaOpciones(ops, y, sel, x0, alto, valores)
+    for i, op in ipairs(ops) do
+        local yy = y + (i - 1) * (alto or 11)
+        local elegido = i == sel
+        if elegido then
+            lg.setColor(1, 0.9, 0.25, 0.22); lg.rectangle("fill", (x0 or 40) - 6, yy - 3, W - 2 * ((x0 or 40) - 6), 11)
+            texto(">", (x0 or 40) - 4, yy, 1, C.amarillo)
+        end
+        texto(op, (x0 or 40) + 2, yy, 1, elegido and C.amarillo or C.blanco)
+        if valores and valores[i] then
+            local v = valores[i]
+            texto(v, W - (x0 or 40) - textoAncho(v) + 2, yy, 1, elegido and C.cian or C.gris)
+        end
+    end
+end
+
+function Dib.titulo()
+    local m = floor(tiempo / 10) % #MUNDOS + 1
+    fondoMenu(m, 0.35)
+    textoArcoiris("ASPIRABOT", 16, 3, true)
+    textoCentro("MAXIMOTO GAMES", 38, 1, C.gris)
+    -- el robot aspira gelatinas en un ciclo
+    lote:clear()
+    local ciclo = tiempo % 3
+    local s = Arte.robot[save.pintura].aspira
+    spr(s, 52, 50, false, 1, 1, 1, 1, 3)
+    local gx = 150 - ciclo * 30
+    local esc = 2
+    if ciclo > 2.2 then esc = max(0.2, 2 - (ciclo - 2.2) * 2.5) end
+    if ciclo < 2.6 then sprCentro(Arte.ene.gelatina[floor(tiempo * 4) % 2 + 1], gx, 74, 1, 1, 1, 1, esc) end
+    for k = 0, 9 do
+        local f = ((tiempo * 2 + k * 0.1) % 1)
+        pixel(97 + (1 - f) * 60, 74 + sin(k * 1.7) * (2 + (1 - f) * 10), 1, 1, 0.5, 1, 1, 1 - f * 0.5)
+    end
+    lg.setColor(1, 1, 1, 1)
+    lg.draw(lote)
+    panel(34, 100, 132, 64, C.amarillo)
+    listaOpciones(TITULO_OPS, 106, G.menu, 46, 11)
+    if not save.sinFin then
+        lote:clear(); spr(Arte.s.candado, 128, 115); lg.setColor(1, 1, 1, 1); lg.draw(lote)
+    end
+    textoCentro(numTxt("estT", totalEstrellas(), "ESTRELLAS ") .. "/" .. (TOTAL_ETAPAS * 3), 170, 1, C.amarillo)
+    textoCentro(numTxt("monT", save.monedas, "MONEDAS "), 178, 1, C.amarillo)
+    pieBotones({"A", "ELEGIR"}, 190)
+end
+
+function Dib.ajustes()
+    fondoMenu(4, 0.55)
+    textoCentroSombra("AJUSTES", 12, C.amarillo, 2)
+    panel(14, 34, 172, 90, C.gris)
+    local vals = {"< " .. DIFS[save.dif].nombre .. " >", save.musica and "SI" or "NO", save.sonido and "SI" or "NO", nil, G.confirmar and "SEGURO? A" or nil, nil}
+    listaOpciones(AJUSTES_OPS, 42, G.menu, 26, 13, vals)
+    if G.menu == 1 then
+        textoCentro(DIFS[save.dif].desc, 132, 1, C.blanco)
+        textoCentro("CORAZONES: " .. maxCorazones(), 142, 1, C.rosa)
+    elseif G.menu == 5 then
+        textoCentro("BORRA ESTRELLAS, MONEDAS Y MEJORAS", 132, 1, C.rojo)
+    end
+    pieBotones({"A", "CAMBIAR", "B", "VOLVER"}, 188)
+    if G.ayuda then
+        panel(8, 20, 184, 166, C.cian, 0.98)
+        textoCentro("CONTROLES", 28, 2, C.amarillo)
+        local L = {
+            {"CRUCETA", "CAMINAR"}, {"A", "SALTAR"}, {"ABAJO + A", "BAJAR DE LA PLATAFORMA"},
+            -- (antes) {"B MANTENER", "ASPIRAR ENEMIGOS"}, {"B SOLTAR", "DISPARAR LA BOLA"}, {"X O Y", "BOMBA"},
+            {"B MANTENER", "ASPIRAR ENEMIGOS"}, {"B SOLTAR", "DISPARAR LA BOLA"}, {"X O Y", "USAR EL ARMA"},
+            {"L1 / R1", "CAMBIAR DE ARMA"},
+            {"START", "PAUSA"}, {"SELECT+START", "SALIR"},
+        }
+        for i, l in ipairs(L) do
+            -- (antes) texto(l[1], 16, 44 + i * 12, 1, C.cian)
+            -- (antes) texto(l[2], 80, 44 + i * 12, 1, C.blanco)
+            texto(l[1], 16, 44 + i * 11, 1, C.cian)
+            texto(l[2], 80, 44 + i * 11, 1, C.blanco)
+        end
+        textoCentro("JUNTA LAS LETRAS S-U-P-E-R: VIDA EXTRA", 160, 1, C.amarillo)
+        pieBotones({"A", "LISTO"}, 174)
+    end
+end
+
+function Dib.mapa()
+    local m = G.mapaMundo
+    fondoMenu(m, 0.4)
+    panel(0, 0, W, 20, C.amarillo)
+    textoCentro(numTxt("mapaT", m, "MUNDO ") .. "  " .. MUNDOS[m].nombre, 4, 1, C.amarillo)
+    local est = 0
+    for e = 1, ETAPAS do est = est + save.estrellas[etapaIdx(m, e)] end
+    textoCentro(numTxt("mapaE", est, "ESTRELLAS ") .. "/24", 12, 1, C.blanco)
+    if m > 1 then texto("< L1", 4, 8, 1, C.cian) end
+    if m < #MUNDOS then texto("R1 >", W - 4 - textoAncho("R1 >"), 8, 1, mundoAbierto(m + 1) and C.cian or C.oscuro) end
+    lote:clear()
+    -- camino punteado
+    for e = 1, ETAPAS - 1 do
+        local a, b = NODOS[e], NODOS[e + 1]
+        local dx, dy = b[1] - a[1], b[2] - a[2]
+        local L = sqrt(dx * dx + dy * dy)
+        local abierto = etapaAbierta(m, e + 1)
+        for k = 0, L, 4 do
+            pixel(a[1] + dx * k / L - 1, a[2] + dy * k / L - 1, 2, 2, abierto and 1 or 0.4, abierto and 0.9 or 0.4, abierto and 0.5 or 0.45, 1)
+        end
+    end
+    for e = 1, ETAPAS do
+        local n = NODOS[e]
+        local idx = etapaIdx(m, e)
+        local abierta = etapaAbierta(m, e)
+        local s = (e == ETAPAS) and Arte.s.nodoJefe or Arte.s.nodo
+        local r, g, b = 0.45, 0.45, 0.5
+        if abierta then
+            if save.estrellas[idx] > 0 then r, g, b = 0.4, 0.9, 0.5 else r, g, b = 1, 0.85, 0.3 end
+        end
+        if e == G.sel then local p = 0.8 + sin(tiempo * 8) * 0.2; r, g, b = r * p, g * p, b * p end
+        sprCentro(s, n[1], n[2], r, g, b, 1)
+        if not abierta then sprCentro(Arte.s.candado, n[1], n[2], 1, 1, 1, 1)
+        elseif e == ETAPAS then sprCentro(Arte.s.corona, n[1], n[2] - 1, 1, 1, 1, 1) end
+        for k = 1, 3 do
+            sprCentro((k <= save.estrellas[idx]) and Arte.s.estrellaP or Arte.s.estrellaPV, n[1] - 6 + (k - 1) * 6, n[2] + ((e == ETAPAS) and 10 or 8), 1, 1, 1, 1)
+        end
+    end
+    local n = NODOS[G.sel]
+    sprPie(Arte.robot[save.pintura].idle, n[1], n[2] - 6 + floor(sin(tiempo * 5) * 1.5), false)
+    lg.setColor(1, 1, 1, 1)
+    lg.draw(lote)
+    for e = 1, ETAPAS - 1 do
+        if etapaAbierta(m, e) then texto(tostring(e), NODOS[e][1] - 1, NODOS[e][2] - 2, 1, C.negro) end
+    end
+    panel(4, 160, 192, 38, C.gris)
+    local idx = etapaIdx(m, G.sel)
+    if G.sel == ETAPAS then texto("JEFE: " .. JEFES[m].nombre, 10, 165, 1, C.rojo)
+    else texto("ETAPA " .. m .. "-" .. G.sel, 10, 165, 1, C.amarillo) end
+    if not etapaAbierta(m, G.sel) then texto("BLOQUEADA", 130, 165, 1, C.gris)
+    else
+        lote:clear()
+        for k = 1, 3 do spr((k <= save.estrellas[idx]) and Arte.s.estrella or Arte.s.estrellaV, 150 + (k - 1) * 12, 163) end
+        lg.setColor(1, 1, 1, 1); lg.draw(lote)
+    end
+    pieBotones({"A", "JUGAR", "X", "TALLER", "B", "MENU"}, 180)
+    textoCentro("L1/R1 CAMBIA DE MUNDO", 190, 1, C.gris)
+end
+
+function Dib.taller()
+    lg.setColor(C.fondo); lg.rectangle("fill", 0, 0, W, H)
+    fondoMenu(1, 0.75)
+    textoCentro("TALLER DE ASPIRABOT", 3, 1, C.amarillo)
+    lote:clear(); spr(Arte.s.moneda, 3, 1)
+    lg.setColor(1, 1, 1, 1); lg.draw(lote)
+    texto(numTxt("monTa", save.monedas), 13, 3, 1, C.amarillo)
+    texto(numTxt("vidTa", save.vidas, "VIDAS "), W - 4 - textoAncho(numTxt("vidTa", save.vidas, "VIDAS ")), 3, 1, C.rosa)
+    -- pestanas
+    local x = 6
+    for i, t in ipairs(TALLER_TABS) do
+        local w = textoAncho(t) + 8
+        if i == G.tab then color(C.amarillo); lg.rectangle("fill", x, 12, w, 9); texto(t, x + 4, 14, 1, C.negro)
+        else color(C.panel2); lg.rectangle("fill", x, 12, w, 9); texto(t, x + 4, 14, 1, C.gris) end
+        x = x + w + 3
+    end
+    panel(4, 24, 192, 112, C.gris)
+    local n = tallerFilas()
+    for i = 1, n do
+        local nombre, nivel, precio = tallerInfo(G.tab, i)
+        local y = 28 + (i - 1) * 12
+        if i == G.menu then
+            lg.setColor(1, 0.9, 0.3, 0.25); lg.rectangle("fill", 6, y - 2, 188, 11)
+            texto(">", 7, y + 1, 1, C.amarillo)
+        end
+        local xn = 12
+        if G.tab == 3 then
+            lote:clear(); spr(Arte.robot[i].idle, 12, y - 3)
+            lg.setColor(1, 1, 1, 1); lg.draw(lote)
+            xn = 28
+        end
+        texto(nombre, xn, y + 1, 1, C.blanco)
+        texto(nivel, 100, y + 1, 1, C.cian)
+        -- (antes) local ptxt = precio and ("$" .. precio) or ((G.tab == 3) and "" or "MAX")
+        local ptxt = precio and ("$" .. precio) or ((G.tab == 3 or nivel == "BLOQUEADO") and "" or "MAX")
+        local pcol = precio and ((save.monedas >= precio) and C.verde or C.rojo) or C.amarillo
+        texto(ptxt, 190 - textoAncho(ptxt), y + 1, 1, pcol)
+    end
+    panel(4, 139, 192, 38, C.gris)
+    local _, _, _, desc = tallerInfo(G.tab, G.menu)
+    local lineas = envolver(desc, 180)
+    for k = 1, min(4, #lineas) do texto(lineas[k], 10, 143 + (k - 1) * 8, 1, C.blanco) end
+    pieBotones({"A", (G.tab == 3) and "PONER" or "COMPRAR", "B", "SALIR", "L1/R1", "PESTANA"}, 186)
+end
+
+function Dib.pausa()
+    lg.setColor(0, 0, 0, 0.6); lg.rectangle("fill", 0, 0, W, H)
+    panel(30, 46, 140, 110, C.amarillo)
+    textoCentro("PAUSA", 54, 2, C.amarillo)
+    listaOpciones(PAUSA_OPS, 74, G.menu, 46, 12)
+    textoCentro("B MANTENER: ASPIRAR", 116, 1, C.cian)
+    textoCentro("B SOLTAR: DISPARAR", 125, 1, C.cian)
+    -- (antes) textoCentro("X/Y: BOMBA  A: SALTAR", 134, 1, C.cian)
+    textoCentro("X/Y: ARMA  L1/R1: CAMBIAR", 134, 1, C.cian)
+    pieBotones({"A", "ELEGIR", "START", "SEGUIR"}, 146)
+end
+
+function Dib.resultado()
+    local r = G.res
+    local m = r.mundo or N.mundo
+    fondoMenu(m, 0.55)
+    panel(14, 14, 172, 172, r.jefe and C.rojo or C.amarillo)
+    if r.sinFin then
+        textoCentroSombra("SIN FIN", 22, C.amarillo, 2)
+        textoCentro(numTxt("rOla", r.ola, "LLEGASTE A LA OLA "), 50, 1, C.blanco)
+        textoCentro(numTxt("rPts", r.puntos, "PUNTOS "), 64, 1, C.blanco)
+        textoCentro(numTxt("rRec", save.recordSinFin, "RECORD "), 78, 1, C.amarillo)
+        textoCentro(numTxt("rOlaR", save.olaSinFin, "MEJOR OLA "), 88, 1, C.amarillo)
+        if r.record and floor(G.tFin * 4) % 2 == 0 then textoCentro("NUEVO RECORD!", 104, 1, C.rosa) end
+    else
+        local titulo = r.jefe and "JEFE VENCIDO!" or "ETAPA LIMPIA!"
+        textoCentroSombra(titulo, 22, r.jefe and C.rojo or C.amarillo, 2)
+        textoCentro("ETAPA " .. m .. "-" .. r.etapa .. "  " .. MUNDOS[m].nombre, 40, 1, C.gris)
+        lote:clear()
+        for k = 1, 3 do
+            local aparece = G.tFin > 0.3 + k * 0.35
+            local s = (k <= r.estrellas and aparece) and Arte.s.estrella or Arte.s.estrellaV
+            local esc = 2
+            if k <= r.estrellas and aparece then esc = 2 + max(0, 0.6 - (G.tFin - 0.3 - k * 0.35)) * 2 end
+            sprCentro(s, 70 + (k - 1) * 30, 60, 1, 1, 1, 1, esc)
+        end
+        lg.setColor(1, 1, 1, 1); lg.draw(lote)
+        texto("PUNTOS", 30, 78, 1, C.blanco); texto(numTxt("rP", r.puntos), 170 - textoAncho(numTxt("rP", r.puntos)), 78, 1, C.blanco)
+        texto("MONEDAS", 30, 87, 1, C.blanco); texto(numTxt("rM", r.monedas, "+"), 170 - textoAncho(numTxt("rM", r.monedas, "+")), 87, 1, C.amarillo)
+        local seg = floor(r.tiempo)
+        local tt = floor(seg / 60) .. ":" .. string.format("%02d", seg % 60)
+        texto("TIEMPO", 30, 96, 1, C.blanco); texto(tt, 170 - textoAncho(tt), 96, 1, (r.tiempo <= r.par) and C.verde or C.blanco)
+        texto("SIN GOLPES", 30, 105, 1, C.blanco); texto(r.sinDanio and "SI" or "NO", 170 - textoAncho(r.sinDanio and "SI" or "NO"), 105, 1, r.sinDanio and C.verde or C.gris)
+        texto("MEJOR COMBO", 30, 114, 1, C.blanco); local ct = (r.combo >= 2) and ("x" .. r.combo) or "-"; texto(ct, 170 - textoAncho(ct), 114, 1, C.amarillo)
+        -- (antes) if r.desbloqueo then textoCentro("MODO SIN FIN DESBLOQUEADO!", 124, 1, C.rosa)
+        if r.armaNueva and (not r.desbloqueo or floor(G.tFin) % 2 == 0) then   -- NUEVO
+            textoCentro("ARMA NUEVA: " .. r.armaNueva .. "! (L1/R1)", 124, 1, C.cian)
+        elseif r.desbloqueo then textoCentro("MODO SIN FIN DESBLOQUEADO!", 124, 1, C.rosa)
+        elseif r.nueva and r.antes > 0 then textoCentro("MAS ESTRELLAS QUE ANTES!", 124, 1, C.rosa) end
+    end
+    local ops = M.opsResultado()
+    listaOpciones(ops, 134, G.menu, 60, 10)
+    pieBotones({"A", "ELEGIR"}, 178)
+end
+
+function Dib.gameover()
+    fondoMenu(N.mundo, 0.7)
+    textoCentroSombra("SIN VIDAS", 40, C.rojo, 3)
+    lote:clear()
+    spr(Arte.robot[save.pintura].salto, 86, 66, floor(tiempo * 2) % 2 == 0, 0.7, 0.7, 0.8, 1, 2)
+    lg.setColor(1, 1, 1, 1); lg.draw(lote)
+    textoCentro("NO PASA NADA, TE DAMOS 3 VIDAS", 104, 1, C.blanco)
+    panel(50, 118, 100, 32, C.gris)
+    listaOpciones({"REINTENTAR", "MAPA"}, 124, G.menu, 62, 12)
+    pieBotones({"A", "ELEGIR"}, 170)
+end
+
+function Dib.fin()
+    fondoMenu(6, 0.3)
+    textoArcoiris("FELICIDADES!", 26, 2, true)
+    -- (antes) textoCentro("ASPIRABOT LIMPIO LOS 6 MUNDOS", 52, 1, C.blanco)
+    textoCentro("ASPIRABOT LIMPIO LOS " .. #MUNDOS .. " MUNDOS", 52, 1, C.blanco)
+    lote:clear()
+    -- (antes) for i = 1, 6 do sprCentro(Arte.jefe[i][floor(tiempo * 2 + i) % 2 + 1], 20 + (i - 1) * 32, 90 + sin(tiempo * 2 + i) * 3, 1, 1, 1, 1, 0.75) end
+    for i = 1, #JEFES do sprCentro(Arte.jefe[i][floor(tiempo * 2 + i) % 2 + 1], 19 + (i - 1) * 27, 90 + sin(tiempo * 2 + i) * 3, 1, 1, 1, 1, 0.62) end
+    spr(Arte.robot[save.pintura].idle, 86, 116, false, 1, 1, 1, 1, 2)
+    lg.setColor(1, 1, 1, 1); lg.draw(lote)
+    textoCentro(numTxt("finE", totalEstrellas(), "ESTRELLAS ") .. "/" .. (TOTAL_ETAPAS * 3), 150, 1, C.amarillo)
+    textoCentro("UN JUEGO ORIGINAL DE MAXIMOTO GAMES", 162, 1, C.cian)
+    pieBotones({"A", "CONTINUAR"}, 182)
+end
+
+local function dibujarAviso()
+    local a = G.aviso
+    if not a then return end
+    local w = textoAncho(a.txt) + 10
+    local x = floor((W - w) / 2)
+    local y = ({juego = 30, taller = 125, ajustes = 152})[G.estado] or 92
+    lg.setColor(0, 0, 0, 0.8); lg.rectangle("fill", x, y, w, 11)
+    color(a.col); lg.rectangle("line", x + 0.5, y + 0.5, w - 1, 10)
+    texto(a.txt, x + 5, y + 3, 1, a.col)
+end
+
+local DIBUJAR = {titulo = Dib.titulo, ajustes = Dib.ajustes, mapa = Dib.mapa, taller = Dib.taller, juego = Dib.juego,
+    resultado = Dib.resultado, gameover = Dib.gameover, fin = Dib.fin}
+
+-- =====================================================================
+-- ENTRADA
+-- =====================================================================
+-- FILTRO DE ECO: en la consola cada boton llega dos veces (como control y como
+-- tecla por el .gptk). Si el mismo boton llega por la otra via en menos de
+-- 0.12 s, es el eco y se ignora.
+local ECO = {t = {}, via = {}}
+local TECLA_BOTON = {z = "a", space = "a", j = "a", x = "b", k = "b", backspace = "b", c = "x", v = "x",
+    q = "l1", e = "r1", ["return"] = "start", kpenter = "start", escape = "back"}
+local PAD_BOTON = {a = "a", b = "b", x = "x", y = "x", leftshoulder = "l1", rightshoulder = "r1", start = "start", back = "back"}
+local BOTON_ACCION = {a = "aceptar", b = "atras", x = "x", l1 = "l1", r1 = "r1", start = "start"}
+
+local function esEco(id, via)
+    local ahora = love.timer.getTime()
+    local t = ECO.t[id]
+    if t and ECO.via[id] ~= via and ahora - t < 0.12 then ECO.t[id] = nil; return true end
+    ECO.t[id] = ahora; ECO.via[id] = via
+    return false
+end
+
+G.joys = {}
+local function actualizarJoys() G.joys = love.joystick.getJoysticks() end
+function love.joystickadded() actualizarJoys() end
+function love.joystickremoved() actualizarJoys() end
+
+local function selectAbajo()
+    if love.keyboard.isDown("escape") then return true end
+    local js = G.joys
+    for i = 1, #js do if js[i]:isGamepad() and js[i]:isGamepadDown("back") then return true end end
+    return false
+end
+
+local function boton(id)
+    G.botones = (G.botones or 0) + 1
+    if id == "start" and selectAbajo() then guardar(); love.event.quit(); return end
+    if id == "back" then return end
+    if G.estado == "juego" then
+        if id == "start" then if G.fase ~= "intro" then pausar() end
+        -- (antes) elseif id == "x" then usarBomba() end
+        elseif id == "x" then NV.usarArma()                          -- NUEVO: usa el arma elegida (BOMBA al principio)
+        elseif id == "l1" then NV.cambiarArma(-1)                    -- NUEVO: L1/R1 cambian de arma
+        elseif id == "r1" then NV.cambiarArma(1) end
+        return
+    end
+    local a = BOTON_ACCION[id]
+    if a then accion(a) end
+end
+
+function love.keypressed(k)
+    if k == "f11" then love.window.setFullscreen(not love.window.getFullscreen()); return end
+    local id = TECLA_BOTON[k]
+    if not id or esEco(id, "tecla") then return end
+    boton(id)
+end
+
+function love.gamepadpressed(js, b)
+    local id = PAD_BOTON[b]
+    if not id or esEco(id, "control") then return end
+    boton(id)
+end
+
+-- entrada continua: SIEMPRE se leen las dos fuentes (teclado y control)
+local function leerEntrada()
+    local kb = love.keyboard.isDown
+    local e = G.entrada
+    e.izq = kb("left", "a"); e.der = kb("right", "d"); e.arriba = kb("up", "w"); e.abajo = kb("down", "s")
+    e.salto = kb("z", "space", "j")
+    e.aspirar = kb("x", "k", "backspace")
+    local js = G.joys
+    for i = 1, #js do
+        local p = js[i]
+        if p:isGamepad() then
+            local ax, ay = p:getGamepadAxis("leftx"), p:getGamepadAxis("lefty")
+            e.izq = e.izq or p:isGamepadDown("dpleft") or ax < -0.45
+            e.der = e.der or p:isGamepadDown("dpright") or ax > 0.45
+            e.arriba = e.arriba or p:isGamepadDown("dpup") or ay < -0.5
+            e.abajo = e.abajo or p:isGamepadDown("dpdown") or ay > 0.5
+            e.salto = e.salto or p:isGamepadDown("a")
+            e.aspirar = e.aspirar or p:isGamepadDown("b")
+        end
+    end
+    if G.forzar then for k, v in pairs(G.forzar) do e[k] = v end end
+end
+
+-- cruceta y stick en los menus (con repeticion al mantener)
+local rep = {dir = nil, t = 0}
+local function repetirMenus(dt)
+    if G.estado == "juego" then rep.dir = nil; return end
+    local d = nil
+    local js = G.joys
+    for i = 1, #js do
+        local p = js[i]
+        if p:isGamepad() then
+            local ax, ay = p:getGamepadAxis("leftx"), p:getGamepadAxis("lefty")
+            if p:isGamepadDown("dpup") or ay < -0.6 then d = "arriba"
+            elseif p:isGamepadDown("dpdown") or ay > 0.6 then d = "abajo"
+            elseif p:isGamepadDown("dpleft") or ax < -0.6 then d = "izq"
+            elseif p:isGamepadDown("dpright") or ax > 0.6 then d = "der" end
+        end
+    end
+    local kb = love.keyboard.isDown
+    if kb("up", "w") then d = "arriba" elseif kb("down", "s") then d = "abajo"
+    elseif kb("left", "a") then d = "izq" elseif kb("right", "d") then d = "der" end
+    if d ~= rep.dir then
+        rep.dir = d; rep.t = 0.35
+        if d then accion(d) end
+        return
+    end
+    if not d then return end
+    rep.t = rep.t - dt
+    if rep.t <= 0 then rep.t = (G.estado == "mapa") and 0.22 or 0.12; accion(d) end
+end
+
+-- =====================================================================
+-- LOVE
+-- =====================================================================
+function love.load()
+    lg.setDefaultFilter("nearest", "nearest")
+    lg.setLineStyle("rough")
+    love.mouse.setVisible(false)
+    canvas = lg.newCanvas(W, H)
+    N.canvas = lg.newCanvas(W, H)
+    cargarGuardado()
+    Arte.crearFuente()
+    Arte.crearAtlas()
+    lote = Arte.lote
+    cargarSonidos()
+    actualizarJoys()
+    for m = 1, #MUNDOS do Arte.fondo(m) end
+    M.titulo()
+    love.resize(lg.getDimensions())
+end
+
+function love.resize(w, h)
+    escala = min(w / W, h / H)
+    offX = floor((w - W * escala) / 2)
+    offY = floor((h - H * escala) / 2)
+end
+
+function love.update(dt)
+    tiempo = tiempo + dt
+    G.temblor = max(0, G.temblor - dt)
+    G.flash = max(0, G.flash - dt)
+    if G.aviso then G.aviso.t = G.aviso.t - dt; if G.aviso.t <= 0 then G.aviso = nil end end
+    if G.tFin then G.tFin = G.tFin + dt end
+    repetirMenus(dt)
+    if G.estado == "juego" then
+        leerEntrada()
+        E.actualizar(dt)
+    end
+end
+
+function love.draw()
+    lg.setCanvas(canvas)
+    lg.clear(C.fondo[1], C.fondo[2], C.fondo[3], 1)
+    if G.estado == "pausa" then
+        Dib.juego()
+        Dib.pausa()
+    else
+        local f = DIBUJAR[G.estado]
+        if f then f() end
+    end
+    dibujarAviso()
+    lg.setCanvas()
+    lg.clear(0, 0, 0, 1)
+    lg.setColor(1, 1, 1, 1)
+    lg.draw(canvas, offX, offY, 0, escala, escala)
+end
+
+function love.quit()
+    if save then guardar() end
+    return false
+end
+
+-- paso fijo de 1/60 s (maximo 4 pasos por cuadro), igual en la consola y en la PC
+function love.run()
+    if love.load then love.load(love.arg.parseGameArguments(arg), arg) end
+    if love.timer then love.timer.step() end
+    local acum, PASO = 0, 1 / 60
+    return function()
+        if love.event then
+            love.event.pump()
+            for name, a, b, c, d, e, f in love.event.poll() do
+                if name == "quit" then
+                    if not love.quit or not love.quit() then return a or 0 end
+                end
+                love.handlers[name](a, b, c, d, e, f)
+            end
+        end
+        local dt = love.timer.step()
+        acum = min(acum + dt, PASO * 4)
+        while acum >= PASO do
+            love.update(PASO)
+            acum = acum - PASO
+        end
+        if lg.isActive() then
+            lg.origin()
+            lg.clear(0, 0, 0, 1)
+            love.draw()
+            lg.present()
+        end
+        love.timer.sleep(0.001)
+    end
+end
+
+-- MaximotOS: MENU RAPIDO (SELECT en la consola, F1 en la PC): seguir, guardar, cargar, brillo, volumen, salir, apagar
+require("menurapido").poner({nombre = "ASPIRABOT", guardar = function() if save then guardar() end end})

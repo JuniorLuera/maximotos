@@ -1,0 +1,8 @@
+# LOVE no es nuestro: se descarga gratis en https://love2d.org
+LOVE-para-jugar-en-PC/
+*.love
+# notas y pruebas privadas
+PROMPT-*
+vistas-previas/
+detalle-mejoras-prueba.py
+*.antes*

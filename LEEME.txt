@@ -1,0 +1,34 @@
+JUEGOS DE MAXIMOT
+=================
+Tres juegos hechos desde cero para maximotOS:
+
+  Galaxia Maximot\   juego de naves: aliens, jefes, cofres con armas
+                     de rareza C hasta DIVINO SS, 12 naves
+  Salto Maximot\     juego de plataformas: MAXI cruza 3 mundos y
+                     12 niveles hasta la torre de VOLTIO
+  Karts Maximot\     carreras de karts en 3D: 8 pistas, 2 copas,
+                     8 pilotos, objetos y derrapes con turbo
+
+EN LA CONSOLA
+  COPIAR-A-MICROSD (en 3-HERRAMIENTAS-PC) ya los copia solos.
+  A mano: copia el archivo .sh y la carpeta del juego (galaxiamaximot,
+  saltomaximot o kartsmaximot) a EASYROMS\ports\ y entra a PORTS en la consola.
+  Necesitan PortMaster (seccion 8.1 de la guia).
+
+EN LA PC (Windows)
+  1. Instala LOVE 11.5 (gratis): https://love2d.org
+  2. Doble clic al archivo "... - jugar en PC.love".
+  Controles en la PC (WASD o flechas para moverte):
+    Salto Maximot:   A/D caminar, W o espacio saltar, Shift correr,
+                     Enter pausa, Esc atras, Q/E pestanas de la tienda.
+    Galaxia Maximot: WASD mover, ESPACIO o J disparar/aceptar,
+                     SHIFT o K bomba, ESC pausa/atras, ENTER jugar,
+                     Q/E pestanas, F11 pantalla completa.
+    Karts Maximot:   W acelerar, S frenar, A/D girar, ESPACIO o
+                     SHIFT derrapar, E objeto, ENTER pausa.
+                     (En la PC los botones de la pantalla dicen la tecla.)
+  Tambien funcionan las teclas de antes (Z, X) y un control USB.
+  Atajo: si ya tienes la carpeta LOVE-para-jugar-en-PC, usa JUGAR ... .bat
+  El progreso de la PC se guarda aparte del de la consola.
+
+Cada juego trae su LEEME.txt con todo explicado y capturas.png.
