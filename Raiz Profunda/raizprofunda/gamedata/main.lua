@@ -261,16 +261,31 @@ local T = {
     [34] = {n = "MURO DE MADERA", dur = 0.3, poder = 0, da = "muro", col = {0.33, 0.21, 0.12}},
     [35] = {n = "VIGA", dur = 0.4, poder = 0, da = "viga", col = {0.6, 0.4, 0.2}},
     [36] = {n = "SEMILLA DE CORAZON", dur = 0.5, poder = 0, col = {1, 0.25, 0.35}, luz = 0.6, vidaMas = true},
+    -- (ideas de Maximo, version 3) LUGARES NUEVOS: la nieve, el desierto, la piramide y el castillo de hielo
+    [37] = {n = "NIEVE", solido = true, dur = 0.4, poder = 0, da = "nieve", col = {0.93, 0.96, 1}},
+    [38] = {n = "HIELO", solido = true, dur = 0.7, poder = 1, da = "hielo", col = {0.6, 0.85, 1}},
+    [39] = {n = "ARENA", solido = true, dur = 0.35, poder = 0, da = "arena", col = {0.93, 0.82, 0.5}},
+    [40] = {n = "ARENISCA", solido = true, dur = 1.0, poder = 1, da = "arenisca", col = {0.85, 0.68, 0.4}},
+    [41] = {n = "CACTUS", dur = 0.3, poder = 0, da = "cactus", col = {0.3, 0.65, 0.3}},
+    [42] = {n = "HOJAS NEVADAS", dur = 0.15, poder = 0, da = "hoja", col = {0.8, 0.9, 0.95}},
+    [43] = {n = "ORO", solido = true, dur = 2.0, poder = 2, da = "oro", col = {1, 0.82, 0.2}, luz = 0.3},
+    [44] = {n = "CRISTAL DE HIELO", solido = true, dur = 2.2, poder = 2, da = "cristal", col = {0.55, 0.95, 1}, luz = 0.5},
+    [45] = {n = "ARENISCA TALLADA", solido = true, dur = 1.4, poder = 1, da = "arenisca", col = {0.8, 0.62, 0.35}},
+    [46] = {n = "MURO DE ARENISCA", dur = 0.4, poder = 0, da = "arenisca", col = {0.55, 0.42, 0.25}},
 }
-local BLOQ_N = 37
+local BLOQ_N = 47
 local MURO_TIERRA, MURO_PIEDRA, MURO_MADERA, HIERBA = 21, 22, 23, 25
 local PICOS = {"PICO DE MADERA", "PICO DE COBRE", "PICO DE HIERRO", "PICO DE LUZITA"}
-local ESPADAS = {"RAMA", "ESPADA DE COBRE", "ESPADA DE HIERRO", "ESPADA DE LUZITA"}
-local GOLPE = {1, 2, 3, 5}
-local COL_HERR = {{0.6, 0.4, 0.22}, {0.95, 0.55, 0.25}, {0.85, 0.85, 0.9}, {0.45, 0.95, 1}}
-local BLOQUEA = {0.25, 0.34, 0.5}   -- cuantos golpes no te duelen con cada armadura
+local ESPADAS = {"RAMA", "ESPADA DE COBRE", "ESPADA DE HIERRO", "ESPADA DE LUZITA", "ESPADA DE ESCARCHA"}
+local GOLPE = {1, 2, 3, 5, 7}
+local COL_HERR = {{0.6, 0.4, 0.22}, {0.95, 0.55, 0.25}, {0.85, 0.85, 0.9}, {0.45, 0.95, 1}, {0.75, 0.97, 1}}
+local BLOQUEA = {0.25, 0.34, 0.5, 0.62}   -- cuantos golpes no te duelen con cada armadura
+local COL_ARM = {{0.95, 0.55, 0.25}, {0.85, 0.85, 0.9}, {0.45, 0.95, 1}, {0.95, 0.75, 0.3}}
 local BASTONES = {"BASTON DE CHISPAS", "BASTON DE FUEGO", "BASTON ESMERALDA"}
-local COL_MAGIA = {{1, 0.9, 0.4}, {1, 0.45, 0.15}, {0.3, 1, 0.5}}
+-- 4 flecha, 5 bumeran, 6 pluma del buhito, 7 bola de nieve del pinguinito
+local COL_MAGIA = {{1, 0.9, 0.4}, {1, 0.45, 0.15}, {0.3, 1, 0.5}, {0.85, 0.7, 0.45}, {1, 0.8, 0.25}, {0.9, 0.85, 0.75}, {0.95, 0.98, 1}}
+-- (version 3) las armas que disparan: van en la barra como el baston
+local ARMAS = {baston = true, arco = true, bumeran = true}
 local VIDA_MAX = 15
 
 local ITEM = {
@@ -283,10 +298,18 @@ local ITEM = {
     baul = {n = "BAUL", tile = 29}, muro = {n = "MURO DE MADERA", tile = 34}, viga = {n = "VIGA", tile = 35},
     carbon = {n = "CARBON", icono = 30}, plata = {n = "PLATA", icono = 31}, rubi = {n = "RUBI", icono = 32},
     esmeralda = {n = "ESMERALDA", icono = 33}, polvo = {n = "POLVO MAGICO"},
+    -- (version 3)
+    nieve = {n = "NIEVE", tile = 37}, hielo = {n = "HIELO", tile = 38}, arena = {n = "ARENA", tile = 39},
+    arenisca = {n = "ARENISCA", tile = 40}, cactus = {n = "CACTUS", tile = 41},
+    oro = {n = "ORO", icono = 43}, cristal = {n = "CRISTAL DE HIELO", icono = 44},
+    flecha = {n = "FLECHAS"}, escama = {n = "ESCAMA DE GUSANO"}, escarcha = {n = "CORAZON DE ESCARCHA"},
 }
+-- (version 3) las mascotas que te acompanan
+MASCOTAS = {perrito = {n = "PERRITO"}, buho = {n = "BUHITO"}, slime = {n = "SLIME AMIGO"}, pinguino = {n = "PINGUINITO"}}
+Mas = {x = 0, y = 0, vx = 0, vy = 0, w = 7, h = 6, t = 0, cd = 0, dir = 1}
 local ORDEN = {"madera", "tablas", "tierra", "piedra", "ladrillo", "escalera", "farol", "mesa", "horno", "hongo", "hoja",
     "baul", "muro", "viga", "cobre", "hierro", "ambar", "luzita", "carbon", "plata", "rubi", "esmeralda",
-    "baya", "gel", "jugo", "polvo"}
+    "baya", "gel", "jugo", "polvo", "nieve", "hielo", "arena", "arenisca", "cactus", "oro", "cristal", "flecha", "escama", "escarcha"}
 
 -- (idea de Maximo) en = "mesa" o "horno": solo se fabrica cerca de una MESA DE TRABAJO o de un HORNO
 local RECETAS = {
@@ -316,6 +339,17 @@ local RECETAS = {
     {n = "BASTON DE CHISPAS", d = "MAGIA: DISPARA CHISPAS (2 DE DANO)", baston = 1, en = "mesa", pide = {{"tablas", 3}, {"ambar", 2}, {"polvo", 2}}},
     {n = "BASTON DE FUEGO", d = "MAGIA: BOLAS DE FUEGO (4 DE DANO)", baston = 2, en = "horno", pide = {{"plata", 4}, {"rubi", 4}, {"polvo", 4}}},
     {n = "BASTON ESMERALDA", d = "MAGIA: 3 HOJAS A LA VEZ (3 DE DANO)", baston = 3, en = "horno", pide = {{"esmeralda", 5}, {"luzita", 3}, {"polvo", 5}}},
+    -- (ideas de Maximo, version 3) armas, armadura y MASCOTAS
+    {n = "FLECHAS X10", d = "PARA EL ARCO", da = "flecha", cant = 10, en = "mesa", pide = {{"tablas", 1}, {"piedra", 2}}},
+    {n = "ARCO", d = "DISPARA FLECHAS LEJOS (3 DE DANO)", arma = "arco", en = "mesa", pide = {{"tablas", 4}, {"hoja", 6}}},
+    {n = "BUMERAN", d = "LO LANZAS Y REGRESA SOLITO (3 DE DANO)", arma = "bumeran", en = "mesa", pide = {{"tablas", 3}, {"oro", 3}}},
+    {n = "ESPADA DE ESCARCHA", d = "LA MAS FUERTE: 7 DE DANO", espada = 5, en = "horno", pide = {{"escarcha", 1}, {"cristal", 6}}},
+    {n = "ARMADURA DE ESCAMAS", d = "CASI 2 DE CADA 3 GOLPES NO TE DUELEN", armadura = 4, en = "horno", pide = {{"escama", 6}, {"oro", 4}}},
+    {n = "FAROL X6", d = "CON CRISTAL DE HIELO SALEN 6", da = "farol", cant = 6, pide = {{"tablas", 1}, {"cristal", 1}}},
+    {n = "PERRITO", d = "MASCOTA: TE SIGUE Y MUERDE A LOS BICHOS", mascota = "perrito", en = "mesa", pide = {{"baya", 6}, {"madera", 2}}},
+    {n = "BUHITO", d = "MASCOTA: VUELA Y LES TIRA PLUMAS", mascota = "buho", en = "mesa", pide = {{"hoja", 8}, {"polvo", 3}}},
+    {n = "SLIME AMIGO", d = "MASCOTA: TE CURA UN CORAZON SEGUIDO", mascota = "slime", en = "mesa", pide = {{"gel", 10}, {"jugo", 1}}},
+    {n = "PINGUINITO", d = "MASCOTA: LANZA BOLAS DE NIEVE", mascota = "pinguino", en = "mesa", pide = {{"nieve", 10}, {"cristal", 2}}},
 }
 local ESTACION = {mesa = 27, horno = 28}
 
@@ -618,6 +652,7 @@ function Mapa.generar(semilla)
         end
     end
     Mapa.extras(rng)
+    Mapa.biomas(rng)
     Mapa.escalerasCueva()
     -- 9. cofres del tesoro en las cuevas (mas abajo = mejores tesoros)
     local cofres, intentos = 0, 0
@@ -677,11 +712,11 @@ function Arte.crear()
             elseif id == 2 then
                 base(ox, oy, c, v, 0.25)
                 px(ox, oy, 2 + v * 3, 3, {0.35, 0.22, 0.13}); px(ox, oy, 7, 7 - v * 2, {0.35, 0.22, 0.13}); px(ox, oy, 4, 8, {0.65, 0.48, 0.32})
-            elseif id == 3 or (id >= 7 and id <= 10) or (id >= 30 and id <= 33) then
+            elseif id == 3 or (id >= 7 and id <= 10) or (id >= 30 and id <= 33) or id == 43 or id == 44 then
                 base(ox, oy, T[3].col, v, 0.2)
                 for k = 0, 3 do px(ox, oy, (3 + k + v * 2) % TS, (1 + k * 2) % TS, {0.38, 0.38, 0.43}) end
                 px(ox, oy, 8 - v * 5, 5, {0.65, 0.65, 0.7})
-                if id ~= 3 then gemas(ox, oy, c, v, id == 9 or id == 10 or id == 32 or id == 33 or id == 31) end
+                if id ~= 3 then gemas(ox, oy, c, v, id == 9 or id == 10 or id == 32 or id == 33 or id == 31 or id == 43 or id == 44) end
             elseif id == 29 then   -- baul: madera oscura con orillas de hierro
                 for y = 0, TS - 1 do for x = 0, TS - 1 do px(ox, oy, x, y, {0, 0, 0}, 0) end end
                 for y = 2, 9 do for x = 0, 9 do
@@ -812,6 +847,41 @@ function Arte.crear()
                     local alto = floor(hash(x, 3, v) * 4)
                     for y = TS - alto, TS - 1 do px(ox, oy, x, y, {0.3 + hash(x, y, v) * 0.15, 0.68 + hash(y, x, v) * 0.2, 0.25}) end
                 end
+            elseif id == 37 then   -- nieve
+                base(ox, oy, c, v, 0.08)
+                px(ox, oy, 2 + v * 4, 6, {0.78, 0.85, 0.95}); px(ox, oy, 7 - v * 2, 2, {0.8, 0.88, 0.97}); px(ox, oy, 4, 8, {1, 1, 1})
+            elseif id == 38 then   -- hielo: azul con rayitas blancas
+                base(ox, oy, c, v, 0.1)
+                for k = 0, 3 do px(ox, oy, (2 + k + v * 3) % TS, (6 - k) % TS, {0.9, 0.97, 1}) end
+                px(ox, oy, 7, 7 - v, {0.45, 0.72, 0.92})
+            elseif id == 39 then   -- arena
+                base(ox, oy, c, v, 0.22)
+                px(ox, oy, 3 + v * 3, 2, {0.8, 0.68, 0.38}); px(ox, oy, 8 - v * 5, 7, {1, 0.92, 0.65})
+            elseif id == 40 or id == 46 then   -- arenisca (y su muro de atras, mas oscuro)
+                base(ox, oy, c, v, 0.12)
+                local o = {c[1] * 0.78, c[2] * 0.78, c[3] * 0.78}
+                for x = 0, TS - 1 do px(ox, oy, x, 3, o); px(ox, oy, x, 7 + v, o) end
+            elseif id == 45 then   -- arenisca tallada con un dibujo de ojo
+                base(ox, oy, c, v, 0.08)
+                local o = {0.55, 0.4, 0.2}
+                for x = 0, TS - 1 do px(ox, oy, x, 0, o); px(ox, oy, x, TS - 1, o) end
+                for y = 0, TS - 1 do px(ox, oy, 0, y, o); px(ox, oy, TS - 1, y, o) end
+                for x = 3, 6 do px(ox, oy, x, 3, o); px(ox, oy, x, 6, o) end
+                px(ox, oy, 2, 4, o); px(ox, oy, 2, 5, o); px(ox, oy, 7, 4, o); px(ox, oy, 7, 5, o)
+                px(ox, oy, 4, 4, {0.2, 0.6, 0.8}); px(ox, oy, 5, 5, {0.2, 0.6, 0.8})
+            elseif id == 41 then   -- cactus con brazos y espinitas
+                for y = 0, TS - 1 do for x = 0, TS - 1 do px(ox, oy, x, y, {0, 0, 0}, 0) end end
+                for y = 0, TS - 1 do for x = 3, 6 do px(ox, oy, x, y, x == 3 and {0.22, 0.5, 0.22} or {0.32, 0.68, 0.32}) end end
+                if v == 0 then for y = 3, 5 do px(ox, oy, 1, y, {0.3, 0.65, 0.3}) end; px(ox, oy, 2, 5, {0.3, 0.65, 0.3})
+                else for y = 2, 5 do px(ox, oy, 8, y, {0.3, 0.65, 0.3}) end; px(ox, oy, 7, 5, {0.3, 0.65, 0.3}) end
+                for y = 1, TS - 1, 3 do px(ox, oy, 6, y, {0.95, 0.95, 0.75}); px(ox, oy, 4, y + 1, {0.95, 0.95, 0.75}) end
+            elseif id == 42 then   -- hojas de pino con nieve arriba
+                for y = 0, TS - 1 do for x = 0, TS - 1 do
+                    local h = hash(x, y, v)
+                    if h < 0.1 then px(ox, oy, x, y, {0, 0, 0}, 0)
+                    elseif y < 3 + floor(hash(x, 9, v) * 2) then px(ox, oy, x, y, {0.9 + h * 0.1, 0.95, 1})
+                    else px(ox, oy, x, y, {0.12 + h * 0.15, 0.38 + h * 0.2, 0.25 + h * 0.1}) end
+                end end
             elseif id == MURO_MADERA then
                 base(ox, oy, {0.33, 0.21, 0.12}, v, 0.1)
                 for y = 0, TS - 1 do px(ox, oy, 0, y, {0.22, 0.13, 0.07}) end
@@ -879,6 +949,23 @@ local function icono(id, x, y)
         lg.setColor(0.55, 0.36, 0.2); for i = 0, 6 do lg.rectangle("fill", x + 1 + i, y + 8 - i, 2, 2) end
         color(COL_MAGIA[max(1, S.baston or 1)]); lg.rectangle("fill", x + 6, y, 4, 4)
         lg.setColor(1, 1, 1); lg.rectangle("fill", x + 7, y + 1, 1, 1)
+    elseif id == "arco" then
+        lg.setColor(0.6, 0.4, 0.2)
+        for i = 0, 8 do local xx = x + 2 + floor(sin(i / 8 * math.pi) * 4); lg.rectangle("fill", xx, y + i, 2, 1) end
+        lg.setColor(0.95, 0.95, 0.85); lg.rectangle("fill", x + 2, y, 1, 9)
+    elseif id == "bumeran" then
+        lg.setColor(1, 0.8, 0.25); lg.rectangle("fill", x + 1, y + 1, 8, 3); lg.rectangle("fill", x + 1, y + 1, 3, 8)
+        lg.setColor(0.75, 0.5, 0.1); lg.rectangle("fill", x + 1, y + 3, 7, 1); lg.rectangle("fill", x + 3, y + 3, 1, 6)
+    elseif id == "flecha" then
+        lg.setColor(0.6, 0.4, 0.2); for i = 0, 6 do lg.rectangle("fill", x + 1 + i, y + 8 - i, 1, 1) end
+        lg.setColor(0.75, 0.75, 0.8); lg.rectangle("fill", x + 7, y, 3, 3)
+        lg.setColor(1, 1, 1); lg.rectangle("fill", x, y + 8, 2, 2)
+    elseif id == "escama" then
+        lg.setColor(0.85, 0.65, 0.3); lg.circle("fill", x + 5, y + 5, 4)
+        lg.setColor(1, 0.85, 0.5); lg.rectangle("fill", x + 3, y + 3, 3, 1); lg.rectangle("fill", x + 3, y + 5, 4, 1)
+    elseif id == "escarcha" then
+        lg.setColor(0.6, 0.9, 1); lg.rectangle("fill", x + 2, y + 2, 6, 5); lg.rectangle("fill", x + 3, y + 7, 4, 2); lg.rectangle("fill", x + 4, y + 9, 2, 1)
+        lg.setColor(1, 1, 1); lg.rectangle("fill", x + 3, y + 3, 2, 1); lg.rectangle("fill", x + 1, y + 2, 1, 2); lg.rectangle("fill", x + 8, y + 2, 1, 2)
     elseif id == "jugo" then
         lg.setColor(0.85, 0.9, 1); lg.rectangle("fill", x + 3, y + 1, 4, 2)
         lg.setColor(0.9, 0.2, 0.35); lg.rectangle("fill", x + 2, y + 3, 6, 7)
@@ -1000,7 +1087,8 @@ end
 function Partida.nueva()
     S = {inv = {}, pico = 1, espada = 1, botas = false, vidaMax = 5, vida = 5, mision = 1, stats = {},
         jefe = false, gano = false, maxProf = 0, sel = "mano", jugado = 0, escCuevas = true,
-        armadura = 0, baston = 0, magia = 10, hora = 0.08, jefe2 = false, baules = {}, version2 = true}
+        armadura = 0, baston = 0, magia = 10, hora = 0.08, jefe2 = false, baules = {}, version2 = true,
+        version3 = true, arco = false, bumeran = false, mascota = "", mascotas = "", jefe3 = false, jefe4 = false}
     S.inv.escalera = 10   -- (pedido de Maximo) empiezas con escaleras
     Mapa.generar(floor(love.timer.getTime() * 1000) % 1000000 + rnd(1, 99999))
     S.casaX, S.casaY = (ARBOL - 2) * TS + 1, SUP * TS - J.h - 0.01
@@ -1011,7 +1099,7 @@ function Partida.nueva()
 end
 
 local CH = {}
-for i = 0, 40 do CH[i] = string.char(65 + i) end
+for i = 0, 60 do CH[i] = string.char(65 + i) end
 function Partida.guardar()
     if not S then return end
     local filas = {}
@@ -1030,7 +1118,7 @@ function Partida.guardar()
         else p[#p + 1] = k .. "=" .. tostring(v) .. "," end
     end
     for _, k in ipairs({"pico", "espada", "botas", "vidaMax", "vida", "mision", "jefe", "gano", "maxProf", "sel", "jugado", "casaX", "casaY", "escCuevas",
-        "armadura", "baston", "hora", "jefe2", "version2"}) do poner(k, S[k]) end
+        "armadura", "baston", "hora", "jefe2", "version2", "version3", "arco", "bumeran", "mascota", "mascotas", "jefe3", "jefe4"}) do poner(k, S[k]) end
     local bs = {}
     for k, b in pairs(S.baules or {}) do
         local c = {}
@@ -1074,7 +1162,7 @@ function Partida.cargar()
     end
     local function n(v, a, b, def) v = tonumber(v); if not v or v ~= v then return def end; return max(a, min(b, v)) end
     S = {inv = {}, stats = {}}
-    S.pico = floor(n(d.pico, 1, 4, 1)); S.espada = floor(n(d.espada, 1, 4, 1))
+    S.pico = floor(n(d.pico, 1, 4, 1)); S.espada = floor(n(d.espada, 1, 5, 1))
     S.botas = d.botas == true; S.jefe = d.jefe == true; S.gano = d.gano == true
     S.vidaMax = floor(n(d.vidaMax, 5, VIDA_MAX, 5)); S.vida = floor(n(d.vida, 1, S.vidaMax, S.vidaMax))
     S.mision = floor(n(d.mision, 1, #MISIONES, 1)); S.maxProf = n(d.maxProf, 0, 999, 0)
@@ -1090,7 +1178,12 @@ function Partida.cargar()
     Mapa.camara = {x1 = JX - 17, x2 = JX + 17, y1 = JY - 7, y2 = JY + 5}
     Mapa.corazon = {x = JX - 1, y = JY + 2}
     -- (pedido de Maximo) un mundo de antes: le pone las escaleras en las cuevas y te regala 10
-    S.armadura = floor(n(d.armadura, 0, 3, 0)); S.baston = floor(n(d.baston, 0, 3, 0)); S.magia = 10
+    S.armadura = floor(n(d.armadura, 0, 4, 0)); S.baston = floor(n(d.baston, 0, 3, 0)); S.magia = 10
+    -- (version 3)
+    S.arco = d.arco == true; S.bumeran = d.bumeran == true; S.jefe3 = d.jefe3 == true; S.jefe4 = d.jefe4 == true
+    S.mascotas = tostring(d.mascotas or ""):gsub("[^%a,]", "")
+    S.mascota = (type(d.mascota) == "string" and MASCOTAS[d.mascota]) and d.mascota or ""
+    Mapa.zonas()
     S.hora = n(d.hora, 0, 1, 0.08); S.jefe2 = d.jefe2 == true
     S.baules = {}
     for k, c in tostring(d.baules or ""):gmatch("(%-?%d+,%-?%d+)=([^;]*)") do
@@ -1104,6 +1197,13 @@ function Partida.cargar()
         Mapa.extras(love.math.newRandomGenerator(floor(love.timer.getTime() * 1000) % 1000000 + 7))
         S.version2 = true
         Partida.aviso = "NUEVO: MINAS ABANDONADAS, MINERALES, MAGIA Y MAS!"
+    end
+    -- (version 3) un mundo de antes recibe la nieve, el desierto, la piramide y el castillo de hielo
+    S.version3 = d.version3 == true
+    if not S.version3 then
+        Mapa.biomas(love.math.newRandomGenerator(floor(love.timer.getTime() * 1000) % 1000000 + 11))
+        S.version3 = true
+        Partida.aviso = "NUEVO: NIEVE, DESIERTO, PIRAMIDE, JEFES, MASCOTAS Y ARMAS!"
     end
     S.escCuevas = d.escCuevas == true
     if not S.escCuevas then
@@ -1133,7 +1233,9 @@ function Inv.quitar(id, n) S.inv[id] = max(0, (S.inv[id] or 0) - n) end
 -- la barra: la herramienta y los bloques que tienes
 function Inv.barra()
     local b = {"mano"}
-    if (S.baston or 0) > 0 then b[2] = "baston" end
+    if (S.baston or 0) > 0 then b[#b + 1] = "baston" end
+    if S.arco then b[#b + 1] = "arco" end
+    if S.bumeran then b[#b + 1] = "bumeran" end
     for _, id in ipairs(ORDEN) do
         if ITEM[id].tile and (S.inv[id] or 0) > 0 then b[#b + 1] = id end
     end
@@ -1148,8 +1250,8 @@ function Inv.cambiar(d)
     sonar("menu")
 end
 function Inv.actual()
-    if S.sel == "baston" then
-        if (S.baston or 0) > 0 then return "baston" end
+    if ARMAS[S.sel] then
+        if (S.sel == "baston" and (S.baston or 0) > 0) or (S.sel ~= "baston" and S[S.sel]) then return S.sel end
         S.sel = "mano"
     end
     if S.sel ~= "mano" and (S.inv[S.sel] or 0) <= 0 then S.sel = "mano" end
@@ -1311,6 +1413,9 @@ local TESOROS = {
 table.insert(TESOROS[1], {"carbon", 2, 4}); table.insert(TESOROS[1], {"polvo", 1, 2})
 table.insert(TESOROS[2], {"plata", 2, 4}); table.insert(TESOROS[2], {"polvo", 2, 3})
 table.insert(TESOROS[3], {"rubi", 1, 3}); table.insert(TESOROS[3], {"esmeralda", 1, 3}); table.insert(TESOROS[3], {"polvo", 2, 4})
+-- (version 3)
+table.insert(TESOROS[1], {"flecha", 5, 10}); table.insert(TESOROS[2], {"oro", 1, 3}); table.insert(TESOROS[3], {"cristal", 1, 3})
+table.insert(TESOROS[3], {"oro", 2, 4})
 function J.tesoro(prof, px, py)
     local lista = TESOROS[prof < 35 and 1 or (prof < 70 and 2 or 3)]
     local usados, txt = {}, {}
@@ -1364,7 +1469,7 @@ function J.update(dt)
     if IN.act.b or IN.act.r2 or IN.act.l2 then
         J.swing = (J.swing + dt * 7) % 1
         local sel = Inv.actual()
-        if sel == "baston" and not IN.act.l2 then J.modo = "magia"
+        if ARMAS[sel] and not IN.act.l2 then J.modo = "magia"
         elseif IN.act.r2 then J.modo = "romper"
         elseif IN.act.l2 then J.modo = "poner"
         elseif not J.modo then
@@ -1436,6 +1541,7 @@ end
 -- (idea de Maximo) MAGIA: el baston dispara hacia donde apuntas
 function J.disparar()
     if (J.magT or 0) > 0 then return end
+    if S.sel == "arco" or S.sel == "bumeran" then return J.dispararArma(S.sel) end
     if S.magia < 1 then
         if (S.avisoPico or 0) <= 0 then Fx.avisar("SIN MAGIA: ESPERA UN POQUITO", 1.2); S.avisoPico = 1.2 end
         return
@@ -1516,6 +1622,16 @@ local TIPOS = {
     luciernaga = {w = 7, h = 6, vida = 2, dano = 1, vel = 40, vuela = true, da = {"polvo", 1, 2}, col = {1, 0.95, 0.4}},
     topo = {w = 11, h = 8, vida = 5, dano = 1, vel = 30, cae = true, da = {"plata", 1, 2}, col = {0.5, 0.4, 0.55}},
     corteza = {w = 34, h = 20, vida = 45, dano = 2, vel = 40, cae = true, jefe = true, jefe2 = true, col = {0.5, 0.33, 0.18}, nombre = "ESCARABAJO GIGANTE DE CORTEZA"},
+    -- (ideas de Maximo, version 3) bichos de los lugares nuevos, animalitos y 2 jefes
+    murcielago = {w = 8, h = 6, vida = 2, dano = 1, vel = 50, vuela = true, da = {"polvo", 1, 1}, col = {0.35, 0.25, 0.4}},
+    escorpion = {w = 12, h = 7, vida = 5, dano = 2, vel = 36, cae = true, da = {"oro", 1, 2}, col = {0.75, 0.5, 0.2}},
+    muneco = {w = 9, h = 13, vida = 5, dano = 1, vel = 16, cae = true, tira = true, da = {"nieve", 2, 4}, col = {0.95, 0.97, 1}},
+    momia = {w = 7, h = 16, vida = 8, dano = 2, vel = 20, cae = true, da = {"oro", 1, 3}, col = {0.85, 0.8, 0.65}},
+    conejo = {w = 7, h = 6, vida = 1, dano = 0, vel = 45, cae = true, amigo = true, col = {0.9, 0.85, 0.8}},
+    pinguino = {w = 7, h = 9, vida = 1, dano = 0, vel = 20, cae = true, amigo = true, col = {0.15, 0.15, 0.2}},
+    lagartija = {w = 9, h = 4, vida = 1, dano = 0, vel = 55, cae = true, amigo = true, col = {0.4, 0.7, 0.3}},
+    gusano = {w = 46, h = 14, vida = 70, dano = 2, vel = 45, cae = true, jefe = true, col = {0.85, 0.65, 0.35}, nombre = "GUSANO DE ARENA"},
+    gigante = {w = 22, h = 30, vida = 85, dano = 3, vel = 26, cae = true, jefe = true, col = {0.7, 0.88, 1}, nombre = "GIGANTE DE ESCARCHA"},
 }
 Ene.magia = {}
 Ene.j2T = 20
@@ -1535,11 +1651,17 @@ function Ene.aparecer()
         local x = cx + lado * rnd(18, 28)
         local y = pie + rnd(-8, 8)
         if x > 2 and x < MW - 3 and y > 2 and y < MH - 3 and abs(x - ARBOL) > 12
-            and tile(x, y) == 0 and tile(x, y - 1) == 0 and T[tile(x, y + 1)].solido then
+            and (tile(x, y) == 0 or tile(x, y) == 46) and (tile(x, y - 1) == 0 or tile(x, y - 1) == 46) and T[tile(x, y + 1)].solido then
             local d = y - SUP
             local tipo
             local q = rnd()
-            if d < 8 then tipo = (S.noche and q < 0.6) and "luciernaga" or "babosa"
+            local zona = Mapa.zona(x)
+            if Mapa.enPiramide(x, y) then tipo = "momia"
+            elseif d < 8 and not S.noche and q < 0.35 then tipo = (zona == "nieve" and "pinguino") or (zona == "desierto" and "lagartija") or "conejo"
+            elseif d < 8 and zona == "nieve" then tipo = q < 0.75 and "muneco" or "babosa"
+            elseif d < 8 and zona == "desierto" then tipo = q < 0.75 and "escorpion" or "babosa"
+            elseif d < 8 then tipo = (S.noche and q < 0.6) and "luciernaga" or "babosa"
+            elseif q < 0.18 then tipo = "murcielago"
             elseif d < 30 then tipo = q < 0.55 and "polilla" or "babosa"
             elseif d < 60 then tipo = q < 0.45 and "polilla" or (q < 0.72 and "topo" or "babosa")
             else tipo = q < 0.45 and "escarabajo" or (q < 0.75 and "topo" or "polilla") end
@@ -1555,7 +1677,7 @@ function Ene.atacar()
     local caja = {x = J.dir > 0 and (J.x + J.w - 2) or (J.x - 15), y = J.y - 3, w = 17, h = J.h + 6}
     local pego = false
     for _, e in ipairs(Ene.lista) do
-        if e.flash <= 0 and tocan(caja, e) then
+        if e.flash <= 0 and not e.tp.amigo and tocan(caja, e) then
             pego = true
             e.vida = e.vida - GOLPE[S.espada]
             e.flash = e.tp.jefe and 0.3 or 0.2
@@ -1598,6 +1720,7 @@ function Ene.update(dt)
         end
         Ene.j2T = 45
     end
+    Ene.salas(cx, cab)
     local jx, jy = J.x + J.w / 2, J.y + J.h / 2
     for k = #Ene.lista, 1, -1 do
         local e = Ene.lista[k]
@@ -1623,20 +1746,28 @@ function Ene.update(dt)
             e.vy = min(e.vy + 600 * dt, 380)
             mover(e, dt)
             e.tiro = e.tiro - dt * rapido
-            if e.tipo == "corteza" then
-                -- el escarabajo gigante salta hacia ti
-                if e.tiro <= 0 and e.suelo then e.tiro = 2.2; e.vy = -250; e.vx = lado * 120; e.empuje = 0.7; sonar("golpe") end
+            if e.tipo == "corteza" or e.tipo == "gusano" then
+                -- el escarabajo gigante (y el gusano de arena) salta hacia ti
+                if e.tiro <= 0 and e.suelo then e.tiro = (e.tipo == "gusano") and 1.7 or 2.2; e.vy = -250; e.vx = lado * 120; e.empuje = 0.7; sonar("golpe") end
                 if e.pared and e.suelo then e.vy = -200 end
             elseif e.tiro <= 0 then
                 e.tiro = 2.4
+                local hielo = (e.tipo == "gigante") and {0.75, 0.92, 1} or nil
                 for i = -1, 1 do
-                    Ene.balas[#Ene.balas + 1] = {x = ex, y = e.y + 4, vx = lado * (60 + i * 35) + dx * 0.3, vy = -150 - abs(i) * 20, t = 4}
+                    Ene.balas[#Ene.balas + 1] = {x = ex, y = e.y + 4, vx = lado * (60 + i * 35) + dx * 0.3, vy = -150 - abs(i) * 20, t = 4, col = hielo}
                 end
                 sonar("golpe")
             end
+        elseif tp.amigo then
+            Ene.animalito(e, dt, dist, lado)
         else
             if e.empuje <= 0 then
                 if dist < 140 then e.vx = lado * tp.vel else e.vx = sin(e.t * 0.7) * tp.vel * 0.5 end
+            end
+            -- el muneco de nieve te avienta bolas de nieve
+            if tp.tira and dist < 150 then
+                e.tiro = (e.tiro or 2) - dt
+                if e.tiro <= 0 then e.tiro = 2.3; Ene.balas[#Ene.balas + 1] = {x = ex, y = e.y + 3, vx = lado * 110, vy = -120, t = 3, col = {1, 1, 1}} end
             end
             e.vy = min(e.vy + 600 * dt, 380)
             local ant = e.x
@@ -1648,7 +1779,7 @@ function Ene.update(dt)
                 elseif e.pared then e.vy = -190 end
             end
         end
-        if e.flash <= 0.05 and tocan(e, J) then J.danar(tp.dano, ex) end
+        if tp.dano > 0 and e.flash <= 0.05 and tocan(e, J) then J.danar(tp.dano, ex) end
         -- se va si queda muy lejos
         if e.tipo == "corteza" and (dist > 520 or not S.noche) and e.vida > 0 then
             table.remove(Ene.lista, k)
@@ -1658,7 +1789,8 @@ function Ene.update(dt)
             table.remove(Ene.lista, k)
             sonar("muere")
             Fx.chispas(ex, ey, tp.col, tp.jefe and 50 or 12, tp.jefe and 120 or 60)
-            if tp.jefe2 then
+            if Ene.premioJefe(e) then
+            elseif tp.jefe2 then
                 S.jefe2 = true
                 Inv.dar("polvo", 8); Inv.dar("esmeralda", 4); Inv.dar("rubi", 3)
                 if S.vidaMax < VIDA_MAX then S.vidaMax = S.vidaMax + 1 end
@@ -1683,22 +1815,25 @@ function Ene.update(dt)
     for k = #Ene.magia, 1, -1 do
         local m = Ene.magia[k]
         m.t = m.t - dt
+        if m.grav then m.vy = m.vy + m.grav * dt end
+        if m.bum then J.bumVuelo(m, dt) end
         m.x = m.x + m.vx * dt; m.y = m.y + m.vy * dt
-        local quita = m.t <= 0 or solido(floor(m.x / TS), floor(m.y / TS))
+        local quita = m.t <= 0 or (not m.bum and solido(floor(m.x / TS), floor(m.y / TS)))
         if not quita then
             for _, e in ipairs(Ene.lista) do
-                if e.vida > 0 and tocan({x = m.x - m.r, y = m.y - m.r, w = m.r * 2, h = m.r * 2}, e) then
+                if e.vida > 0 and not e.tp.amigo and (not m.bum or e.flash <= 0) and tocan({x = m.x - m.r, y = m.y - m.r, w = m.r * 2, h = m.r * 2}, e) then
                     e.vida = e.vida - m.dano
                     e.flash = 0.15
                     if not e.tp.jefe then e.vx = (m.vx > 0 and 1 or -1) * 90; e.vy = -90; e.empuje = 0.2 end
                     Fx.texto("-" .. m.dano, e.x, e.y - 6, COL_MAGIA[m.nv])
                     sonar("golpe")
-                    quita = true
+                    quita = not m.bum
                     break
                 end
             end
         end
         if quita then
+            if m.bum then J.bumOut = false end
             table.remove(Ene.magia, k)
             Fx.chispas(m.x, m.y, COL_MAGIA[m.nv], m.nv == 2 and 10 or 5, 40)
         end
@@ -1710,7 +1845,7 @@ function Ene.update(dt)
         b.x = b.x + b.vx * dt; b.y = b.y + b.vy * dt
         if b.t <= 0 or solido(floor(b.x / TS), floor(b.y / TS)) then
             table.remove(Ene.balas, k)
-            Fx.chispas(b.x, b.y, TIPOS.babosa.col, 4, 30)
+            Fx.chispas(b.x, b.y, b.col or TIPOS.babosa.col, 4, 30)
         elseif tocan({x = b.x - 3, y = b.y - 3, w = 6, h = 6}, J) then
             table.remove(Ene.balas, k)
             J.danar(1, b.x)
@@ -1868,6 +2003,11 @@ function Fab.cerca(en)
     return false
 end
 function Fab.puede(r)
+    if r.mascota and Mas.tiene(r.mascota) then
+        if S.mascota == r.mascota then return false, "YA ESTA CONTIGO" end
+        return true
+    end
+    if r.arma and S[r.arma] then return false, "YA LO TIENES" end
     if not Fab.cerca(r.en) then return false, (r.en == "horno") and "PONTE CERCA DE UN HORNO" or "PONTE CERCA DE UNA MESA DE TRABAJO" end
     for _, p in ipairs(r.pide) do if Inv.hay(p[1]) < p[2] then return false end end
     if r.pico and S.pico >= r.pico then return false, "YA LO TIENES" end
@@ -1881,7 +2021,11 @@ end
 function Fab.hacer(r)
     local ok, porque = Fab.puede(r)
     if not ok then sonar("error"); Fx.avisar(porque or "TE FALTAN MATERIALES", 1.5, C.rojo); return end
-    for _, p in ipairs(r.pide) do Inv.quitar(p[1], p[2]) end
+    if not (r.mascota and Mas.tiene(r.mascota)) then
+        for _, p in ipairs(r.pide) do Inv.quitar(p[1], p[2]) end
+    end
+    if r.mascota then Mas.elegir(r.mascota); sonar("fabrica"); return end
+    if r.arma then S[r.arma] = true; S.sel = r.arma end
     if r.da then Inv.dar(r.da, r.cant)
     elseif r.pico then S.pico = r.pico
     elseif r.espada then S.espada = r.espada
@@ -2012,7 +2156,380 @@ function Dib.mundo()
     end
     return tx0, ty0
 end
+-- =====================================================================
+-- (ideas de Maximo, VERSION 3) LUGARES NUEVOS, JEFES, ANIMALITOS, ARMAS Y MASCOTAS
+-- =====================================================================
+local PIR_X, CAS_X = 180, 22   -- donde estan la piramide y el castillo de hielo
+function Mapa.zona(x)
+    if x < 44 then return "nieve" elseif x > 148 then return "desierto" end
+    return "bosque"
+end
+function Mapa.enPiramide(x, y)
+    local p = Mapa.pir
+    return p and x >= PIR_X - 16 and x <= PIR_X + 16 and y >= p.b - 14 and y <= p.b + 13
+end
+function Mapa.zonas()
+    local b = Mapa.sup[PIR_X] or SUP
+    Mapa.pir = {b = b, x1 = PIR_X - 14, x2 = PIR_X + 14, y1 = b + 6, y2 = b + 12}
+    local c = Mapa.sup[CAS_X] or SUP
+    Mapa.cas = {b = c, x1 = CAS_X - 9, x2 = CAS_X + 9, y1 = c - 13, y2 = c - 1}
+end
+-- aplana el piso en un pedazo para construir encima
+local function aplanar(x1, x2, b, id)
+    for x = x1, x2 do
+        local s0 = Mapa.sup[x] or b
+        for y = 0, b - 1 do ponerT(x, y, 0) end
+        for y = b, b + 3 do ponerT(x, y, id) end
+        -- solo rellena el hoyito de la superficie (no las cuevas ni las minas de abajo)
+        for y = b + 4, min(s0 + 2, b + 14) do if tile(x, y) == 0 then ponerT(x, y, 3) end end
+        Mapa.sup[x] = b
+    end
+end
+function Mapa.piramide()
+    local X, b = PIR_X, Mapa.sup[PIR_X]
+    aplanar(X - 18, X + 18, b, 39)
+    -- la piramide de arenisca
+    for k = 0, 13 do
+        local y, hw = b - 1 - k, 15 - k
+        for x = X - hw, X + hw do ponerT(x, y, (x == X - hw or x == X + hw) and 45 or 40) end
+    end
+    -- el pasillo de la entrada (por la izquierda)
+    for k = 0, 2 do for x = X - (15 - k), X + 9 do ponerT(x, b - 1 - k, 46) end end
+    -- el cuarto de arriba con dos cofres
+    for y = b - 9, b - 6 do for x = X - 5, X + 5 do ponerT(x, y, 46) end end
+    for y = b - 9, b - 1 do ponerT(X, y, 15) end
+    ponerT(X - 4, b - 6, 26); ponerT(X + 4, b - 6, 26)
+    ponerT(X - 2, b - 9, 16); ponerT(X + 2, b - 9, 16)
+    -- la sala del GUSANO DE ARENA, abajo de la piramide
+    for y = b + 5, b + 13 do for x = X - 15, X + 15 do ponerT(x, y, 45) end end
+    for y = b + 6, b + 12 do for x = X - 14, X + 14 do ponerT(x, y, 46) end end
+    for y = b - 3, b + 12 do ponerT(X + 8, y, 15) end
+    ponerT(X - 13, b + 12, 26); ponerT(X - 11, b + 12, 26)
+    for _, xx in ipairs({X - 8, X - 2, X + 4}) do ponerT(xx, b + 6, 16) end
+end
+function Mapa.castilloHielo()
+    local X, c = CAS_X, Mapa.sup[CAS_X]
+    aplanar(X - 13, X + 13, c, 37)
+    for y = c - 14, c - 1 do
+        for x = X - 10, X + 10 do
+            ponerT(x, y, (x == X - 10 or x == X + 10 or y == c - 14) and 38 or 0)
+        end
+    end
+    for x = X - 10, X + 10, 2 do ponerT(x, c - 15, 38) end
+    for y = c - 3, c - 1 do ponerT(X + 10, y, 0) end   -- la puerta
+    ponerT(X - 10, c - 8, 44); ponerT(X + 10, c - 9, 44); ponerT(X, c - 14, 44)
+    for x = X - 9, X - 4 do ponerT(x, c - 7, 13) end
+    for y = c - 7, c - 1 do ponerT(X - 3, y, 15) end
+    ponerT(X - 8, c - 8, 26); ponerT(X - 6, c - 1, 26)
+    ponerT(X - 5, c - 13, 16); ponerT(X + 5, c - 13, 16)
+end
+function Mapa.biomas(rng)
+    local function r(a, b) return rng:random(a, b) end
+    local o = rng:random() * 100
+    for x = 0, MW - 1 do
+        local borde = love.math.noise(x * 0.1 + o, 3) * 6
+        local s = Mapa.sup[x]
+        if x < 38 + borde then
+            -- NIEVE: pasto y tierra de arriba se vuelven nieve, las hojas se nevan
+            for y = 0, s + 3 do
+                local id = tile(x, y)
+                if id == 1 or id == 2 then ponerT(x, y, 37)
+                elseif id == 5 then ponerT(x, y, 42)
+                elseif id == 18 or id == 24 or id == 25 then ponerT(x, y, 0) end
+            end
+        elseif x > 145 + borde then
+            -- DESIERTO: sin arboles (tampoco pedazos de arbol en la orilla); arena y abajo arenisca
+            for y = 0, s - 1 do
+                local id = tile(x, y)
+                if id == 4 or id == 5 or id == 18 or id == 24 or id == 25 then ponerT(x, y, 0) end
+            end
+          if x > 150 + borde then
+            local y = s
+            while y < MH - 2 and (tile(x, y) == 1 or tile(x, y) == 2) do ponerT(x, y, 39); y = y + 1 end
+            for k = 0, 5 do if tile(x, y + k) == 3 then ponerT(x, y + k, 40) end end
+          end
+        end
+    end
+    -- cactus
+    local x = 149
+    while x < MW - 4 do
+        local s = Mapa.sup[x]
+        if tile(x, s) == 39 and tile(x, s - 1) == 0 and abs(x - PIR_X) > 16 and x < MW - 2 then
+            for k = 1, r(2, 4) do ponerT(x, s - k, 41) end
+            x = x + r(3, 6)
+        else x = x + 1 end
+    end
+    -- hielo y cristales en la nieve, oro en el desierto
+    local function mancha(cx, cy, rad, id, de)
+        for y = floor(cy - rad), floor(cy + rad) do for xx = floor(cx - rad), floor(cx + rad) do
+            if (xx - cx) ^ 2 + (y - cy) ^ 2 <= rad * rad and de[tile(xx, y)] and y < MH - 1 then ponerT(xx, y, id) end
+        end end
+    end
+    local PIEDRA = {[3] = true, [2] = true}
+    for _ = 1, 30 do mancha(r(3, 44), SUP + r(4, 40), 1 + rng:random() * 1.5, 38, PIEDRA) end
+    for _ = 1, 26 do mancha(r(3, 48), SUP + r(10, 80), 0.7 + rng:random() * 1.1, 44, PIEDRA) end
+    for _ = 1, 28 do mancha(r(146, MW - 4), SUP + r(6, 70), 0.7 + rng:random() * 1.1, 43, {[3] = true, [40] = true, [2] = true}) end
+    Mapa.piramide()
+    Mapa.castilloHielo()
+    Mapa.zonas()
+    for xx = 0, MW - 1 do Mapa.calcCielo(xx) end
+    Luz.sucio = true
+end
+
+-- los jefes nuevos salen cuando entras a su sala
+function Ene.salas(cx, cab)
+    local function sala(z, tipo, hecho, msg)
+        if hecho or not z then return end
+        if cx >= z.x1 and cx <= z.x2 and cab >= z.y1 - 1 and cab <= z.y2 then
+            for _, e in ipairs(Ene.lista) do if e.tipo == tipo then return end end
+            local tp = TIPOS[tipo]
+            local bx = (cx < (z.x1 + z.x2) / 2) and (z.x2 - 6) or (z.x1 + 1)
+            local b = Ene.nuevo(tipo, bx * TS, (z.y2 + 1) * TS - tp.h - 0.5)
+            b.tiro = 2
+            sonar("jefe"); Fx.temblor = 0.6
+            Fx.avisar(msg, 3, C.rojo)
+        end
+    end
+    sala(Mapa.pir, "gusano", S.jefe3, "EL GUSANO DE ARENA SALIO DE LA ARENA!")
+    sala(Mapa.cas, "gigante", S.jefe4, "EL GIGANTE DE ESCARCHA DESPERTO!")
+end
+function Ene.premioJefe(e)
+    local function corazon() if S.vidaMax < VIDA_MAX then S.vidaMax = S.vidaMax + 1 end; S.vida = S.vidaMax end
+    if e.tipo == "gusano" then
+        S.jefe3 = true; Inv.dar("escama", 6); Inv.dar("oro", 8); corazon()
+        Fx.avisar("VENCISTE AL GUSANO DE ARENA! +1 CORAZON, ESCAMAS Y ORO", 4, C.verde)
+    elseif e.tipo == "gigante" then
+        S.jefe4 = true; Inv.dar("escarcha", 1); Inv.dar("cristal", 8); corazon()
+        Fx.avisar("VENCISTE AL GIGANTE DE ESCARCHA! +1 CORAZON Y SU CORAZON DE ESCARCHA", 4, C.verde)
+    else return false end
+    Fx.temblor = 0.6; sonar("mision")
+    return true
+end
+-- los animalitos: brincan por ahi y se asustan si te acercas
+function Ene.animalito(e, dt, dist, lado)
+    e.vy = min(e.vy + 600 * dt, 380)
+    e.salta = (e.salta or rnd() * 2) - dt
+    if dist < 50 then e.vx = -lado * e.tp.vel
+    elseif e.salta <= 0 then
+        e.salta = 1 + rnd() * 2
+        e.vx = (rnd() < 0.5 and -1 or 1) * e.tp.vel * 0.6
+        if e.tipo ~= "lagartija" and e.suelo then e.vy = -130 end
+    elseif e.suelo and e.salta < 0.6 then e.vx = e.vx * 0.9 end
+    mover(e, dt)
+    if e.suelo and e.pared then e.vy = -160 end
+end
+
+-- ARCO y BUMERAN
+local function haciaDonde()
+    local dx, dy
+    if IN.apunta then dx, dy = IN.sx, IN.sy
+    else
+        dx = (IN.act.der and 1 or 0) - (IN.act.izq and 1 or 0)
+        dy = (IN.act.abajo and 1 or 0) - (IN.act.arriba and 1 or 0)
+        if dx == 0 and dy == 0 then dx = J.dir end
+    end
+    local l = sqrt(dx * dx + dy * dy)
+    dx, dy = dx / l, dy / l
+    if dx ~= 0 then J.dir = dx > 0 and 1 or -1 end
+    return dx, dy
+end
+function J.dispararArma(sel)
+    local x, y = J.x + J.w / 2, J.y + 7
+    if sel == "arco" then
+        if (S.inv.flecha or 0) <= 0 then
+            if (S.avisoPico or 0) <= 0 then Fx.avisar("NO TIENES FLECHAS: FABRICALAS CON X", 1.5); S.avisoPico = 1.5 end
+            return
+        end
+        local dx, dy = haciaDonde()
+        Inv.quitar("flecha", 1)
+        Ene.magia[#Ene.magia + 1] = {x = x, y = y, vx = dx * 270, vy = dy * 270 - 25, t = 1.6, dano = 3, r = 2, nv = 4, grav = 260, flecha = true}
+        J.magT = 0.42; sonar("pone")
+    else
+        if J.bumOut then return end
+        local dx, dy = haciaDonde()
+        Ene.magia[#Ene.magia + 1] = {x = x, y = y, vx = dx * 210, vy = dy * 210, t = 2.5, dano = 3, r = 4, nv = 5, bum = true, ida = 0.42}
+        J.bumOut = true; J.magT = 0.3; sonar("salto")
+    end
+end
+function J.bumVuelo(m, dt)
+    m.ida = m.ida - dt
+    if m.ida <= 0 or (not m.vuelta and solido(floor(m.x / TS), floor(m.y / TS))) then m.vuelta = true end
+    if m.vuelta then
+        local dx, dy = J.x + J.w / 2 - m.x, J.y + 8 - m.y
+        local d = sqrt(dx * dx + dy * dy)
+        if d < 12 then m.t = 0 else m.vx, m.vy = dx / d * 230, dy / d * 230 end
+    end
+end
+
+-- MASCOTAS
+function Mas.tiene(id) return (S.mascotas or ""):find(id .. ",", 1, true) ~= nil end
+function Mas.elegir(id)
+    if not Mas.tiene(id) then S.mascotas = (S.mascotas or "") .. id .. "," end
+    S.mascota = id
+    Mas.x, Mas.y, Mas.vx, Mas.vy = J.x - J.dir * 12, J.y + J.h - Mas.h, 0, 0
+    Fx.avisar(MASCOTAS[id].n .. " ES TU AMIGO!", 2.5, C.verde)
+end
+function Mas.update(dt)
+    local id = S.mascota
+    if not id or not MASCOTAS[id] then return end
+    Mas.t = Mas.t + dt
+    Mas.cd = max(0, Mas.cd - dt)
+    if Mas.x == 0 or abs(J.x - Mas.x) + abs(J.y - Mas.y) > 220 then
+        Mas.x, Mas.y, Mas.vx, Mas.vy = J.x - J.dir * 10, J.y + J.h - Mas.h - 0.5, 0, 0
+    end
+    -- el bicho mas cercano
+    local obj, od = nil, 1e9
+    for _, e in ipairs(Ene.lista) do
+        if not e.tp.amigo and e.vida > 0 then
+            local d = abs(e.x + e.w / 2 - Mas.x) + abs(e.y + e.h / 2 - Mas.y)
+            if d < od then obj, od = e, d end
+        end
+    end
+    local function tirar(nv, vel, dano, grav)
+        local dx, dy = obj.x + obj.w / 2 - (Mas.x + 3), obj.y + obj.h / 2 - (Mas.y + 3)
+        local d = max(1, sqrt(dx * dx + dy * dy))
+        Ene.magia[#Ene.magia + 1] = {x = Mas.x + 3, y = Mas.y + 3, vx = dx / d * vel, vy = dy / d * vel - (grav and 40 or 0), t = 1.2, dano = dano, r = 2, nv = nv, grav = grav}
+    end
+    if id == "buho" then
+        local hx, hy = J.x + J.w / 2 - J.dir * 10 - 3, J.y - 9 + sin(Mas.t * 3) * 2
+        Mas.x = Mas.x + (hx - Mas.x) * min(1, dt * 5)
+        Mas.y = Mas.y + (hy - Mas.y) * min(1, dt * 5)
+        Mas.dir = J.dir
+        if obj and od < 130 and Mas.cd <= 0 then tirar(6, 210, 2); Mas.cd = 1.1; sonar("toma") end
+        return
+    end
+    local meta = J.x + J.w / 2 - J.dir * 12
+    if id == "perrito" and obj and od < 80 then meta = obj.x + obj.w / 2 end
+    local dx = meta - (Mas.x + Mas.w / 2)
+    Mas.vx = abs(dx) > 4 and (dx > 0 and 1 or -1) * min(100, abs(dx) * 3) or 0
+    Mas.vy = min(Mas.vy + 640 * dt, 380)
+    if Mas.suelo and (Mas.pared or J.y + J.h < Mas.y + Mas.h - 14) then Mas.vy = -235 end
+    mover(Mas, dt, true)
+    if Mas.vx ~= 0 then Mas.dir = Mas.vx > 0 and 1 or -1 end
+    if id == "perrito" then
+        if obj and Mas.cd <= 0 and tocan({x = Mas.x - 3, y = Mas.y - 4, w = Mas.w + 6, h = Mas.h + 8}, obj) then
+            obj.vida = obj.vida - 2; obj.flash = 0.15
+            Fx.texto("-2", obj.x, obj.y - 6, C.amarillo); sonar("golpe")
+            Mas.cd = 0.7
+        end
+    elseif id == "pinguino" then
+        if obj and od < 110 and Mas.cd <= 0 then tirar(7, 170, 2, 200); Mas.cd = 1.3; sonar("toma") end
+    elseif id == "slime" then
+        Mas.cura = (Mas.cura or 20) - dt
+        if Mas.cura <= 0 then
+            Mas.cura = 20
+            if S.vida < S.vidaMax then
+                S.vida = S.vida + 1
+                Fx.texto("+1 VIDA", J.x - 6, J.y - 6, C.verde); sonar("toma")
+            end
+        end
+    end
+end
+function Mas.dibujarTipo(id, x, y, s, d)
+    local function R(rx, ry, w, h)
+        local xx = (d > 0) and rx or (7 - rx - w)
+        lg.rectangle("fill", x + xx * s, y + ry * s, w * s, h * s)
+    end
+    if id == "perrito" then
+        lg.setColor(0.65, 0.42, 0.22); R(0, 2, 6, 3); R(4, 0, 3, 3); R(-1, 1, 1, 2)
+        lg.setColor(0.45, 0.28, 0.14); R(4, -1, 1, 2); R(0, 5, 1, 1); R(4, 5, 1, 1)
+        lg.setColor(0.1, 0.08, 0.08); R(6, 1, 1, 1); R(5, 0, 1, 1)
+        lg.setColor(1, 0.4, 0.45); R(5, 3, 1, 1)
+    elseif id == "buho" then
+        lg.setColor(0.55, 0.42, 0.3); R(1, 0, 5, 6); R(1, -1, 1, 1); R(5, -1, 1, 1)
+        lg.setColor(0.45, 0.34, 0.24); R(0, 2 + floor(sin(tiempo * 14) * 1), 1, 3); R(6, 2 + floor(sin(tiempo * 14) * 1), 1, 3)
+        lg.setColor(0.88, 0.78, 0.6); R(2, 3, 3, 3)
+        lg.setColor(1, 0.9, 0.3); R(1, 1, 2, 2); R(4, 1, 2, 2)
+        lg.setColor(0.1, 0.1, 0.1); R(2, 2, 1, 1); R(4, 2, 1, 1)
+        lg.setColor(1, 0.6, 0.2); R(3, 3, 1, 1)
+    elseif id == "slime" then
+        lg.setColor(0.4, 0.9, 0.5, 0.85); R(0, 2, 7, 4); R(1, 1, 5, 1)
+        lg.setColor(1, 1, 1, 0.9); R(1, 2, 1, 1)
+        lg.setColor(0.1, 0.25, 0.1); R(3, 3, 1, 1); R(5, 3, 1, 1)
+    elseif id == "pinguino" then
+        lg.setColor(0.13, 0.13, 0.18); R(1, -2, 5, 8)
+        lg.setColor(0.95, 0.95, 1); R(2, 0, 3, 5); R(4, -1, 1, 1)
+        lg.setColor(1, 0.6, 0.15); R(6, 0, 1, 1); R(1, 6, 2, 1); R(4, 6, 2, 1)
+    end
+end
+function Mas.dibujar()
+    if not S.mascota or not MASCOTAS[S.mascota] then return end
+    Mas.dibujarTipo(S.mascota, floor(Mas.x - Cam.x), floor(Mas.y - Cam.y), 1, Mas.dir or 1)
+end
+
+-- los dibujos de los bichos nuevos
+function Dib.bichoNuevo(e, x, y, col)
+    local d = (e.vx >= 0) and 1 or -1
+    local t = e.tipo
+    if t == "murcielago" then
+        local ala = floor(sin(e.t * 20) * 2)
+        col(0.3, 0.22, 0.35); lg.rectangle("fill", x - 3, y + 1 - ala, 4, 3); lg.rectangle("fill", x + e.w - 1, y + 1 - ala, 4, 3)
+        col(0.4, 0.3, 0.45); lg.rectangle("fill", x + 1, y, 6, 5); lg.rectangle("fill", x + 1, y - 1, 1, 1); lg.rectangle("fill", x + 6, y - 1, 1, 1)
+        lg.setColor(1, 0.25, 0.25); lg.rectangle("fill", x + 2, y + 1, 1, 1); lg.rectangle("fill", x + 5, y + 1, 1, 1)
+    elseif t == "escorpion" then
+        col(0.7, 0.45, 0.18); lg.rectangle("fill", x, y + 3, e.w, 3)
+        local bx = d > 0 and x or (x + e.w - 2)
+        col(0.6, 0.38, 0.15); lg.rectangle("fill", bx, y, 2, 4); lg.rectangle("fill", bx + d * 2, y - 2, 2, 2)
+        lg.setColor(0.9, 0.2, 0.2); lg.rectangle("fill", bx + d * 3, y - 1, 1, 2)
+        local fx = d > 0 and (x + e.w - 1) or (x - 2)
+        col(0.8, 0.5, 0.2); lg.rectangle("fill", fx, y + 2, 3, 2)
+        lg.setColor(0.35, 0.2, 0.08)
+        local p = floor(e.t * 10) % 2
+        for i = 0, 2 do lg.rectangle("fill", x + 2 + i * 3 + p, y + 6, 1, 1) end
+        lg.setColor(0.1, 0.1, 0.1); lg.rectangle("fill", fx + (d > 0 and 0 or 2), y + 3, 1, 1)
+    elseif t == "muneco" then
+        col(0.95, 0.97, 1); lg.circle("fill", x + 4.5, y + 9, 4); lg.circle("fill", x + 4.5, y + 4.5, 3); lg.circle("fill", x + 4.5, y + 1, 2.5)
+        lg.setColor(0.1, 0.1, 0.12); lg.rectangle("fill", x + 3, y, 1, 1); lg.rectangle("fill", x + 5, y, 1, 1)
+        lg.rectangle("fill", x + 4, y + 4, 1, 1); lg.rectangle("fill", x + 4, y + 6, 1, 1)
+        lg.setColor(1, 0.5, 0.1); lg.rectangle("fill", x + (d > 0 and 5 or 2), y + 1, 2, 1)
+        lg.setColor(0.45, 0.3, 0.15); lg.rectangle("fill", x - 2, y + 4, 3, 1); lg.rectangle("fill", x + 8, y + 3, 3, 1)
+    elseif t == "momia" then
+        col(0.85, 0.8, 0.65); lg.rectangle("fill", x, y, e.w, e.h)
+        lg.setColor(0.65, 0.6, 0.48)
+        for yy = 2, e.h - 1, 3 do lg.rectangle("fill", x, y + yy, e.w, 1) end
+        lg.setColor(0.3, 1, 0.4); lg.rectangle("fill", x + (d > 0 and 4 or 1), y + 2, 2, 1)
+        col(0.85, 0.8, 0.65); lg.rectangle("fill", x + (d > 0 and e.w or -4), y + 6, 4, 2)
+    elseif t == "conejo" then
+        col(0.92, 0.88, 0.82); lg.rectangle("fill", x, y + 2, 6, 4); lg.rectangle("fill", x + (d > 0 and 4 or -1), y + 1, 3, 3)
+        lg.rectangle("fill", x + (d > 0 and 4 or 1), y - 2, 1, 3); lg.rectangle("fill", x + (d > 0 and 5 or 0), y - 2, 1, 3)
+        lg.setColor(1, 1, 1); lg.rectangle("fill", x + (d > 0 and -1 or 6), y + 2, 1, 2)
+        lg.setColor(0.1, 0.1, 0.1); lg.rectangle("fill", x + (d > 0 and 5 or 0), y + 2, 1, 1)
+    elseif t == "pinguino" then
+        Mas.dibujarTipo("pinguino", x, y + 2, 1, d)
+    elseif t == "lagartija" then
+        col(0.4, 0.7, 0.3); lg.rectangle("fill", x + 1, y + 1, 6, 2)
+        lg.rectangle("fill", x + (d > 0 and 7 or -1), y, 3, 3)
+        lg.rectangle("fill", x + (d > 0 and -2 or 7), y + 2, 4, 1)
+        local p = floor(e.t * 12) % 2
+        lg.setColor(0.3, 0.55, 0.2); lg.rectangle("fill", x + 2 + p, y + 3, 1, 1); lg.rectangle("fill", x + 5 - p, y + 3, 1, 1)
+        lg.setColor(0.1, 0.1, 0.1); lg.rectangle("fill", x + (d > 0 and 8 or 0), y, 1, 1)
+    elseif t == "gusano" then
+        for i = 0, 5 do
+            local ox = x + i * 7
+            local oy = y + floor(sin(e.t * 6 + i) * 2)
+            col(0.85 - i * 0.03, 0.65 - i * 0.02, 0.35); lg.rectangle("fill", ox, oy + 2, 9, e.h - 3)
+            col(0.7, 0.5, 0.25); lg.rectangle("fill", ox, oy + e.h - 4, 9, 2)
+        end
+        local hx = d > 0 and (x + e.w - 8) or x
+        col(0.75, 0.55, 0.3); lg.rectangle("fill", hx, y, 9, e.h)
+        lg.setColor(0.95, 0.9, 0.75); lg.rectangle("fill", hx + (d > 0 and 8 or -3), y + 2, 4, 2); lg.rectangle("fill", hx + (d > 0 and 8 or -3), y + e.h - 4, 4, 2)
+        lg.setColor(1, 0.3, 0.2); lg.rectangle("fill", hx + 2, y + 3, 2, 2); lg.rectangle("fill", hx + 5, y + 3, 2, 2)
+    elseif t == "gigante" then
+        col(0.7, 0.88, 1); lg.rectangle("fill", x + 3, y + 8, e.w - 6, e.h - 14)
+        col(0.8, 0.94, 1); lg.rectangle("fill", x + 5, y, e.w - 10, 9)
+        col(0.6, 0.8, 0.95); lg.rectangle("fill", x, y + 10, 4, 12); lg.rectangle("fill", x + e.w - 4, y + 10, 4, 12)
+        lg.rectangle("fill", x + 5, y + e.h - 6, 5, 6); lg.rectangle("fill", x + e.w - 10, y + e.h - 6, 5, 6)
+        lg.setColor(1, 1, 1); lg.rectangle("fill", x + 7, y + 6, e.w - 14, 4)
+        for i = 0, 3 do lg.rectangle("fill", x + 5 + i * 4, y - 3 + (i % 2), 2, 3) end
+        lg.setColor(0.15, 0.3, 0.7); lg.rectangle("fill", x + 8, y + 3, 2, 2); lg.rectangle("fill", x + e.w - 10, y + 3, 2, 2)
+    else
+        return false
+    end
+    return true
+end
+
 function Dib.jugador()
+    Mas.dibujar()
     local x, y = floor(J.x - Cam.x), floor(J.y - Cam.y)
     if J.inv > 0 and floor(J.inv * 12) % 2 == 0 then return end
     local d = J.dir
@@ -2027,7 +2544,7 @@ function Dib.jugador()
     lg.setColor(0.2, 0.5, 0.25); lg.rectangle("fill", x, y + 10, 7, 1)
     -- (version 2) la armadura
     local arm = S.armadura or 0
-    local cArm = arm > 0 and ({COL_HERR[2], COL_HERR[3], COL_HERR[4]})[arm]
+    local cArm = arm > 0 and COL_ARM[arm]
     -- brazo
     lg.setColor(0.95, 0.75, 0.6); lg.rectangle("fill", x + (d > 0 and 5 or 1), y + 8, 1, 3)
     -- cabeza
@@ -2046,8 +2563,15 @@ function Dib.jugador()
         lg.setColor(0.55, 0.36, 0.2); lg.rectangle("fill", x + 3 + d * 4, y + 3, 1, 10)
         color(COL_MAGIA[S.baston]); lg.rectangle("fill", x + 2 + d * 4, y + 1, 3, 3)
     end
+    if S.sel == "arco" and S.arco then
+        lg.setColor(0.6, 0.4, 0.2)
+        for i = 0, 8 do lg.rectangle("fill", x + 3 + d * (4 + floor(sin(i / 8 * math.pi) * 3)), y + 4 + i, 1, 1) end
+        lg.setColor(0.95, 0.95, 0.85); lg.rectangle("fill", x + 3 + d * 4, y + 4, 1, 9)
+    elseif S.sel == "bumeran" and S.bumeran and not J.bumOut then
+        lg.setColor(1, 0.8, 0.25); lg.rectangle("fill", x + 3 + d * 4, y + 6, 4 * d, 2); lg.rectangle("fill", x + 3 + d * 4, y + 6, 2, 4)
+    end
     -- la herramienta
-    if IN.act.b and S.estado == "juego" and S.sel ~= "baston" then
+    if IN.act.b and S.estado == "juego" and not ARMAS[S.sel] then
         local ang = -1.2 + sin(J.swing * math.pi * 2) * 1.1
         local hx, hy = x + 3.5 + d * 3, y + 9
         local ex, ey = hx + d * cos(ang) * 8, hy + sin(ang) * 8
@@ -2116,6 +2640,7 @@ function Dib.enemigos()
                 local p = floor(e.t * 8) % 2
                 lg.setColor(0.25, 0.15, 0.08)
                 for i = 0, 3 do lg.rectangle("fill", x + 4 + i * 8 + ((i + p) % 2), y + e.h - 3, 2, 3) end
+            elseif Dib.bichoNuevo(e, x, y, col) then
             elseif e.tipo == "larva" then
                 for i = 0, 4 do
                     local ox = x + i * 8
@@ -2132,13 +2657,27 @@ function Dib.enemigos()
             end
         end
     end
-    lg.setColor(0.7, 0.45, 0.9)
-    for _, b in ipairs(Ene.balas) do lg.circle("fill", b.x - cx, b.y - cy, 3) end
+    for _, b in ipairs(Ene.balas) do
+        if b.col then lg.setColor(b.col) else lg.setColor(0.7, 0.45, 0.9) end
+        lg.circle("fill", b.x - cx, b.y - cy, 3)
+    end
     for _, m in ipairs(Ene.magia) do
+      if m.flecha then
+        local l = sqrt(m.vx * m.vx + m.vy * m.vy)
+        local ux, uy = m.vx / l, m.vy / l
+        lg.setColor(0.6, 0.4, 0.2); lg.setLineWidth(1); lg.line(m.x - cx - ux * 7, m.y - cy - uy * 7, m.x - cx, m.y - cy)
+        lg.setColor(0.8, 0.8, 0.85); lg.rectangle("fill", m.x - cx - 1, m.y - cy - 1, 2, 2)
+        lg.setColor(1, 1, 1); lg.rectangle("fill", m.x - cx - ux * 7 - 1, m.y - cy - uy * 7 - 1, 2, 2)
+      elseif m.bum then
+        lg.push(); lg.translate(m.x - cx, m.y - cy); lg.rotate(tiempo * 18)
+        lg.setColor(1, 0.8, 0.25); lg.rectangle("fill", -5, -1.5, 10, 3); lg.rectangle("fill", -1.5, -5, 3, 10)
+        lg.pop()
+      else
         local c = COL_MAGIA[m.nv]
         lg.setColor(c[1], c[2], c[3], 0.35); lg.circle("fill", m.x - cx, m.y - cy, m.r + 3)
         lg.setColor(c); lg.circle("fill", m.x - cx, m.y - cy, m.r)
         lg.setColor(1, 1, 1); lg.rectangle("fill", m.x - cx - 0.5, m.y - cy - 0.5, 1, 1)
+      end
     end
 end
 function Dib.efectos()
@@ -2210,8 +2749,9 @@ function Dib.hud()
         if id == "mano" then
             color(COL_HERR[S.pico]); lg.rectangle("fill", x + 3, y0 + 3, 9, 3)
             lg.setColor(0.55, 0.36, 0.2); lg.rectangle("fill", x + 7, y0 + 5, 2, 8)
-        elseif id == "baston" then
-            icono("baston", x + 2, y0 + 2)
+        elseif ARMAS[id] then
+            icono(id, x + 2, y0 + 2)
+            if id == "arco" then local c = tostring(S.inv.flecha or 0); texto(c, x + 15 - textoAncho(c), y0 + 10, 1, C.blanco) end
         else
             icono(id, x + 2, y0 + 2)
             local c = tostring(S.inv[id] or 0)
@@ -2219,7 +2759,9 @@ function Dib.hud()
         end
     end
     local nombre = sel == "mano" and (PICOS[S.pico] .. " + " .. ESPADAS[S.espada])
-        or (sel == "baston" and (BASTONES[S.baston] .. " (B: MAGIA)")) or ITEM[sel].n
+        or (sel == "baston" and (BASTONES[S.baston] .. " (B: MAGIA)"))
+        or (sel == "arco" and ("ARCO (B: DISPARAR)  FLECHAS: " .. (S.inv.flecha or 0)))
+        or (sel == "bumeran" and "BUMERAN (B: LANZAR)") or ITEM[sel].n
     texto(nombre, x0, y0 - 8, 1, C.negro, 0.6)
     texto(nombre, x0 - 1, y0 - 9, 1, C.crema)
     texto("L1/R1", x0 + ancho + 3, y0 + 5, 1, C.gris)
@@ -2327,10 +2869,14 @@ function Dib.vista(r, cx, cy, s)
     elseif r.botas then
         dibMapa(VISTA_BOTAS, x, y, s, {b = {0.75, 0.75, 0.82}, k = {0.4, 0.4, 0.48}, v = {0.65, 0.4, 0.85}})
     elseif r.armadura then
-        local c = ({COL_HERR[2], COL_HERR[3], COL_HERR[4]})[r.armadura]
+        local c = COL_ARM[r.armadura]
         dibMapa(VISTA_ARMADURA, x, y, s, {H = c, h = {1, 1, 1}})
     elseif r.baston then
         dibMapa(VISTA_BASTON, x, y, s, {G = COL_MAGIA[r.baston], g = {1, 1, 1}, m = {0.55, 0.36, 0.2}})
+    elseif r.arma then
+        lg.push(); lg.translate(x, y); lg.scale(s, s); icono(r.arma, 0, 0); lg.pop()
+    elseif r.mascota then
+        Mas.dibujarTipo(r.mascota, cx - 4 * s, cy - 3 * s, s, 1)
     elseif r.vida then
         lg.push(); lg.translate(cx - 4.5 * s, cy - 4 * s); lg.scale(s, s); Dib.corazon(0, 0, true); lg.pop()
     elseif r.da then
@@ -2520,6 +3066,7 @@ function love.update(dt)
         S.avisoPico = max(0, (S.avisoPico or 0) - dt)
         J.update(dt)
         Ene.update(dt)
+        Mas.update(dt)
         Mis.revisar(dt)
     elseif S.estado == "fabricar" then
         Fab.update()
@@ -2614,7 +3161,8 @@ end
 -- solo para las pruebas en la PC (en la consola no existe MAXIMOT_PRUEBA y no hace nada)
 if rawget(_G, "MAXIMOT_PRUEBA") then
     MAXIMOT_PRUEBA.juego = {S = function() return S end, J = J, Mapa = Mapa, Inv = Inv, Ene = Ene, Partida = Partida,
-        Cam = Cam, tile = tile, ponerT = ponerT, T = T, Fab = Fab, RECETAS = RECETAS, Luz = Luz, SUP = SUP, ARBOL = ARBOL, TS = TS}
+        Cam = Cam, tile = tile, ponerT = ponerT, T = T, Fab = Fab, RECETAS = RECETAS, Luz = Luz, SUP = SUP, ARBOL = ARBOL, TS = TS,
+        Mas = Mas, MASCOTAS = MASCOTAS}
 end
 
 -- MaximotOS: MENU RAPIDO (SELECT en la consola, F1 en la PC): seguir, guardar, cargar, brillo, volumen, salir, apagar
