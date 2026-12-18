@@ -17,7 +17,7 @@ Ideas de Maximoto100 y su papá.
 | Nevabot | 3.0 | Bolas de nieve; gran ventisca con yeti robot y Rey del Fin, copo dorado, capa Doomsday y 7 skins |
 | Robofábrica Estelar | 3.0 | Tycoon de robots; lluvia de meteoritos con Rey del Fin, gato robot, cometa dorado y fiesta robot |
 | Raíz Profunda | 1.6 | Excava y construye alrededor de un árbol gigante; DOOMSDAY: meteoritos, el Rey del Fin (jefe final), Doomsita, aldea, albañiles, mascotas y armas |
-| Cubolandia Maximot | 1.5 | Islas de cubos entre nubes en 3D; DOOMSDAY: meteoritos, el Rey del Fin en 3D, Doomsita, supervivencia con zombis, noche, cama y 16 islas |
+| Cubolandia Maximot | 1.6 | Islas de cubos entre nubes en 3D; SUPER BLOQUES: texturas nuevas, grietas y pedacitos, 25 islas, 40 bloques, menu nuevo; DOOMSDAY con el Rey del Fin |
 | Princesa Aurora | 0.9 | En desarrollo |
 
 Cada juego tiene su archivo `VERSION`. Cada versión queda marcada en GitHub con una etiqueta, por ejemplo `minerogalactico-v2.0`.
