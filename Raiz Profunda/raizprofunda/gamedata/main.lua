@@ -379,6 +379,7 @@ end
 local function ponerT(x, y, id)
     if x < 0 or x >= MW or y < 0 or y >= MH then return end
     Mapa.t[y * MW + x + 1] = id
+    Mapa.ver = (Mapa.ver or 0) + 1
 end
 local function solido(x, y) return T[tile(x, y)].solido end
 function Mapa.calcCielo(x)
@@ -917,6 +918,7 @@ function Arte.crear()
         end
     end
     Arte.img = lg.newImage(d)
+    Arte.data = d
     Arte.img:setFilter("nearest", "nearest")
     Arte.hojas = {}
     for m = 0, 15 do
@@ -929,7 +931,7 @@ function Arte.crear()
             Arte.quads[id][v] = lg.newQuad((i % cols) * TS, floor(i / cols) * TS, TS, TS, Arte.img:getDimensions())
         end
     end
-    Arte.batch = lg.newSpriteBatch(Arte.img, 5000, "stream")
+    Arte.batch = lg.newSpriteBatch(Arte.img, 8000, "dynamic")
 end
 
 -- dibuja el icono de un objeto en x, y (10x10)
@@ -1088,9 +1090,12 @@ function Partida.nueva()
     S = {inv = {}, pico = 1, espada = 1, botas = false, vidaMax = 5, vida = 5, mision = 1, stats = {},
         jefe = false, gano = false, maxProf = 0, sel = "mano", jugado = 0, escCuevas = true,
         armadura = 0, baston = 0, magia = 10, hora = 0.08, jefe2 = false, baules = {}, version2 = true,
-        version3 = true, arco = false, bumeran = false, mascota = "", mascotas = "", jefe3 = false, jefe4 = false}
+        version3 = true, arco = false, bumeran = false, mascota = "", mascotas = "", jefe3 = false, jefe4 = false,
+        version4 = true, encargos = {}, martillo = false, fila = true}
     S.inv.escalera = 10   -- (pedido de Maximo) empiezas con escaleras
     Mapa.generar(floor(love.timer.getTime() * 1000) % 1000000 + rnd(1, 99999))
+    Obra.lista = {}
+    Mapa.aldea()
     S.casaX, S.casaY = (ARBOL - 2) * TS + 1, SUP * TS - J.h - 0.01
     J.x, J.y = S.casaX, S.casaY
     J.vx, J.vy = 0, 0
@@ -1118,7 +1123,8 @@ function Partida.guardar()
         else p[#p + 1] = k .. "=" .. tostring(v) .. "," end
     end
     for _, k in ipairs({"pico", "espada", "botas", "vidaMax", "vida", "mision", "jefe", "gano", "maxProf", "sel", "jugado", "casaX", "casaY", "escCuevas",
-        "armadura", "baston", "hora", "jefe2", "version2", "version3", "arco", "bumeran", "mascota", "mascotas", "jefe3", "jefe4"}) do poner(k, S[k]) end
+        "armadura", "baston", "hora", "jefe2", "version2", "version3", "arco", "bumeran", "mascota", "mascotas", "jefe3", "jefe4", "version4", "martillo", "fila", "aldea"}) do poner(k, S[k]) end
+    poner("obras", Obra.texto()); poner("encargos", Aldea.texto())
     local bs = {}
     for k, b in pairs(S.baules or {}) do
         local c = {}
@@ -1205,6 +1211,19 @@ function Partida.cargar()
         S.version3 = true
         Partida.aviso = "NUEVO: NIEVE, DESIERTO, PIRAMIDE, JEFES, MASCOTAS Y ARMAS!"
     end
+    -- (version 4) la aldea, los encargos, el martillo y las obras que no se acabaron
+    S.martillo = d.martillo == true; S.fila = d.fila ~= false
+    S.aldea = tonumber(d.aldea)
+    Aldea.leer(d.encargos)
+    S.version4 = d.version4 == true
+    if not S.version4 or not S.aldea then
+        Mapa.aldea()
+        S.version4 = true
+        Partida.aviso = "NUEVO: UNA ALDEA CON AMIGOS, CASAS CON ALBANILES Y MAS!"
+    else
+        Aldea.crear()
+    end
+    Obra.leer(d.obras)
     S.escCuevas = d.escCuevas == true
     if not S.escCuevas then
         Mapa.escalerasCueva()
@@ -1488,7 +1507,7 @@ function J.update(dt)
             J.mira = {tx, ty}
             local id = tile(tx, ty)
             if J.modo == "poner" then
-                if sel == "mano" then
+                if sel == "mano" or not (ITEM[sel] and ITEM[sel].tile) then
                     if IN.pres.l2 then Fx.avisar("ELIGE UN BLOQUE CON L1/R1 PARA PONERLO", 1.5) end
                 elseif id == 0 and J.poneT <= 0 then J.poner(sel, tx, ty) end
                 S.minar = nil
@@ -1594,7 +1613,9 @@ function J.picar(tx, ty, dt)
     if S.minar.p >= 1 then J.romper(tx, ty) end
 end
 function J.poner(sel, tx, ty)
-    local id = ITEM[sel].tile
+    -- (arreglo: con el arco, bumeran o baston en la mano y L2 el juego se cerraba)
+    local it = ITEM[sel]
+    local id = it and it.tile
     if not id then return end
     if T[id].solido then
         local caja = {x = tx * TS, y = ty * TS, w = TS, h = TS}
@@ -1789,6 +1810,7 @@ function Ene.update(dt)
             table.remove(Ene.lista, k)
             sonar("muere")
             Fx.chispas(ex, ey, tp.col, tp.jefe and 50 or 12, tp.jefe and 120 or 60)
+            S.stats["mata" .. e.tipo] = (S.stats["mata" .. e.tipo] or 0) + 1
             if Ene.premioJefe(e) then
             elseif tp.jefe2 then
                 S.jefe2 = true
@@ -1859,14 +1881,23 @@ end
 Luz.M = 8
 Luz.vw, Luz.vh = floor(W / TS) + 2, floor(H / TS) + 2
 Luz.l, Luz.s = {}, {}
+Luz.iw, Luz.ih = Luz.vw + 4, Luz.vh + 4
+local okFfi, ffi = pcall(require, "ffi")
 function Luz.crear()
-    Luz.data = love.image.newImageData(Luz.vw, Luz.vh)
+    Luz.data = love.image.newImageData(Luz.iw, Luz.ih)
+    -- el color de la oscuridad es siempre el mismo: solo cambia lo transparente
+    for j = 0, Luz.ih - 1 do for i = 0, Luz.iw - 1 do Luz.data:setPixel(i, j, 0.02, 0.01, 0.04, 1) end end
+    Luz.ptr = nil
+    if okFfi and Luz.data.getFFIPointer then
+        local ok, p = pcall(function() return ffi.cast("uint8_t*", Luz.data:getFFIPointer()) end)
+        if ok and p then Luz.ptr = p end
+    end
     Luz.img = lg.newImage(Luz.data)
     Luz.img:setFilter("linear", "linear")
 end
 function Luz.calcular(tx0, ty0)
     local M = Luz.M
-    local w, h = Luz.vw + 2 * M, Luz.vh + 2 * M
+    local w, h = Luz.iw + 2 * M, Luz.ih + 2 * M
     local bx, by = tx0 - M, ty0 - M
     local l, s = Luz.l, Luz.s
     local t = Mapa.t
@@ -1922,12 +1953,14 @@ function Luz.calcular(tx0, ty0)
         end
     end
     local d = Luz.data
-    for j = 0, Luz.vh - 1 do
-        for i = 0, Luz.vw - 1 do
+    local p = Luz.ptr
+    for j = 0, Luz.ih - 1 do
+        for i = 0, Luz.iw - 1 do
             local v = min(1, l[(j + M) * w + i + M])
             local a = (1 - v)
             a = a * a * 0.96
-            d:setPixel(i, j, 0.02, 0.01, 0.04, a)
+            if p then p[(j * Luz.iw + i) * 4 + 3] = floor(a * 255 + 0.5)
+            else d:setPixel(i, j, 0.02, 0.01, 0.04, a) end
         end
     end
     Luz.img:replacePixels(d)
@@ -2107,27 +2140,28 @@ function Dib.cielo()
         end
     end
 end
-function Dib.mundo()
-    local cx, cy = floor(Cam.x), floor(Cam.y)
-    local tx0, ty0 = floor(cx / TS), floor(cy / TS)
+-- (optimizado) una hoja se dibuja distinta si tiene aire al lado
+local function hojaAbierta(xx, yy) local o = tile(xx, yy); return o ~= 5 and not T[o].solido end
+-- arma el SpriteBatch del pedazo de mundo que se ve (con 2 cuadritos de sobra en cada lado)
+function Dib.armarMundo(bx, by)
     local b = Arte.batch
     b:clear()
     local q = Arte.quads
     local t = Mapa.t
-    for ty = ty0, ty0 + Luz.vh - 1 do
+    for ty = by, by + Luz.vh + 3 do
         if ty >= 0 and ty < MH then
-            for tx = tx0, tx0 + Luz.vw - 1 do
+            local sy = (ty - by) * TS
+            for tx = bx, bx + Luz.vw + 3 do
                 if tx >= 0 and tx < MW then
                     local id = t[ty * MW + tx + 1]
                     local v = (tx * 7 + ty * 13) % 2
-                    local sx, sy = tx * TS - cx, ty * TS - cy
+                    local sx = (tx - bx) * TS
                     if not T[id].solido then
                         if fondoMadera(tx, ty) then b:add(q[MURO_MADERA][v], sx, sy)
                         elseif ty > Mapa.sup[tx] then b:add(q[(ty > Mapa.sup[tx] + 6) and MURO_PIEDRA or MURO_TIERRA][v], sx, sy) end
                     end
                     if id == 5 then
-                        local function abierto(xx, yy) local o = tile(xx, yy); return o ~= 5 and not T[o].solido end
-                        local m = (abierto(tx, ty - 1) and 1 or 0) + (abierto(tx + 1, ty) and 2 or 0) + (abierto(tx, ty + 1) and 4 or 0) + (abierto(tx - 1, ty) and 8 or 0)
+                        local m = (hojaAbierta(tx, ty - 1) and 1 or 0) + (hojaAbierta(tx + 1, ty) and 2 or 0) + (hojaAbierta(tx, ty + 1) and 4 or 0) + (hojaAbierta(tx - 1, ty) and 8 or 0)
                         b:add(Arte.hojas[m], sx, sy)
                     elseif id ~= 0 then b:add(q[id][v], sx, sy) end
                     -- pastito que sale arriba del pasto
@@ -2136,8 +2170,20 @@ function Dib.mundo()
             end
         end
     end
+    b:flush()
+    Dib.mb = {x = bx, y = by, ver = Mapa.ver, t = Mapa.t}
+end
+function Dib.mundo()
+    local cx, cy = floor(Cam.x), floor(Cam.y)
+    local tx0, ty0 = floor(cx / TS), floor(cy / TS)
+    local mb = Dib.mb
+    -- solo se vuelve a armar si cambio un bloque o la camara se salio del pedazo armado
+    if not mb or mb.ver ~= Mapa.ver or mb.t ~= Mapa.t or tx0 < mb.x or ty0 < mb.y or tx0 > mb.x + 3 or ty0 > mb.y + 3 then
+        Dib.armarMundo(tx0 - 2, ty0 - 2)
+        mb = Dib.mb
+    end
     lg.setColor(1, 1, 1, 1)
-    lg.draw(b)
+    lg.draw(Arte.batch, mb.x * TS - cx, mb.y * TS - cy)
     -- el corazon de savia late
     local c = Mapa.corazon
     local lat = 0.5 + sin(tiempo * 3) * 0.5
@@ -2529,6 +2575,8 @@ function Dib.bichoNuevo(e, x, y, col)
 end
 
 function Dib.jugador()
+    Aldea.dibujar()
+    Obra.dibujar()
     Mas.dibujar()
     local x, y = floor(J.x - Cam.x), floor(J.y - Cam.y)
     if J.inv > 0 and floor(J.inv * 12) % 2 == 0 then return end
@@ -2908,6 +2956,538 @@ function Dib.baulCaja()
     lg.setColor(1, 1, 1, 0.15); lg.rectangle("fill", 159, 30, 1, 172)
     textoCentro("A: PASAR  IZQ/DER: LADO  Y: RECOGER  B: CERRAR", H - 17, 1, C.amarillo)
 end
+-- =====================================================================
+-- (ideas de Maximo, VERSION 4) PLANOS DE CASAS CON ALBANILES, FILAS RAPIDAS Y LA ALDEA CON MISIONES
+-- =====================================================================
+-- los planos: T tablas, L ladrillo, E escalera, F farol, M muro de madera (atras), V viga,
+-- W mesa de trabajo, P piedra, "." se quita (aire), " " se deja como esta
+Obra = {lista = {}, PCH = {T = 13, L = 14, E = 15, F = 16, M = 34, V = 35, W = 27, P = 3, ["."] = 0}}
+PLANOS = {
+    casita = {n = "CASITA", filas = {
+        "   LLLLL   ",
+        "  LLLLLLL  ",
+        " LLLLLLLLL ",
+        "  TMMMMMT  ",
+        "  TMFMMMT  ",
+        "  .MMMMMT  ",
+        "  .MMWMMT  ",
+        "TTTTTTTTTTT"}},
+    torre = {n = "TORRE", filas = {
+        "L.L.L",
+        "LLELL",
+        "TMEFT",
+        "TMEMT",
+        "TMEMT",
+        "TMEMT",
+        "TFEMT",
+        "TMEMT",
+        "TMEMT",
+        "TMEMT",
+        ".MEM.",
+        ".MEM.",
+        "TTETT"}},
+    puente = {n = "PUENTE", puente = true, filas = {
+        "F...............F",
+        "V...............V",
+        "TTTTTTTTTTTTTTTTT"}},
+    casona = {n = "CASA GRANDE", filas = {
+        "    LLLLL    ",
+        "  LLLLLLLLL  ",
+        "LLLLLLLLLLLLL",
+        " TMMMMFMMMMT ",
+        " TMMMMMMMMET ",
+        " TMMWMMMMMET ",
+        " TTTTTTTTTET ",
+        " TMMMMFMMMET ",
+        " TMMMMMMMMET ",
+        " .MMMMMMMMET ",
+        " .MMMMMMMMET ",
+        "TTTTTTTTTTTTT"}},
+}
+-- recetas nuevas: los planos (pagas los materiales y la comida de los albaniles) y el martillo
+RECETAS[#RECETAS + 1] = {n = "PLANO: CASITA", d = "LOS ALBANILES TE HACEN UNA CASITA", plano = "casita", en = "mesa", pide = {{"tablas", 30}, {"ladrillo", 10}, {"baya", 4}}}
+RECETAS[#RECETAS + 1] = {n = "PLANO: TORRE", d = "UNA TORRE ALTA CON ESCALERA", plano = "torre", en = "mesa", pide = {{"tablas", 30}, {"ladrillo", 6}, {"baya", 4}}}
+RECETAS[#RECETAS + 1] = {n = "PLANO: PUENTE", d = "UN PUENTE LARGO PARA CRUZAR HOYOS", plano = "puente", en = "mesa", pide = {{"tablas", 20}, {"madera", 4}, {"baya", 3}}}
+RECETAS[#RECETAS + 1] = {n = "PLANO: CASA GRANDE", d = "CASA DE 2 PISOS CON ESCALERA", plano = "casona", en = "mesa", pide = {{"tablas", 60}, {"ladrillo", 20}, {"baya", 8}}}
+RECETAS[#RECETAS + 1] = {n = "MARTILLO DE CONSTRUCTOR", d = "PONES 3 BLOQUES EN FILA (Y EN LA PAUSA)", martillo = true, en = "mesa", pide = {{"hierro", 4}, {"tablas", 6}}}
+
+-- la lista de lo que hacen los albaniles: primero quitan, luego ponen de abajo hacia arriba
+function Obra.tareas(o)
+    local pl = PLANOS[o.plano]
+    local f = pl.filas
+    local h = #f
+    local quitar, poner = {}, {}
+    for r = h, 1, -1 do
+        local y = o.yb - (h - r)
+        for c = 1, #f[r] do
+            local ch = f[r]:sub(c, c)
+            local id = Obra.PCH[ch]
+            local x = o.x0 + c - 1
+            if id and x > 0 and x < MW - 1 and y > 0 and y < MH - 1 then
+                local ya = tile(x, y)
+                if T[ya] and T[ya].dur and T[ya].dur >= 999 then
+                    -- el lecho y el corazon no se tocan
+                elseif ya ~= id then
+                    if ya ~= 0 then quitar[#quitar + 1] = {x = x, y = y, id = 0} end
+                    if id ~= 0 then poner[#poner + 1] = {x = x, y = y, id = id} end
+                end
+            end
+        end
+    end
+    -- el puente lleva vigas que bajan hasta el piso
+    if pl.puente then
+        for _, c in ipairs({0, 8, 16}) do
+            local x = o.x0 + c
+            for y = o.yb + 1, min(MH - 2, o.yb + 14) do
+                if T[tile(x, y)].solido then break end
+                poner[#poner + 1] = {x = x, y = y, id = 35}
+            end
+        end
+    end
+    for _, t in ipairs(poner) do quitar[#quitar + 1] = t end
+    o.lista, o.i = quitar, 1
+end
+-- empieza una obra enfrente de Rami
+function Obra.empezar(plano)
+    local pl = PLANOS[plano]
+    local w = #pl.filas[1]
+    local cx, cab, pie = J.celdas()
+    local x0 = (J.dir > 0) and (cx + 2) or (cx - 1 - w)
+    x0 = max(2, min(MW - w - 2, x0))
+    local o = {plano = plano, x0 = x0, yb = pie + 1, t = 0}
+    if o.yb - #pl.filas < 2 then o.yb = #pl.filas + 2 end
+    Obra.tareas(o)
+    o.obreros = {}
+    for k = 1, 2 do
+        o.obreros[k] = {x = J.x + (k == 1 and -14 or 14), y = J.y, t = k * 0.35, anim = 0, dir = 1}
+    end
+    Obra.lista[#Obra.lista + 1] = o
+    Fx.avisar("LLEGARON LOS ALBANILES! VAN A CONSTRUIR: " .. pl.n, 3, C.verde)
+    sonar("mision")
+    return o
+end
+-- hace la obra ahorita mismo (las casas de la aldea)
+function Obra.instantanea(plano, x0, yb)
+    local o = {plano = plano, x0 = x0, yb = yb}
+    Obra.tareas(o)
+    for _, t in ipairs(o.lista) do ponerT(t.x, t.y, t.id) end
+    for x = x0, x0 + #PLANOS[plano].filas[1] - 1 do Mapa.calcCielo(x) end
+end
+local function libreDeGente(x, y)
+    local caja = {x = x * TS, y = y * TS, w = TS, h = TS}
+    if tocan(J, caja) then return false end
+    for _, e in ipairs(Ene.lista) do if tocan(e, caja) then return false end end
+    return true
+end
+function Obra.update(dt)
+    for k = #Obra.lista, 1, -1 do
+        local o = Obra.lista[k]
+        for _, w in ipairs(o.obreros) do
+            local t = o.lista[o.i]
+            if t then
+                -- el albanil va volando con su mochila de herramientas hacia el bloque que sigue
+                local tx, ty = t.x * TS + 1, t.y * TS - 6
+                local dx, dy = tx - w.x, ty - w.y
+                local d = sqrt(dx * dx + dy * dy)
+                if d > 1 then
+                    local v = min(d, 70 * dt)
+                    w.x, w.y = w.x + dx / d * v, w.y + dy / d * v
+                    if abs(dx) > 0.5 then w.dir = dx > 0 and 1 or -1 end
+                end
+                w.anim = w.anim + dt * 8
+                w.t = w.t - dt
+                if w.t <= 0 and d < 14 then
+                    w.t = 0.7
+                    if t.id ~= 0 and T[t.id].solido and not libreDeGente(t.x, t.y) then
+                        -- hay alguien ahi: lo deja para despues (unas cuantas veces)
+                        t.espera = (t.espera or 0) + 1
+                        if t.espera < 6 then table.remove(o.lista, o.i); o.lista[#o.lista + 1] = t else o.i = o.i + 1 end
+                    else
+                        local ya = tile(t.x, t.y)
+                        if t.id == 0 and ya ~= 0 and T[ya].da and ITEM[T[ya].da] then Inv.dar(T[ya].da, 1) end
+                        ponerT(t.x, t.y, t.id)
+                        Mapa.calcCielo(t.x)
+                        Luz.sucio = true
+                        Fx.chispas(t.x * TS + 5, t.y * TS + 5, (t.id ~= 0 and T[t.id].col) or C.gris, 4, 30)
+                        sonar(t.id == 0 and "pica" or "pone")
+                        o.i = o.i + 1
+                    end
+                end
+            end
+        end
+        if o.i > #o.lista then
+            table.remove(Obra.lista, k)
+            S.stats.obras = (S.stats.obras or 0) + 1
+            Fx.avisar("LOS ALBANILES TERMINARON: " .. PLANOS[o.plano].n .. "!", 4, C.verde)
+            sonar("mision")
+            Fx.chispas((o.x0 + 4) * TS, o.yb * TS - 20, C.amarillo, 30, 80)
+        end
+    end
+end
+-- dibuja un albanil (o una persona de la aldea): ropa, pelo, casco
+function Obra.persona(x, y, d, ropa, pantalon, pelo, casco, anim)
+    x, y = floor(x), floor(y)
+    local paso = floor(anim or 0) % 2
+    lg.setColor(0.25, 0.22, 0.2)
+    lg.rectangle("fill", x + 1, y + 13 + (paso == 1 and -1 or 0), 2, 4 - (paso == 1 and -1 or 0))
+    lg.rectangle("fill", x + 4, y + 13 + (paso == 0 and -1 or 0), 2, 4 - (paso == 0 and -1 or 0))
+    color(pantalon); lg.rectangle("fill", x, y + 11, 7, 3)
+    color(ropa); lg.rectangle("fill", x, y + 6, 7, 6)
+    lg.setColor(0.95, 0.75, 0.6); lg.rectangle("fill", x + (d > 0 and 5 or 1), y + 8, 1, 3)
+    lg.setColor(0.95, 0.75, 0.6); lg.rectangle("fill", x, y + 1, 7, 5)
+    color(pelo); lg.rectangle("fill", x - 1, y, 8, 2); lg.rectangle("fill", x + (d > 0 and -1 or 6), y + 1, 2, 3)
+    lg.setColor(0.1, 0.1, 0.15); lg.rectangle("fill", x + (d > 0 and 4 or 2), y + 3, 1, 1)
+    if casco then color(casco); lg.rectangle("fill", x - 1, y - 2, 9, 3); lg.rectangle("fill", x + (d > 0 and 5 or -2), y, 4, 1) end
+end
+local ROPA_ALB, PANT_ALB, PELO_ALB, CASCO = {1, 0.55, 0.15}, {0.3, 0.35, 0.55}, {0.3, 0.2, 0.1}, {1, 0.85, 0.15}
+function Obra.dibujar()
+    local cx, cy = floor(Cam.x), floor(Cam.y)
+    for _, o in ipairs(Obra.lista) do
+        -- lo que falta se ve como fantasmita (asi sabes como va a quedar)
+        for i = o.i, min(#o.lista, o.i + 260) do
+            local t = o.lista[i]
+            if t.id ~= 0 then
+                lg.setColor(1, 1, 1, 0.28)
+                lg.draw(Arte.img, Arte.quads[t.id][0], t.x * TS - cx, t.y * TS - cy)
+            end
+        end
+        -- una barrita de cuanto falta
+        local w = #PLANOS[o.plano].filas[1] * TS
+        local bx, by = o.x0 * TS - cx, (o.yb - #PLANOS[o.plano].filas) * TS - cy - 12
+        lg.setColor(0, 0, 0, 0.6); lg.rectangle("fill", bx, by, w, 5)
+        lg.setColor(0.4, 0.95, 0.4); lg.rectangle("fill", bx + 1, by + 1, (w - 2) * (o.i - 1) / max(1, #o.lista), 3)
+        for _, a in ipairs(o.obreros) do
+            local ax, ay = a.x - cx, a.y - cy
+            Obra.persona(ax, ay, a.dir, ROPA_ALB, PANT_ALB, PELO_ALB, CASCO, a.anim)
+            -- el martillo sube y baja
+            local s = sin(a.anim * 1.5)
+            lg.setColor(0.55, 0.36, 0.2); lg.rectangle("fill", floor(ax + 3 + a.dir * 4), floor(ay + 5 + s * 2), 1, 5)
+            lg.setColor(0.6, 0.6, 0.65); lg.rectangle("fill", floor(ax + 2 + a.dir * 4), floor(ay + 4 + s * 2), 3, 2)
+        end
+    end
+end
+-- guardar las obras que no se terminaron
+function Obra.texto()
+    local l = {}
+    for _, o in ipairs(Obra.lista) do l[#l + 1] = o.plano .. "," .. o.x0 .. "," .. o.yb end
+    return table.concat(l, ";")
+end
+function Obra.leer(s)
+    Obra.lista = {}
+    for p, x, y in tostring(s or ""):gmatch("(%a+),(%d+),(%d+)") do
+        if PLANOS[p] then
+            local o = {plano = p, x0 = tonumber(x), yb = tonumber(y), t = 0}
+            Obra.tareas(o)
+            o.obreros = {}
+            for k = 1, 2 do o.obreros[k] = {x = o.x0 * TS, y = (o.yb - 3) * TS, t = k * 0.35, anim = 0, dir = 1} end
+            Obra.lista[#Obra.lista + 1] = o
+        end
+    end
+end
+-- los planos y el martillo en FABRICAR
+local puedeViejo, hacerViejo = Fab.puede, Fab.hacer
+function Fab.puede(r)
+    if r.plano and #Obra.lista >= 3 then return false, "YA HAY 3 OBRAS: ESPERA A QUE TERMINEN" end
+    if r.martillo and S.martillo then return false, "YA LO TIENES" end
+    return puedeViejo(r)
+end
+function Fab.hacer(r)
+    if not (r.plano or r.martillo) then return hacerViejo(r) end
+    local ok, porque = Fab.puede(r)
+    if not ok then sonar("error"); Fx.avisar(porque or "TE FALTAN MATERIALES", 1.5, C.rojo); return end
+    for _, p in ipairs(r.pide) do Inv.quitar(p[1], p[2]) end
+    if r.martillo then
+        S.martillo, S.fila = true, true
+        sonar("fabrica"); Fx.avisar("MARTILLO: AHORA PONES 3 BLOQUES EN FILA (QUITALO EN LA PAUSA)", 3, C.verde)
+        return
+    end
+    S.estado = "juego"
+    Obra.empezar(r.plano)
+end
+
+-- (idea de Maximo) CONSTRUIR MAS RAPIDO: con el martillo pones 3 bloques en fila
+local ponerUno = J.poner
+function J.poner(sel, tx, ty)
+    local antes = tile(tx, ty)
+    ponerUno(sel, tx, ty)
+    if not (S.martillo and S.fila) or tile(tx, ty) == antes then return end
+    local cx, cab, pie = J.celdas()
+    local dx, dy = 0, 0
+    if tx ~= cx then dx = (tx > cx) and 1 or -1 else dy = (ty < cab) and -1 or 1 end
+    for k = 1, 2 do
+        local x, y = tx + dx * k, ty + dy * k
+        if (S.inv[sel] or 0) <= 0 or tile(x, y) ~= 0 then break end
+        local antes2 = tile(x, y)
+        ponerUno(sel, x, y)
+        if tile(x, y) == antes2 then break end
+    end
+end
+
+-- =====================================================================
+-- LA ALDEA: casitas con personas que te piden encargos y te dan premios
+-- =====================================================================
+Aldea = {gente = {}, sel = 1}
+-- los encargos de cada quien (en orden). trae = te lo pide; ok = algo que tienes que hacer
+local ENCARGOS = {
+    rosa = {nombre = "DONA ROSA", oficio = "JEFA DE ALBANILES", ropa = {1, 0.55, 0.15}, pantalon = {0.3, 0.35, 0.55}, pelo = {0.45, 0.25, 0.12}, casco = {1, 0.85, 0.15}, lista = {
+        {t = "MIS ALBANILES NECESITAN TABLAS. TRAEME 20 TABLAS!", trae = {"tablas", 20}, premio = "UN MARTILLO DE CONSTRUCTOR", da = function() S.martillo, S.fila = true, true end},
+        {t = "AHORA TRAEME 10 LADRILLOS (SE HACEN EN EL HORNO)", trae = {"ladrillo", 10}, premio = "10 FAROLES", da = function() Inv.dar("farol", 10) end},
+        {t = "HAZ UN PLANO EN LA MESA Y QUE MIS ALBANILES TE CONSTRUYAN ALGO", ok = function() return (S.stats.obras or 0) >= 1 end, premio = "1 CORAZON MAS", da = function() if S.vidaMax < VIDA_MAX then S.vidaMax = S.vidaMax + 1 end; S.vida = S.vidaMax end},
+    }},
+    tomas = {nombre = "DON TOMAS", oficio = "GRANJERO", ropa = {0.35, 0.6, 0.3}, pantalon = {0.45, 0.32, 0.2}, pelo = {0.85, 0.85, 0.8}, lista = {
+        {t = "TENGO HAMBRE. TRAEME 8 BAYAS DE LOS ARBUSTOS", trae = {"baya", 8}, premio = "3 JUGOS DE BAYAS", da = function() Inv.dar("jugo", 3) end},
+        {t = "TRAEME 5 HONGOS LUZ DE LAS CUEVAS", trae = {"hongo", 5}, premio = "20 TABLAS", da = function() Inv.dar("tablas", 20) end},
+        {t = "QUIERO PLANTAR CACTUS. TRAEME 3 CACTUS DEL DESIERTO", trae = {"cactus", 3}, premio = "5 OROS", da = function() Inv.dar("oro", 5) end},
+    }},
+    pepe = {nombre = "PEPE", oficio = "NINO VALIENTE", ropa = {0.85, 0.25, 0.3}, pantalon = {0.25, 0.3, 0.6}, pelo = {0.15, 0.1, 0.08}, chico = true, lista = {
+        {t = "LAS BABOSAS ME DAN MIEDO. VENCE A 5 BABOSAS!", ok = function() return (S.stats.matababosa or 0) >= 5 end, cuenta = function() return (S.stats.matababosa or 0), 5 end, premio = "20 FLECHAS Y UN ARCO", da = function() Inv.dar("flecha", 20); S.arco = true end},
+        {t = "VENCE A 3 MURCIELAGOS DE LAS CUEVAS", ok = function() return (S.stats.matamurcielago or 0) >= 3 end, cuenta = function() return (S.stats.matamurcielago or 0), 3 end, premio = "5 CRISTALES DE HIELO", da = function() Inv.dar("cristal", 5) end},
+        {t = "ENCUENTRA UN RUBI EN LO MAS PROFUNDO Y TRAEMELO", trae = {"rubi", 1}, premio = "3 ESMERALDAS Y 5 POLVOS MAGICOS", da = function() Inv.dar("esmeralda", 3); Inv.dar("polvo", 5) end},
+    }},
+    sabio = {nombre = "ABUELO SABIO", oficio = "EXPLORADOR", ropa = {0.45, 0.35, 0.7}, pantalon = {0.3, 0.25, 0.45}, pelo = {0.95, 0.95, 0.95}, lista = {
+        {t = "DE JOVEN BAJE MUY HONDO. BAJA A 80 METROS!", ok = function() return (S.maxProf or 0) >= 80 end, premio = "10 ESCALERAS Y 5 CARBONES", da = function() Inv.dar("escalera", 10); Inv.dar("carbon", 5) end},
+        {t = "EN LA PIRAMIDE DEL DESIERTO VIVE EL GUSANO DE ARENA. VENCELO!", ok = function() return S.jefe3 end, premio = "1 CORAZON MAS", da = function() if S.vidaMax < VIDA_MAX then S.vidaMax = S.vidaMax + 1 end; S.vida = S.vidaMax end},
+        {t = "EN EL CASTILLO DE HIELO VIVE EL GIGANTE DE ESCARCHA. VENCELO!", ok = function() return S.jefe4 end, premio = "10 OROS Y 10 CRISTALES", da = function() Inv.dar("oro", 10); Inv.dar("cristal", 10) end},
+    }},
+}
+Aldea.ENCARGOS = ENCARGOS
+local ORDEN_GENTE = {"rosa", "tomas", "pepe", "sabio"}
+-- busca un lugar plano en el bosque sin cosas tuyas (un mundo de antes no pierde lo que construiste)
+function Aldea.lugar()
+    local mejor, mejorC
+    -- (las escaleras de las cuevas no cuentan: esas las pone el mundo)
+    local tuyo = {[13] = true, [14] = true, [16] = true, [27] = true, [28] = true, [29] = true, [34] = true}
+    local cand = {}
+    for s = 46, ARBOL - 14 - 34 do cand[#cand + 1] = s end
+    for s = ARBOL + 14, 146 - 34 do cand[#cand + 1] = s end
+    cand[#cand + 1] = ARBOL + 14
+    for _, s in ipairs(cand) do
+        do
+            local lo, hi, malo = 999, -999, false
+            for x = s, s + 34 do
+                local su = Mapa.sup[x] or SUP
+                lo, hi = min(lo, su), max(hi, su)
+                for y = su - 16, su + 3 do if tuyo[tile(x, y)] then malo = true end end
+            end
+            if not malo then
+                local c = hi - lo
+                if not mejorC or c < mejorC then mejor, mejorC = s, c end
+            end
+        end
+    end
+    return mejor
+end
+function Mapa.aldea()
+    local s = Aldea.lugar()
+    if not s then return end
+    -- el piso de la aldea: pasto parejito
+    local b = Mapa.sup[s + 17] or SUP
+    aplanar(s, s + 34, b, 2)
+    for x = s, s + 34 do ponerT(x, b, 1) end
+    -- 3 casitas
+    Obra.instantanea("casita", s, b)
+    Obra.instantanea("casita", s + 12, b)
+    Obra.instantanea("casita", s + 24, b)
+    -- faroles en postes
+    for _, x in ipairs({s + 11, s + 23}) do ponerT(x, b - 1, 35); ponerT(x, b - 2, 35); ponerT(x, b - 3, 16) end
+    for x = s, s + 34 do Mapa.calcCielo(x) end
+    S.aldea = s
+    Aldea.crear()
+end
+function Aldea.crear()
+    Aldea.gente = {}
+    local s = S.aldea
+    if not s then return end
+    for i, k in ipairs(ORDEN_GENTE) do
+        local e = ENCARGOS[k]
+        local x = (s + 4 + (i - 1) * 10) * TS
+        Aldea.gente[i] = {id = k, x = x, y = ((Mapa.sup[s + 4 + (i - 1) * 10] or SUP) - 3) * TS, w = 7, h = e.chico and 14 or 17,
+            vx = 0, vy = 0, casa = x, dir = 1, anim = 0, t = i}
+    end
+end
+function Aldea.paso(id) return (S.encargos or {})[id] or 1 end
+function Aldea.encargo(id) return ENCARGOS[id].lista[Aldea.paso(id)] end
+function Aldea.listo(m)
+    if not m then return false end
+    if m.trae then return Inv.hay(m.trae[1]) >= m.trae[2] end
+    return m.ok() == true
+end
+function Aldea.cerca()
+    for i, p in ipairs(Aldea.gente) do
+        if abs((p.x + 3) - (J.x + J.w / 2)) < 16 and abs((p.y + p.h) - (J.y + J.h)) < 14 then return i, p end
+    end
+end
+function Aldea.update(dt)
+    for _, p in ipairs(Aldea.gente) do
+        p.t = p.t - dt
+        if p.t <= 0 then p.t = 2 + rnd() * 3; p.vx = ({-14, 0, 0, 14})[rnd(1, 4)] end
+        -- no se van lejos de su casa
+        if p.x < p.casa - 30 then p.vx = 14 elseif p.x > p.casa + 30 then p.vx = -14 end
+        if p.vx ~= 0 then p.dir = p.vx > 0 and 1 or -1; p.anim = p.anim + dt * 6 end
+        -- se queda quieto y te mira cuando estas cerca
+        if abs(p.x - J.x) < 22 and abs(p.y - J.y) < 20 then p.vx = 0; p.dir = (J.x > p.x) and 1 or -1 end
+        p.vy = min(p.vy + 600 * dt, 380)
+        mover(p, dt)
+        if p.pared and p.suelo then p.vx = -p.vx end
+    end
+    if S.estado == "juego" and IN.pres.arriba and not J.tocaEscalera() then
+        local i = Aldea.cerca()
+        if i then Aldea.sel = i; S.estado = "hablar"; sonar("menu") end
+    end
+end
+function Aldea.hablarUpdate()
+    local p = Aldea.gente[Aldea.sel]
+    if not p then S.estado = "juego"; return end
+    local m = Aldea.encargo(p.id)
+    if IN.pres.a and m and Aldea.listo(m) then
+        if m.trae then Inv.quitar(m.trae[1], m.trae[2]) end
+        m.da()
+        S.encargos = S.encargos or {}
+        S.encargos[p.id] = Aldea.paso(p.id) + 1
+        S.stats.encargos = (S.stats.encargos or 0) + 1
+        Fx.avisar("GRACIAS! TE DOY: " .. m.premio, 4, C.verde)
+        Fx.chispas(p.x + 3, p.y, C.amarillo, 24, 70)
+        sonar("mision")
+        S.estado = "juego"
+    elseif IN.pres.a or IN.pres.b or IN.pres.start or IN.pres.x then S.estado = "juego"; sonar("menu") end
+end
+function Aldea.dibujar()
+    local cx, cy = floor(Cam.x), floor(Cam.y)
+    for _, p in ipairs(Aldea.gente) do
+        local e = ENCARGOS[p.id]
+        local x, y = p.x - cx, p.y - cy
+        if x > -20 and x < W + 20 and y > -30 and y < H + 20 then
+            local yy = e.chico and y - 3 or y
+            Obra.persona(x, yy, p.dir, e.ropa, e.pantalon, e.pelo, e.casco, p.anim)
+            -- tiene un encargo para ti? sale un signo arriba
+            local m = Aldea.encargo(p.id)
+            if m then
+                local sy = floor(yy - 10 + sin(tiempo * 4) * 2)
+                if Aldea.listo(m) then texto("!", floor(x + 3), sy, 1, C.verde) else texto("?", floor(x + 2), sy, 1, C.amarillo) end
+            end
+        end
+    end
+    local i, p = Aldea.cerca()
+    if i and S.estado == "juego" then
+        local s = "ARRIBA: HABLAR CON " .. ENCARGOS[p.id].nombre
+        local x = floor(p.x - cx + 3 - textoAncho(s) / 2)
+        lg.setColor(0, 0, 0, 0.6); lg.rectangle("fill", x - 2, floor(p.y - cy) - 22, textoAncho(s) + 4, 8)
+        texto(s, x, floor(p.y - cy) - 21, 1, C.crema)
+    end
+end
+function Aldea.hablarDibujar()
+    local p = Aldea.gente[Aldea.sel]
+    if not p then return end
+    local e = ENCARGOS[p.id]
+    local m = Aldea.encargo(p.id)
+    local bw, bh = min(W - 20, 300), 86
+    local bx, by = floor((W - bw) / 2), H - bh - 18
+    lg.setColor(0, 0, 0, 0.35); lg.rectangle("fill", 0, 0, W, H)
+    Dib.panel(bx, by, bw, bh, C.amarillo)
+    -- la carita de quien habla, grandota
+    lg.push(); lg.translate(bx + 10, by + 12); lg.scale(3, 3)
+    Obra.persona(0, 0, 1, e.ropa, e.pantalon, e.pelo, e.casco, 0)
+    lg.pop()
+    texto(e.nombre, bx + 42, by + 8, 1, C.amarillo)
+    texto(e.oficio, bx + 42 + textoAncho(e.nombre) + 6, by + 8, 1, C.gris)
+    local y = by + 22
+    if not m then
+        texto("GRACIAS, AMIGO! YA ME AYUDASTE CON TODO.", bx + 42, y, 1, C.crema)
+        texto("ERES EL HEROE DE LA ALDEA!", bx + 42, y + 10, 1, C.verde)
+    else
+        for k, l in ipairs(envolver(m.t, bw - 52)) do texto(l, bx + 42, y + (k - 1) * 9, 1, C.crema) end
+        local yy = by + bh - 32
+        if m.trae then
+            texto("TIENES " .. min(Inv.hay(m.trae[1]), m.trae[2]) .. "/" .. m.trae[2] .. " " .. ITEM[m.trae[1]].n, bx + 42, yy, 1, Aldea.listo(m) and C.verde or C.rojo)
+        elseif m.cuenta then
+            local a, b = m.cuenta()
+            texto("LLEVAS " .. min(a, b) .. "/" .. b, bx + 42, yy, 1, Aldea.listo(m) and C.verde or C.rojo)
+        end
+        texto("PREMIO: " .. m.premio, bx + 42, yy + 10, 1, C.amarillo)
+    end
+    local s = (m and Aldea.listo(m)) and (m.trae and "A: ENTREGAR    B: ADIOS" or "A: LISTO!    B: ADIOS") or "A O B: ADIOS"
+    texto(s, bx + bw - textoAncho(s) - 8, by + bh - 11, 1, (m and Aldea.listo(m)) and C.verde or C.crema)
+end
+-- guardar los encargos ("rosa:2,pepe:1")
+function Aldea.texto()
+    local l = {}
+    for k, v in pairs(S.encargos or {}) do l[#l + 1] = k .. ":" .. v end
+    return table.concat(l, ",")
+end
+function Aldea.leer(s)
+    S.encargos = {}
+    for k, v in tostring(s or ""):gmatch("(%a+):(%d+)") do if ENCARGOS[k] then S.encargos[k] = tonumber(v) end end
+end
+
+-- =====================================================================
+-- (nuevo) EL MAPA DEL MUNDO: en la pausa, X. Asi no te pierdes buscando la piramide o el castillo
+-- =====================================================================
+local MapaVer = {}
+function MapaVer.color(id)
+    MapaVer.cols = MapaVer.cols or {}
+    local c = MapaVer.cols[id]
+    if c then return c end
+    local r, g, b = 0, 0, 0
+    local q = Arte.quads[id] and Arte.quads[id][0]
+    if q and Arte.data then
+        local qx, qy = q:getViewport()
+        local n = 0
+        for yy = 2, TS - 3, 2 do for xx = 2, TS - 3, 2 do
+            local pr, pg, pb, pa = Arte.data:getPixel(qx + xx, qy + yy)
+            if pa > 0.5 then r, g, b, n = r + pr, g + pg, b + pb, n + 1 end
+        end end
+        if n > 0 then r, g, b = r / n, g / n, b / n end
+    end
+    c = {r, g, b}
+    MapaVer.cols[id] = c
+    return c
+end
+function MapaVer.armar()
+    local d = MapaVer.data or love.image.newImageData(MW, MH)
+    MapaVer.data = d
+    local t = Mapa.t
+    for y = 0, MH - 1 do
+        for x = 0, MW - 1 do
+            local id = t[y * MW + x + 1]
+            if id == 0 or not T[id].solido and id ~= 5 then
+                if fondoMadera(x, y) then local c = MapaVer.color(MURO_MADERA); d:setPixel(x, y, c[1] * 0.8, c[2] * 0.8, c[3] * 0.8, 1)
+                elseif y <= Mapa.sup[x] then d:setPixel(x, y, 0.45, 0.72, 0.95, 1)
+                else d:setPixel(x, y, 0.12, 0.1, 0.13, 1) end
+                if id ~= 0 then local c = MapaVer.color(id); d:setPixel(x, y, c[1], c[2], c[3], 1) end
+            else
+                local c = MapaVer.color(id)
+                d:setPixel(x, y, c[1], c[2], c[3], 1)
+            end
+        end
+    end
+    if MapaVer.img then MapaVer.img:replacePixels(d) else MapaVer.img = lg.newImage(d); MapaVer.img:setFilter("nearest", "nearest") end
+end
+function MapaVer.dibujar()
+    lg.setColor(0, 0, 0, 0.75); lg.rectangle("fill", 0, 0, W, H)
+    local e = min((W - 16) / MW, (H - 36) / MH)
+    local mw, mh = floor(MW * e), floor(MH * e)
+    local ox, oy = floor((W - mw) / 2), 18
+    textoCentro("MAPA DEL MUNDO", 6, 1, C.amarillo)
+    lg.setColor(1, 1, 1, 1)
+    if MapaVer.img then lg.draw(MapaVer.img, ox, oy, 0, e, e) end
+    lg.setColor(1, 1, 1, 0.6); lg.rectangle("line", ox - 0.5, oy - 0.5, mw + 1, mh + 1)
+    local function marca(tx, ty, txt, col)
+        local x, y = ox + tx * e, oy + ty * e
+        lg.setColor(0, 0, 0, 0.7); lg.rectangle("fill", floor(x - textoAncho(txt) / 2) - 2, floor(y) - 10, textoAncho(txt) + 4, 7)
+        texto(txt, floor(x - textoAncho(txt) / 2), floor(y) - 9, 1, col)
+    end
+    if Mapa.pir then marca(Mapa.pir.x1 and (Mapa.pir.x1 + Mapa.pir.x2) / 2 or 180, Mapa.pir.b - 14, "PIRAMIDE", C.amarillo) end
+    if Mapa.cas then marca(Mapa.cas.x1 and (Mapa.cas.x1 + Mapa.cas.x2) / 2 or 22, (Mapa.cas.y1 or Mapa.sup[22]) - 4, "CASTILLO", C.crema) end
+    marca(ARBOL, SUP - 30, "ARBOL", C.verde)
+    if S.aldea then marca(S.aldea + 17, (Mapa.sup[S.aldea + 17] or SUP) - 10, "ALDEA", C.amarillo) end
+    if S.casaX then marca(S.casaX / TS, S.casaY / TS + 1, "CASA", C.crema) end
+    -- Rami parpadea
+    local px, py = ox + (J.x + J.w / 2) / TS * e, oy + (J.y + J.h / 2) / TS * e
+    if floor(tiempo * 4) % 2 == 0 then lg.setColor(1, 0.2, 0.2) else lg.setColor(1, 1, 1) end
+    lg.rectangle("fill", floor(px) - 2, floor(py) - 2, 4, 4)
+    textoCentro("TU ERES EL CUADRITO QUE PARPADEA.  A, B O START: REGRESAR", H - 12, 1, C.crema)
+end
+
 function Dib.pausa() lg.setColor(0, 0, 0, 0.5); lg.rectangle("fill", 0, 0, W, H); caja(Dib.pausaCaja) end
 function Dib.pausaCaja()
     Dib.panel(30, 30, W - 60, H - 60)
@@ -2924,6 +3504,8 @@ function Dib.pausaCaja()
     }
     for i, s in ipairs(l) do textoCentro(s, 68 + (i - 1) * 11, 1, C.crema) end
     textoCentro("START O A: SEGUIR JUGANDO", 170, 1, C.amarillo)
+    textoCentro("X: VER EL MAPA DEL MUNDO", 182, 1, C.verde)
+    if S.martillo then textoCentro("Y: MARTILLO 3 EN FILA: " .. (S.fila and "SI" or "NO"), 193, 1, C.amarillo) end
 end
 
 -- =====================================================================
@@ -3067,11 +3649,19 @@ function love.update(dt)
         J.update(dt)
         Ene.update(dt)
         Mas.update(dt)
+        Obra.update(dt)
+        Aldea.update(dt)
         Mis.revisar(dt)
     elseif S.estado == "fabricar" then
         Fab.update()
     elseif S.estado == "pausa" then
-        if IN.pres.start or IN.pres.a then S.estado = "juego" end
+        if IN.pres.start or IN.pres.a then S.estado = "juego"
+        elseif IN.pres.x then MapaVer.armar(); S.estado = "mapa"; sonar("menu")
+        elseif IN.pres.y and S.martillo then S.fila = not S.fila; sonar("menu") end
+    elseif S.estado == "hablar" then
+        Aldea.hablarUpdate()
+    elseif S.estado == "mapa" then
+        if IN.pres.start or IN.pres.a or IN.pres.b or IN.pres.x then S.estado = "pausa"; sonar("menu") end
     elseif S.estado == "muerto" then
         S.muertoT = S.muertoT - dt
         if S.muertoT <= 0 then
@@ -3112,11 +3702,12 @@ function love.draw()
         Dib.jugador()
         Dib.efectos()
         -- la oscuridad de las cuevas
-        if Luz.sucio or Luz.x0 ~= tx0 or Luz.y0 ~= ty0 or Luz.t <= 0 then
-            Luz.calcular(tx0, ty0); Luz.sucio = false; Luz.t = 0.12
+        -- (optimizado) la luz se recalcula si cambio un bloque, si la camara se movio 2 cuadritos o cada 0.2 s
+        if Luz.sucio or not Luz.x0 or abs(Luz.x0 + 2 - tx0) > 1 or abs(Luz.y0 + 2 - ty0) > 1 or Luz.t <= 0 then
+            Luz.calcular(tx0 - 2, ty0 - 2); Luz.sucio = false; Luz.t = 0.2
         end
         lg.setColor(1, 1, 1, 1)
-        lg.draw(Luz.img, tx0 * TS - floor(Cam.x), ty0 * TS - floor(Cam.y), 0, TS, TS)
+        lg.draw(Luz.img, Luz.x0 * TS - floor(Cam.x), Luz.y0 * TS - floor(Cam.y), 0, TS, TS)
         -- el cuadrito donde vas a picar o poner
         if J.mira and S.estado == "juego" then
             lg.setColor(1, 1, 0.6, 0.55 + sin(tiempo * 10) * 0.3)
@@ -3136,6 +3727,8 @@ function love.draw()
         if S.estado == "fabricar" then Dib.fabricar()
         elseif S.estado == "baul" then Dib.baul()
         elseif S.estado == "pausa" then Dib.pausa()
+        elseif S.estado == "mapa" then MapaVer.dibujar()
+        elseif S.estado == "hablar" then Aldea.hablarDibujar()
         elseif S.estado == "muerto" then
             lg.setColor(0, 0, 0, 0.5); lg.rectangle("fill", 0, 0, W, H)
             textoCentro("AY! RAMI SE CANSO", 100, 2, C.rojo)
