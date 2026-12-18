@@ -2371,7 +2371,13 @@ local function dibujarRuta(P, camZ, camX, camY, cosas)
             -- local f = math.min(1, (n / VISTA) ^ 1.6 * 0.95)
             local tm = s.tema or tema
             local f = math.min(1, (n / VISTA * (tm.nieblaK or 1)) ^ 1.6 * 0.95)   -- MaximotOS: niebla espesa en cuevas y pantanos
-            dibujarTramo(s, idx, x1, y1, w1, x2, y2, w2, f, tm)
+            -- dibujarTramo(s, idx, x1, y1, w1, x2, y2, w2, f, tm)   (antes)
+            -- (3.0) optimizado: los tramos lejanos miden menos de un pixel; si el tramo no tapa el centro de
+            -- ningun pixel de la pantalla no pinta nada, asi que ni se manda a la tarjeta (se ve EXACTAMENTE igual)
+            local py = MX.tijY or 0
+            if math.ceil(y1 * RES + py - 0.5) > math.ceil(y2 * RES + py - 0.5) then
+                dibujarTramo(s, idx, x1, y1, w1, x2, y2, w2, f, tm)
+            end
             maxy = y2
         end
     end
@@ -4933,7 +4939,10 @@ local function dibujarMenus()
         dspr(img, W / 2, 140 + math.sin(G.reloj * 6), 0, 2.2, 2.2, img.w / 2, img.h)
         if math.floor(G.reloj * 2) % 2 == 0 then centro(usaTeclado and "PRESIONA ESPACIO" or "PRESIONA A", 158, 1, C.amarillo) end
         centro("JUEGO ORIGINAL PARA MAXIMOTOS", 186, 1, C.gris)
-        derecha("V2.0", W - 3, 3, 1, C.cian)   -- (2.0)
+        -- derecha("V2.0", W - 3, 3, 1, C.cian)   -- (2.0) (antes)
+        derecha("V3.0", W - 3, 3, 1, C.cian)   -- (3.0)
+        if (save.doomsday or 0) > 0 then derecha("DOOMSDAY X" .. save.doomsday, W - 3, 12, 0.75, C.rojo) end   -- (3.0)
+        if (save.racha or 0) >= 2 then derecha("RACHA X" .. save.racha, W - 3, 20, 0.75, C.oro) end   -- (3.0) racha de victorias
     elseif e == "menu" then
         dibujarFondoMenu()
         -- textoArco("KARTS MAXIMOT", 10, 2, G.reloj * 0.3)
@@ -5891,6 +5900,753 @@ do
     MX.validarGuardado = function()
         V.validarBase()
         for _, k in ipairs({"ultra", "rebufos", "dorados"}) do save.stats[k] = entero(save.stats[k], 0, 0, 99999999) end
+    end
+end
+
+-- ===================================================================== (3.0) ACTUALIZACION 3.0 DOOMSDAY
+-- DOOMSDAY "CARRERA DEL FIN DEL MUNDO": a veces, en plena carrera, el cielo se pone rojo, suena la sirena y
+-- empiezan a caer METEORITOS que dejan CRATERES en la pista. Si aguantas la cuenta (o llegas a la meta)
+-- SOBREVIVES: muchisimas monedas y la pintura exclusiva DOOMSDAY.
+-- Tambien: objeto nuevo METEORITO, HORA DORADA (monedas x2), 3 pinturas nuevas, 5 logros nuevos y menos basura en los menus.
+-- Todo vive en MX.V3 (asi no se pasa del limite de variables locales de Lua).
+MX.V3 = {}
+do
+    local V = MX.V3
+    V.DUR = 50                 -- segundos que dura el DOOMSDAY
+    V.MAX_MET = 16             -- meteoritos + crateres a la vez (tope)
+    V.PREMIO = 300             -- monedas por sobrevivir (+200 si vas primero)
+
+    -- ------------------------------------------------ pinturas nuevas (3 en la tienda y 1 que solo se gana)
+    MX.PINTURAS[#MX.PINTURAS + 1] = {nombre = "MENTA", precio = 90, x = {0.45, 1, 0.75}, X = {0.15, 0.55, 0.4}}
+    MX.PINTURAS[#MX.PINTURAS + 1] = {nombre = "CEREZA", precio = 100, x = {0.95, 0.12, 0.35}, X = {0.5, 0.03, 0.15}}
+    MX.PINTURAS[#MX.PINTURAS + 1] = {nombre = "VOLCAN", precio = 130, x = {0.3, 0.27, 0.27}, X = {1, 0.4, 0.05}}
+    MX.PINTURAS[#MX.PINTURAS + 1] = {nombre = "DOOMSDAY", precio = 0, doom = true, x = {0.45, 0.05, 0.06}, X = {1, 0.55, 0.05}}
+    V.PIN_DOOM = #MX.PINTURAS
+    MX.PINTURAS[#MX.PINTURAS + 1] = {nombre = "REY AZUL", precio = 0, doomsita = 6, x = {0.14, 0.3, 0.8}, X = {1, 0.8, 0.2}}
+    MX.PINTURAS[#MX.PINTURAS + 1] = {nombre = "CRISTAL DOOMSITA", precio = 0, doomsita = 4, x = {0.85, 0.1, 0.3}, X = {0.55, 0.12, 0.75}}
+
+    -- ------------------------------------------------ objeto nuevo: METEORITO (cae sobre el de adelante)
+    MAPAS_ICONO.meteorito = {
+        "o..........", ".yo........", "..oyo......", "...oyNNN...", "....NnnnN..",
+        "...NnnSnnN.", "...NnSnnnN.", "...NnnnnnN.", "....NnnnN..", ".....NNN...",
+    }
+    ORDEN_ICONOS[#ORDEN_ICONOS + 1] = "meteorito"
+    NOMBRE_OBJ.meteorito = "METEORITO"
+    MX.DESC_OBJ.meteorito = {"CAE DEL CIELO SOBRE", "EL DE ADELANTE"}
+    PESOS[3][#PESOS[3] + 1] = {"meteorito", 2}
+    PESOS[4][#PESOS[4] + 1] = {"meteorito", 2}
+    PESOS[5][#PESOS[5] + 1] = {"meteorito", 2}
+    -- un meteorito en el mundo: cae en "caida" segundos y deja un crater
+    function V.meteoro(dist, x, caida, dueno)
+        G.objs[#G.objs + 1] = {tipo = "meteoro", dist = dist, x = clamp(x, -0.85, 0.85), z = 0, vida = 99, t = caida, caida = caida, dueno = dueno, esc = 1.5}
+    end
+    MX.USAR_NUEVO.meteorito = function(r)
+        local meta, md = nil, 9000
+        for _, q in ipairs(G.corredores) do
+            local d = q.dist - r.dist
+            if q ~= r and not q.fueraPos and d > 200 and d < md then meta, md = q, d end
+        end
+        if meta then V.meteoro(meta.dist + math.max(meta.v, 2000) * 1.0 + 150, meta.x, 1.0, r)
+        else V.meteoro(r.dist + 4000, r.x, 1.0, r) end
+        sonar("plasma", r)
+        if r.humano then aviso("METEORITO!", C.naranja, 0.9) end
+    end
+    -- los rivales lo usan cuando lo traen un ratito
+    V.iaBase = cerebroIA
+    cerebroIA = function(r, dt, P)
+        if r.obj == "meteorito" and r.ruleta <= 0 and (r.tObj or 0) > 4 and rnd() < dt * 0.6 then usarObjeto(r) end
+        return V.iaBase(r, dt, P)
+    end
+
+    -- ------------------------------------------------ meteoritos y crateres en la pista
+    MX.MOVER_OBJ.meteoro = function(o, dt)
+        o.t = o.t - dt
+        if o.t > 0 then return end
+        -- IMPACTO: tumba a los que esten justo ahi y deja un crater
+        o.tipo, o.t, o.vida, o.chispa = "crater", 0, 11, true
+        o.golpeados = {}
+        for _, q in ipairs(G.corredores) do
+            if not q.fueraPos and math.abs(q.dist - o.dist) < 420 and math.abs(q.x - o.x) < 0.32 then
+                o.golpeados[q] = true
+                if golpear(q, "giro") then
+                    if q.humano then aviso("METEORITO!", C.rojo, 0.8) end
+                    if o.dueno and o.dueno.humano and q ~= o.dueno then MX.stat("meteoritos", 1) end
+                end
+            end
+        end
+        local j = G.jugador
+        if j and math.abs(j.dist - o.dist) < 3500 then G.temblor = math.max(G.temblor, 0.3); sonar("boom") end
+    end
+    MX.MOVER_OBJ.crater = function(o, dt) o.t = o.t + dt end
+    MX.CHOQUE_OBJ.meteoro = function() end   -- en el aire no choca
+    MX.CHOQUE_OBJ.crater = function(o)
+        for _, q in ipairs(G.corredores) do
+            if not o.golpeados[q] and not q.fueraPos and math.abs(q.dist - o.dist) < 230 and math.abs(q.x - o.x) < 0.2 then
+                o.golpeados[q] = true
+                if golpear(q, "giro") and q.humano then aviso("CRATER!", C.naranja, 0.8) end
+            end
+        end
+    end
+    MX.DIBUJO_OBJ.meteoro = function(o, sx, sy, ss, s, alfa)
+        local k = clamp(o.t / o.caida, 0, 1)   -- 1 = muy alto, 0 = ya llego
+        if sy <= s.clip then
+            -- aviso en el piso: sombra que crece y aro rojo que parpadea
+            lg.setColor(0, 0, 0, (0.15 + 0.35 * (1 - k)) * alfa); dspr(S.sombra, sx, sy, 0, ss * (0.4 + 0.6 * (1 - k)), ss * 0.7, 12, 3)
+            if math.floor(G.reloj * 10) % 2 == 0 then
+                lg.setColor(1, 0.2, 0.1, 0.9 * alfa); dspr(S.aro, sx, sy - ss, 0, ss * 2.6, ss * 0.9, 4.5, 4.5)
+            end
+        end
+        local alto = k * 95 * ss
+        local mx, my = sx + k * 40 * ss, sy - alto - 4 * ss
+        if my > s.clip then return end
+        -- cola de fuego y la roca
+        for c = 3, 1, -1 do
+            lg.setColor(1, 0.35 + c * 0.12, 0.05, 0.35 * alfa)
+            dspr(S.brillo, mx + c * 5 * ss, my - c * 9 * ss, 0, ss * (1.3 - c * 0.25), ss * (1.3 - c * 0.25), 8, 8)
+        end
+        lg.setColor(1, 0.55, 0.15, 0.9 * alfa); dspr(S.brillo, mx, my, 0, ss * 1.5, ss * 1.5, 8, 8)
+        lg.setColor(0.35, 0.18, 0.12, alfa); dspr(S.disco, mx, my, 0, ss * 0.5, ss * 0.5, 8, 8)
+        lg.setColor(1, 0.85, 0.4, alfa); dspr(S.disco, mx - ss, my - ss, 0, ss * 0.18, ss * 0.18, 8, 8)
+    end
+    MX.DIBUJO_OBJ.crater = function(o, sx, sy, ss, s, alfa)
+        if sy > s.clip then return end
+        local fin = math.min(1, o.vida / 2)   -- se borra al final
+        local a = alfa * fin
+        lg.setColor(0.12, 0.07, 0.05, 0.9 * a); dspr(S.disco, sx, sy, 0, ss * 2.2, ss * 0.62, 8, 8)
+        lg.setColor(0.03, 0.02, 0.02, 0.9 * a); dspr(S.disco, sx, sy, 0, ss * 1.4, ss * 0.36, 8, 8)
+        local brasa = 0.5 + 0.3 * math.sin(G.reloj * 6 + o.x * 9)
+        lg.setColor(1, 0.4, 0.05, brasa * a); dspr(S.aro, sx, sy, 0, ss * 3.6, ss * 1.0, 4.5, 4.5)
+        if o.t < 0.35 then   -- destello del impacto
+            local e = o.t / 0.35
+            lg.setColor(1, 0.7, 0.2, (1 - e) * alfa); dspr(S.brillo, sx, sy - 6 * ss, 0, ss * (2 + 4 * e), ss * (1.5 + 3 * e), 8, 8)
+        end
+        if o.chispa then   -- piedritas (particulas con tope: se reusan siempre los mismos 90 lugares)
+            o.chispa = nil
+            for c = 1, 12 do
+                local an = c / 12 * 6.28
+                MX.particula(sx, sy - 3 * ss, math.cos(an) * 70, math.sin(an) * 35 - 45, 0.6, 1, 0.45 + (c % 3) * 0.15, 0.1, 1.8, 140)
+            end
+        end
+    end
+
+    -- ------------------------------------------------ sonido nuevo: la SIRENA
+    V.sonBase = MX.sonidosNuevos
+    MX.sonidosNuevos = function()
+        V.sonBase()
+        local sin, pi2 = math.sin, 2 * math.pi
+        SFX.sirena = generar(1.6, function(t, p)
+            local f = (math.floor(p * 4) % 2 == 0) and 660 or 880
+            return sin(pi2 * f * t) * 0.7 + cuadrada(f, t) * 0.3
+        end, 0.2)
+    end
+
+    -- ------------------------------------------------ cada carrera: se decide si habra DOOMSDAY u HORA DORADA
+    V.sinDoom = 0
+    V.prepBase = MX.prepararCarrera
+    MX.prepararCarrera = function(P)
+        V.prepBase(P)
+        V.doom, V.doomEn, V.dorada, V.doradaAviso, V.banner = nil, nil, nil, nil, nil
+        V.ganado, V.pinNueva, V.premioDoom = nil, nil, nil
+        V.reyGanado, V.premioRey = nil, nil
+        V.cine, V.bannerRey, V.doomsitasCarrera = nil, nil, nil
+        V.rumor = 0
+        local m = G.modo
+        local puede = m == "libre" or m == "gp" or m == "elim" or m == "monedas"
+        if not puede then V.forzar = nil; return end
+        local prob = math.min(0.35, 0.07 + 0.03 * V.sinDoom)
+        if (save.doomsday or 0) == 0 and V.sinDoom >= 3 then prob = 1 end   -- el primero llega pronto
+        if V.forzar or rnd() < prob then
+            V.forzar = nil
+            V.sinDoom = 0
+            V.doomEn = V.forzarEn or (8 + rnd() * 10)   -- segundos de carrera antes de que empiece
+        else
+            V.sinDoom = V.sinDoom + 1
+            if rnd() < 0.15 then V.dorada = true end   -- HORA DORADA: las monedas valen doble
+        end
+    end
+
+    function V.empezar()
+        V.doom = {t = V.DUR, cada = 0.6, sirena = false}
+        V.doomEn = nil
+        V.banner = nil
+        V.empezarCine("inicio", 4.6)
+        G.temblor = math.max(G.temblor, 0.6)
+        sonar("sirena")
+    end
+    -- seguir = true: sobreviviste a la cuenta, pero el DOOMSDAY sigue porque baja EL REY DEL FIN
+    function V.ganar(seguir)
+        local j = G.jugador
+        if not seguir then V.doom = nil end
+        V.ganado = true
+        local premio = V.PREMIO + ((j and j.pos == 1) and 200 or 0)
+        V.premioDoom = premio
+        save.doomsday = math.min(9999, (save.doomsday or 0) + 1)
+        save.monedas = math.min(999999, save.monedas + premio)
+        MX.stat("monedasTot", premio)
+        if not save.pinturas[V.PIN_DOOM] then save.pinturas[V.PIN_DOOM] = true; V.pinNueva = true end
+        V.darDoomsitas(2)
+        V.banner = {tipo = "ganaste", t = 4}
+        sonar("meta")
+        MX.revisarLogros()
+        guardar()
+    end
+
+    V.actBase = actualizarCarrera
+    actualizarCarrera = function(dt)
+        local c = V.cine
+        if c then
+            c.t = c.t - dt
+            G.temblor = math.max(G.temblor, 0.15)
+            if c.t <= 0 then
+                V.cine = nil
+                if c.tipo == "fin" then V.banner = V.bannerRey; V.bannerRey = nil; sonar("meta") end
+            end
+            return   -- la carrera espera a que termine la escena
+        end
+        V.actBase(dt)
+        if G.cuenta > 0 then return end
+        local j = G.jugador
+        if V.banner then V.banner.t = V.banner.t - dt; if V.banner.t <= 0 then V.banner = nil end end
+        if V.dorada and not V.doradaAviso then V.doradaAviso = true; aviso("HORA DORADA! MONEDAS X2", C.oro, 2.2) end
+        if V.doomEn and not V.doom and G.t >= V.doomEn and not j.fin and not j.fueraPos then V.empezar() end
+        local d = V.doom
+        if not d then return end
+        -- se acabo la carrera mientras habia DOOMSDAY
+        if j.fueraPos then V.doom = nil; return end   -- te eliminaron: se pierde como siempre
+        -- llegaste a la meta (o se acabo la carrera y sigues vivo): si ya estaba EL REY DEL FIN, lo derrotaste
+        if j.fin or G.finT then if d.rey then V.ganarRey() else V.ganar() end; return end
+        if G.estado ~= "carrera" then return end
+        local r = d.rey
+        if r then
+            r.t = r.t + dt
+            r.y = math.min(52, r.y + 30 * dt)
+            r.tiro = math.max(0, r.tiro - dt)
+            if r.total then r.vida = math.max(0, math.min(1, (r.total - j.dist) / math.max(1, r.total - r.dist0)))
+            else
+                r.vida = math.max(0, 1 - r.t / V.REY_SIN_VUELTAS)
+                if r.vida <= 0 then V.ganarRey(); return end
+            end
+        else
+            d.t = d.t - dt
+            local ultima = G.vueltasCarrera ~= math.huge and j.vueltas >= G.vueltasCarrera - 1 and d.t < V.DUR - 4
+            if d.t <= 0 or ultima then V.llegaRey(d.t > 0); return end
+        end
+        if d.t <= 10 and not d.sirena then d.sirena = true; sonar("sirena") end
+        -- la tierra tiembla un poquito cada ratito
+        V.rumor = V.rumor - dt
+        if V.rumor <= 0 then V.rumor = 3 + rnd() * 2; G.temblor = math.max(G.temblor, 0.25) end
+        -- lluvia de meteoritos (cada vez mas seguido)
+        d.cada = d.cada - dt
+        if d.cada <= 0 then
+            local avance = 1 - d.t / V.DUR
+            d.cada = 1.15 - 0.6 * avance + rnd() * 0.3
+            local n = 0
+            for _, o in ipairs(G.objs) do if o.tipo == "meteoro" or o.tipo == "crater" then n = n + 1 end end
+            if n < V.MAX_MET then
+                local caida = 1.5
+                local adelante = math.max(j.v, 1500) * caida * (0.8 + rnd() * 0.4) + 400 + rnd() * 900
+                local x = rnd() < 0.5 and (j.x + (rnd() - 0.5) * 0.5) or ((rnd() - 0.5) * 1.6)
+                V.meteoro(j.dist + adelante, x, caida)
+                -- a veces cae otro sobre algun rival
+                if rnd() < 0.35 then
+                    local q = G.corredores[rnd(#G.corredores)]
+                    if q and q ~= j and not q.fueraPos then V.meteoro(q.dist + math.max(q.v, 1500) * caida, q.x, caida) end
+                end
+            end
+        end
+    end
+
+    -- ------------------------------------------------ EL REY DEL FIN (villano original): robot rey gigante, JEFE FINAL
+    -- Baja al acabarse la cuenta (o al empezar la ultima vuelta, si llega antes). Vuela sobre la pista lanzando
+    -- meteoritos; queda DERROTADO si llegas a la meta (en modos sin vueltas: si aguantas hasta vaciar su barra).
+    V.PREMIO_REY = 500
+    V.REY_SIN_VUELTAS = 25      -- segundos que aguanta su barra en ELIMINACION / CAZA MONEDAS
+    function V.llegaRey(adelanto)
+        local j, P = G.jugador, G.pista
+        V.ganar(true)
+        local d = V.doom
+        d.t = 0; d.sirena = true
+        local total = (G.vueltasCarrera ~= math.huge) and (G.vueltasCarrera * P.largo) or nil
+        d.rey = {y = -40, vida = 1, total = total, dist0 = j.dist, t = 0, tiro = 0}
+        V.banner.t = 3
+        V.empezarCine("llega", 2.8)
+        if adelanto then aviso("EL REY DEL FIN SE ADELANTO!", C.rojo, 2.2) end
+        G.temblor = math.max(G.temblor, 0.8)
+        sonar("sirena")
+    end
+    function V.ganarRey()
+        V.doom = nil
+        V.reyGanado = true
+        local premio = V.PREMIO_REY
+        V.premioRey = premio
+        save.reyes = math.min(9999, (save.reyes or 0) + 1)
+        save.monedas = math.min(999999, save.monedas + premio)
+        MX.stat("monedasTot", premio)
+        V.darDoomsitas(5)
+        V.bannerRey = {tipo = "rey", t = 4.5}   -- sale despues de la escena final
+        V.empezarCine("fin", 4.2)
+        sonar("meta")
+        MX.revisarLogros()
+        guardar()
+    end
+    V.meteoroBase = V.meteoro
+    V.meteoro = function(...)
+        if V.doom and V.doom.rey then V.doom.rey.tiro = 0.35 end   -- el rey levanta los brazos al lanzar
+        return V.meteoroBase(...)
+    end
+    -- dibujo del REY DEL FIN con figuras simples: armadura AZUL con detalles de metal, corona dorada de picos y ojos rojos
+    V.R_METAL, V.R_METALC, V.R_NEGRO = {0.14, 0.3, 0.8}, {0.42, 0.64, 1}, {0.04, 0.07, 0.18}
+    V.R_GRIS = {0.72, 0.75, 0.82}
+    V.R_ORO, V.R_OJO = {1, 0.8, 0.2}, {1, 0.12, 0.08}
+    V.R_PICOS = {4, 5, 7, 5, 4}
+    function V.rcol(c, a) lg.setColor(c[1], c[2], c[3], a) end
+    function V.rdisco(x, y, r) dspr(S.disco, x, y, 0, r / 8, r / 8, 8, 8) end
+    function V.dibRey(cx, cy, u, a, brazos)
+        local col, disco = V.rcol, V.rdisco
+        local fl = 2 + math.sin(G.reloj * 30) * 0.6
+        -- fuego de los propulsores
+        lg.setColor(1, 0.5, 0.1, 0.9 * a); disco(cx - 5 * u, cy + 17 * u, fl * u); disco(cx + 5 * u, cy + 17 * u, fl * u)
+        lg.setColor(1, 0.95, 0.4, a); disco(cx - 5 * u, cy + 16 * u, fl * 0.5 * u); disco(cx + 5 * u, cy + 16 * u, fl * 0.5 * u)
+        -- sombra (borde)
+        col(V.R_NEGRO, a)
+        rect(cx - 13 * u, cy - 1 * u, 26 * u, 16 * u); rect(cx - 10 * u, cy - 15 * u, 20 * u, 14 * u)
+        rect(cx - 7 * u, cy + 14 * u, 4 * u, 3 * u); rect(cx + 3 * u, cy + 14 * u, 4 * u, 3 * u)
+        -- cuerpo y hombros
+        col(V.R_METAL, a); rect(cx - 12 * u, cy, 24 * u, 14 * u)
+        col(V.R_GRIS, a); rect(cx - 15 * u, cy - 2 * u, 30 * u, 4 * u); rect(cx - 12 * u, cy + 10 * u, 24 * u, 2 * u)   -- hombreras y cinturon de metal
+        -- brazos (arriba cuando lanza un meteorito)
+        local by = brazos and -9 or 2
+        local bo = brazos and by or (by + 7)
+        col(V.R_METAL, a); rect(cx - 17 * u, cy + by * u, 4 * u, 9 * u); rect(cx + 13 * u, cy + by * u, 4 * u, 9 * u)
+        col(V.R_ORO, a); rect(cx - 17 * u, cy + bo * u, 4 * u, 2 * u); rect(cx + 13 * u, cy + bo * u, 4 * u, 2 * u)
+        -- emblema del pecho
+        col(V.R_ORO, a); disco(cx, cy + 6 * u, 3.5 * u)
+        col(V.R_OJO, a); disco(cx, cy + 6 * u, 1.6 * u)
+        -- cabeza
+        col(V.R_METAL, a); rect(cx - 9 * u, cy - 14 * u, 18 * u, 12 * u)
+        col(V.R_METALC, a); rect(cx - 8 * u, cy - 13 * u, 16 * u, 2 * u)
+        col(V.R_NEGRO, a); rect(cx - 7 * u, cy - 10 * u, 5 * u, 3 * u); rect(cx + 2 * u, cy - 10 * u, 5 * u, 3 * u); rect(cx - 4 * u, cy - 5 * u, 8 * u, 1 * u)
+        -- ojos rojos que brillan
+        local br = 0.35 + 0.2 * math.sin(G.reloj * 7)
+        lg.setColor(1, 0.1, 0.05, br * a); disco(cx - 4.5 * u, cy - 8.5 * u, 3.2 * u); disco(cx + 4.5 * u, cy - 8.5 * u, 3.2 * u)
+        col(V.R_OJO, a); rect(cx - 6 * u, cy - 9 * u, 3 * u, 1.5 * u); rect(cx + 3 * u, cy - 9 * u, 3 * u, 1.5 * u)
+        -- corona dorada de picos
+        col(V.R_ORO, a); rect(cx - 10 * u, cy - 18 * u, 20 * u, 4 * u)
+        for k = 0, 4 do local h = V.R_PICOS[k + 1]; rect(cx - 10 * u + k * 4.25 * u, cy - (18 + h) * u, 3 * u, h * u) end
+        lg.setColor(1, 1, 1, a)
+        for k = 0, 4 do rect(cx - 9.5 * u + k * 4.25 * u, cy - (18 + V.R_PICOS[k + 1]) * u, u, u) end
+        col(V.R_OJO, a); disco(cx, cy - 16 * u, 1.3 * u)
+    end
+
+    -- ------------------------------------------------ DOOMSITA: cristal rojo y morado (dinero exclusivo del DOOMSDAY)
+    function V.darDoomsitas(n)
+        save.doomsitas = math.min(999, (save.doomsitas or 0) + n)
+        V.doomsitasCarrera = (V.doomsitasCarrera or 0) + n
+    end
+    -- algunos meteoritos dejan un cristal junto al crater: pasa encima para recogerlo
+    V.metMover = MX.MOVER_OBJ.meteoro
+    MX.MOVER_OBJ.meteoro = function(o, dt)
+        V.metMover(o, dt)
+        if o.tipo == "crater" and V.doom and rnd() < 0.4 then
+            local x = o.x + ((o.x > 0) and -0.32 or 0.32)
+            G.objs[#G.objs + 1] = {tipo = "doomsita", dist = o.dist + 200, x = clamp(x, -0.8, 0.8), z = 0, vida = 14, t = 0}
+        end
+    end
+    MX.MOVER_OBJ.doomsita = function(o, dt) o.t = o.t + dt end
+    MX.CHOQUE_OBJ.doomsita = function(o)
+        local j = G.jugador
+        if j and not j.fueraPos and math.abs(j.dist - o.dist) < 200 and math.abs(j.x - o.x) < 0.2 then
+            o.vida = 0
+            V.darDoomsitas(1)
+            sonar("moneda")
+            V.msgDoomsitaT = G.reloj + 1.2   -- letrero chiquito (no tapa los avisos grandes)
+        end
+    end
+    MX.DIBUJO_OBJ.doomsita = function(o, sx, sy, ss, s, alfa)
+        if sy > s.clip then return end
+        local y = sy - (7 + math.sin(o.t * 4) * 1.5) * ss
+        lg.setColor(1, 0.2, 0.5, (0.35 + 0.2 * math.sin(o.t * 8)) * alfa); dspr(S.brillo, sx, y, 0, ss * 1.2, ss * 1.2, 8, 8)
+        lg.setColor(0, 0, 0, 0.3 * alfa); dspr(S.sombra, sx, sy, 0, ss * 0.35, ss * 0.5, 12, 3)
+        lg.setColor(0.55, 0.12, 0.75, alfa); rect(sx - 3 * ss, y - 2 * ss, 6 * ss, 4 * ss)
+        lg.setColor(0.85, 0.1, 0.25, alfa); rect(sx - 2 * ss, y - 4 * ss, 4 * ss, 8 * ss)
+        lg.setColor(0.6, 0.1, 0.55, alfa); rect(sx - 1 * ss, y - 6 * ss, 2 * ss, 12 * ss)
+        lg.setColor(1, 0.75, 0.85, alfa); rect(sx - 1 * ss, y - 4 * ss, 1 * ss, 3 * ss)
+    end
+
+    -- ------------------------------------------------ ESCENAS DE CINE: barras negras, el REY DEL FIN habla y la camara tiembla
+    -- (mientras dura la escena la carrera se queda quieta, como en una pelicula)
+    function V.empezarCine(tipo, dur)
+        V.cine = {tipo = tipo, t = dur, dur = dur}
+    end
+    function V.dibCine(c)
+        local paso = c.dur - c.t
+        local entra = math.min(1, paso * 3, c.t * 3)
+        local bh = math.floor(28 * entra)
+        if c.tipo == "inicio" then
+            lg.setColor(0.08, 0, 0.03, 0.55 * entra); rect(0, 0, W, H)
+            V.dibRey(W / 2 + ((math.floor(G.reloj * 20) % 3) - 1), 78, 1.6, entra, math.floor(G.reloj * 2) % 2 == 0)
+            if paso > 2.2 then
+                if math.floor(G.reloj * 6) % 2 == 0 then centro("DOOMSDAY", 120, 2.2, C.rojo, entra) else centro("DOOMSDAY", 120, 2.2, C.amarillo, entra) end
+            end
+        elseif c.tipo == "llega" then
+            local r = V.doom and V.doom.rey
+            V.dibRey(W / 2, 40 + paso * 12, 1.1, entra, true)
+        elseif c.tipo == "fin" then
+            local y = 50 + paso * paso * 14
+            if math.floor(G.reloj * 12) % 2 == 0 then V.dibRey(W / 2 + ((math.floor(G.reloj * 24) % 3) - 1) * 2, y, 1, math.min(1, c.t), false) end
+            for k = 1, 3 do
+                local a = G.reloj * 9 + k * 2.1
+                lg.setColor(1, 0.6, 0.15, 0.7 * math.min(1, c.t)); dspr(S.brillo, W / 2 + math.cos(a) * 14, y + math.sin(a * 1.3) * 10, 0, 1.2, 1.2, 8, 8)
+            end
+        end
+        lg.setColor(0, 0, 0, 1); rect(0, 0, W, bh); rect(0, H - bh, W, bh)
+        if entra < 1 then return end
+        textoS("EL REY DEL FIN:", 6, H - 25, 0.75, C.oro)
+        local habla
+        if c.tipo == "inicio" then
+            habla = (paso < 2.2) and "SOY EL REY DEL FIN!" or "HA LLEGADO EL DOOMSDAY!"
+            centro("LLUEVEN METEORITOS", 9, 1, C.rosa)
+        elseif c.tipo == "llega" then
+            habla = "NO LLEGARAS A LA META!"
+            centro("JEFE FINAL", 9, 1, C.oro)
+        else
+            habla = (paso < 2) and "NOOO! VOLVERE..." or "EN OTRO DOOMSDAY!"
+            centro("EL REY DEL FIN CAE...", 9, 1, C.verde)
+        end
+        centro(habla, H - 15, 1.25, C.rojo)
+    end
+
+    -- ------------------------------------------------ dibujos: pantalla roja, cuenta y letreros
+    V.efBase = MX.dibujarEfectos
+    MX.dibujarEfectos = function(P, tema, j)
+        V.efBase(P, tema, j)
+        if V.doom then
+            local a = 0.1 + 0.07 * math.sin(G.reloj * 6)
+            if V.doom.t <= 10 then a = a + 0.06 end
+            lg.setColor(1, 0.05, 0.02, a); rect(0, 0, W, H)
+            lg.setColor(0.9, 0.05, 0.02, 0.45 + 0.25 * math.sin(G.reloj * 8))
+            rect(0, 0, W, 3); rect(0, H - 3, W, 3); rect(0, 3, 3, H - 6); rect(W - 3, 3, 3, H - 6)
+        elseif V.dorada and not (G.finT and G.finT > 3.5) then
+            lg.setColor(1, 0.82, 0.2, 0.3 + 0.15 * math.sin(G.reloj * 3))
+            rect(0, 0, W, 2); rect(0, H - 2, W, 2); rect(0, 2, 2, H - 4); rect(W - 2, 2, 2, H - 4)
+        end
+    end
+    V.txtCuenta = {}
+    V.hudBase = MX.hud
+    MX.hud = function(P, j)
+        V.hudBase(P, j)
+        if V.cine then V.dibCine(V.cine); return end
+        if (V.msgDoomsitaT or 0) > G.reloj then centro("+1 DOOMSITA  TIENES " .. (save.doomsitas or 0), 150, 0.8, C.rosa) end
+        local d = V.doom
+        if d then
+            local parpadeo = math.floor(G.reloj * 4) % 2 == 0
+            centro("!! DOOMSDAY !!", 3, 1.2, parpadeo and C.rojo or C.amarillo)
+            local r = d.rey
+            if r then
+                V.dibRey(W / 2 + math.sin(G.reloj * 0.8) * 50, r.y + math.sin(G.reloj * 2.5) * 3, 0.9, 1, r.tiro > 0)
+                centro("!! JEFE FINAL !!", 13, 1, parpadeo and C.oro or C.rojo)
+                centro("REY DEL FIN", 22, 0.75, C.oro)
+                lg.setColor(0, 0, 0, 0.7); rect(W / 2 - 41, 29, 82, 5)
+                lg.setColor(1, 0.15, 0.1, 1); rect(W / 2 - 40, 30, math.floor(80 * r.vida + 0.5), 3)
+            else
+                local n = math.max(0, math.ceil(d.t))
+                local s = V.txtCuenta[n]
+                if not s then s = "QUEDAN " .. n; V.txtCuenta[n] = s end
+                centro(s, 13, 1, n <= 10 and C.rojo or C.blanco)
+            end
+        elseif V.dorada then
+            centro("HORA DORADA X2", 4, 1, C.oro)
+        end
+        local b = V.banner
+        if b and b.tipo == "inicio" then
+            -- EL REY DEL FIN aparece grande: HA LLEGADO EL DOOMSDAY
+            local a = math.min(1, b.t * 2)
+            lg.setColor(0.05, 0, 0.04, 0.65 * a); rect(0, 22, W, 116)
+            V.dibRey(W / 2 + ((math.floor(G.reloj * 10) % 5 == 0) and 1 or 0), 60, 1.6, a, math.floor(G.reloj * 2) % 2 == 0)
+            centro("HA LLEGADO EL", 96, 1.3, C.blanco, a)
+            if math.floor(G.reloj * 6) % 2 == 0 then centro("DOOMSDAY", 107, 2.2, C.rojo, a) else centro("DOOMSDAY", 107, 2.2, C.amarillo, a) end
+            centro("EL REY DEL FIN LANZA METEORITOS!", 127, 0.75, C.oro, a)
+            -- (antes) if math.floor(G.reloj * 6) % 2 == 0 then centro("!! DOOMSDAY !!", 34, 2.2, C.rojo, a) else centro("!! DOOMSDAY !!", 34, 2.2, C.amarillo, a) end
+            -- (antes) centro("LLUEVEN METEORITOS!", 54, 1, C.blanco, a)
+            -- (antes) centro("AGUANTA O LLEGA A LA META", 63, 0.85, C.naranja, a)
+        elseif b and b.tipo == "rey" then
+            local a = math.min(1, b.t * 2)
+            lg.setColor(0, 0, 0, 0.6 * a); rect(0, 34, W, 40)
+            textoArco("DERROTASTE AL REY DEL FIN", 38, 1.05, G.reloj)
+            centro("+" .. (V.premioRey or 0) .. " MONEDAS EXTRA!", 52, 1, C.oro, a)
+            centro("REYES DERROTADOS: " .. (save.reyes or 0), 63, 0.75, C.naranja, a)
+        elseif b and b.tipo == "ganaste" then
+            local a = math.min(1, b.t * 2)
+            lg.setColor(0, 0, 0, 0.55 * a); rect(0, 34, W, 38)
+            textoArco("SOBREVIVISTE AL DOOMSDAY", 38, 1.1, G.reloj)
+            centro("+" .. (V.premioDoom or 0) .. " MONEDAS", 51, 1, C.oro, a)
+            -- (antes) centro(V.pinNueva and "PINTURA DOOMSDAY: MIRALA EN EL GARAJE" or ("DOOMSDAY SOBREVIVIDOS: " .. (save.doomsday or 0)), 61, 0.75, C.naranja, a)
+            centro(V.pinNueva and "PINTURA DOOMSDAY: MIRALA EN EL GARAJE" or (V.doom and V.doom.rey and "CUIDADO: BAJA EL REY DEL FIN!" or ("DOOMSDAY SOBREVIVIDOS: " .. (save.doomsday or 0))), 61, 0.75, C.naranja, a)
+        end
+    end
+
+    -- ------------------------------------------------ fin de la carrera: HORA DORADA y avisos del DOOMSDAY
+    V.finBase = MX.finCarrera
+    MX.finCarrera = function(res)
+        V.finBase(res)
+        local nov = G.novedades or {}
+        G.novedades = nov
+        if V.dorada and G.premio and G.premio > 0 then
+            local x = G.premio
+            save.monedas = math.min(999999, save.monedas + x)
+            MX.stat("monedasTot", x)
+            G.premio = G.premio + x
+            MX.stat("doradas", 1)
+            table.insert(nov, 1, "HORA DORADA: MONEDAS X2!")
+        end
+        if V.ganado then
+            if V.pinNueva then table.insert(nov, 1, "NUEVA PINTURA: DOOMSDAY!") end
+            table.insert(nov, 1, "SOBREVIVISTE AL DOOMSDAY! +" .. (V.premioDoom or 0))
+        end
+        if V.reyGanado then table.insert(nov, 1, "DERROTASTE AL REY DEL FIN! +" .. (V.premioRey or 0)) end
+        if (V.doomsitasCarrera or 0) > 0 then table.insert(nov, 1, "DOOMSITAS: +" .. V.doomsitasCarrera .. ". GASTALAS EN EL GARAJE") end
+        MX.revisarLogros(nov)
+    end
+
+    -- ------------------------------------------------ GARAJE: 14 pinturas en 2 filas; la DOOMSDAY no se compra
+    -- (antes) MX.menuGaraje: una sola fila de 10 pinturas (ya no cabian)
+    function MX.menuGaraje()
+        dibujarFondoMenu(0.7)
+        titulo("GARAJE")
+        moneditas(166, 6, save.monedas)
+        local pi = G.garajePil or save.piloto
+        local pin = MX.PINTURAS[G.sel]
+        local img = MX.spritesKart(pi, G.sel)[MX.kartMenu(G.reloj * 0.7)]
+        lg.setColor(1, 1, 1)
+        dspr(img, W / 2, 76 + math.sin(G.reloj * 5), 0, 2.2, 2.2, img.w / 2, img.h)
+        centro("< " .. PILOTOS[pi].nombre .. " >", 82, 1, PILOTOS[pi].x)
+        for k, p in ipairs(MX.PINTURAS) do
+            -- local col, fila = (k - 1) % 7, math.floor((k - 1) / 7)   (antes)
+            -- local x, y = 14 + col * 26, 92 + fila * 20   (antes)
+            local col, fila = (k - 1) % 8, math.floor((k - 1) / 8)   -- (3.0) 16 pinturas: 2 filas de 8
+            local x, y = 7 + col * 24, 92 + fila * 20
+            local sel = k == G.sel
+            panel(x, y, 16, 16, sel and C.amarillo or ((p.doom or p.doomsita) and C.rojo or C.oscuro))
+            color(p.x or PILOTOS[pi].x); rect(x + 3, y + 3, 10, 10)
+            if p.X and (p.doom or p.doomsita) then color(p.X); rect(x + 5, y + 7, 6, 2) end
+            if not save.pinturas[k] then
+                lg.setColor(0, 0, 0, 0.6); rect(x + 3, y + 3, 10, 10)
+                centro("?", y + 5, 0.85, C.gris, 1, x + 8)
+            end
+            if (save.pintura[pi] or 1) == k then color(C.verde); rect(x + 3, y + 17, 10, 2) end
+        end
+        centro(pin.nombre, 133, 1.3, pin.doom and C.rojo or C.blanco)
+        if save.pinturas[G.sel] then
+            centro((save.pintura[pi] or 1) == G.sel and "LA ESTAS USANDO" or "A: USAR ESTA PINTURA", 145, 1, C.verde)
+        elseif pin.doomsita then
+            centro("EXCLUSIVO: CUESTA " .. pin.doomsita .. " DOOMSITAS", 145, 0.9, (save.doomsitas or 0) >= pin.doomsita and C.rosa or C.rojo)
+            centro((save.doomsitas or 0) >= pin.doomsita and "A: COMPRAR" or "JUNTALAS EN EL DOOMSDAY", 155, 0.8, (save.doomsitas or 0) >= pin.doomsita and C.verde or C.gris)
+        elseif pin.doom then
+            centro("SOLO SE GANA SOBREVIVIENDO", 145, 0.85, C.naranja)
+            centro("AL DOOMSDAY EN UNA CARRERA", 154, 0.85, C.naranja)
+        else
+            centro("CUESTA " .. pin.precio .. " MONEDAS", 145, 1, save.monedas >= pin.precio and C.amarillo or C.rojo)
+            if save.monedas < pin.precio then centro("TE FALTAN " .. (pin.precio - save.monedas) .. ". GANALAS CORRIENDO!", 155, 0.75, C.gris)
+            else centro("A: COMPRAR", 155, 0.85, C.verde) end
+        end
+        if MX.msgGaraje and (MX.msgGarajeT or 0) > G.reloj then centro(MX.msgGaraje, 164, 1, C.cian)
+        -- else centro("DOOMSDAY SOBREVIVIDOS: " .. (save.doomsday or 0), 165, 0.75, C.rojo) end   (antes)
+        else centro("DOOMSDAY: " .. (save.doomsday or 0) .. "   DOOMSITAS: " .. (save.doomsitas or 0), 165, 0.75, C.rosa) end   -- (3.0)
+        centro("ARRIBA Y ABAJO: CAMBIA DE PILOTO", 175, 0.75, C.gris)
+        botones({{"+", "ELEGIR"}, {"A", "OK"}, {"B", "ATRAS"}}, 186)
+    end
+    V.accionBase = MX.accion
+    MX.accion = function(a)
+        if G.estado == "garaje" and (a == "aceptar" or a == "start") then
+            local pin = MX.PINTURAS[G.sel]
+            if pin and pin.doom and not save.pinturas[G.sel] then
+                sonar("no"); MX.msgGaraje = "GANALA EN EL DOOMSDAY!"; MX.msgGarajeT = G.reloj + 2.5
+                return
+            end
+            if pin and pin.doomsita and not save.pinturas[G.sel] then   -- se paga con DOOMSITA
+                if (save.doomsitas or 0) >= pin.doomsita then
+                    save.doomsitas = save.doomsitas - pin.doomsita
+                    save.pinturas[G.sel] = true
+                    save.pintura[G.garajePil or save.piloto] = G.sel
+                    sonar("listo"); MX.msgGaraje = "EXCLUSIVO DOOMSDAY: " .. pin.nombre .. "!"; MX.msgGarajeT = G.reloj + 2.5
+                    guardar()
+                else
+                    sonar("no"); MX.msgGaraje = "TE FALTAN " .. (pin.doomsita - (save.doomsitas or 0)) .. " DOOMSITAS"; MX.msgGarajeT = G.reloj + 2.5
+                end
+                return
+            end
+        end
+        return V.accionBase(a)
+    end
+
+    -- ------------------------------------------------ OBJETOS: el METEORITO dice que es nuevo
+    V.objBase = MX.menuObjetos
+    MX.menuObjetos = function()
+        V.objBase()
+        for i, id in ipairs(ORDEN_ICONOS) do
+            if id == "meteorito" then
+                local col, fila = (i - 1) % 6, math.floor((i - 1) / 6)
+                centro("3.0", 24 + fila * 33 + 24, 0.7, C.rojo, 1, 8 + col * 31 + 14.5)
+                if G.sel == i then centro("NUEVO EN LA VERSION 3.0!", 170, 0.75, C.rojo) end
+            end
+        end
+    end
+
+    -- ------------------------------------------------ logros nuevos
+    MX.LOGROS[#MX.LOGROS + 1] = {id = "doom1", nombre = "FIN DEL MUNDO", txt = "SOBREVIVE AL DOOMSDAY", premio = 100, ok = function() return (save.doomsday or 0) >= 1 end}
+    MX.LOGROS[#MX.LOGROS + 1] = {id = "doom3", nombre = "INDESTRUCTIBLE", txt = "SOBREVIVE 3 DOOMSDAY", premio = 200, ok = function() return (save.doomsday or 0) >= 3 end}
+    MX.LOGROS[#MX.LOGROS + 1] = {id = "meteoros", nombre = "LLUVIA DE ROCAS", txt = "PEGALE A 5 CON METEORITOS", premio = 40, ok = function() return save.stats.meteoritos >= 5 end}
+    MX.LOGROS[#MX.LOGROS + 1] = {id = "dorada", nombre = "HORA DORADA", txt = "TERMINA UNA CARRERA DORADA", premio = 30, ok = function() return save.stats.doradas >= 1 end}
+    MX.LOGROS[#MX.LOGROS + 1] = {id = "reyfin", nombre = "ADIOS AL REY", txt = "DERROTA AL REY DEL FIN", premio = 150, ok = function() return (save.reyes or 0) >= 1 end}
+    MX.LOGROS[#MX.LOGROS + 1] = {id = "pinturas12", nombre = "ARCOIRIS TOTAL", txt = "TEN 12 PINTURAS", premio = 80, ok = function() return cuantasPinturas() >= 12 end}
+
+    -- ------------------------------------------------ guardado viejo: lo nuevo empieza en 0
+    V.validarBase = MX.validarGuardado
+    MX.validarGuardado = function()
+        V.validarBase()
+        save.doomsday = entero(save.doomsday, 0, 0, 9999)
+        save.reyes = entero(save.reyes, 0, 0, 9999)
+        save.doomsitas = entero(save.doomsitas, 0, 0, 999)
+        for _, k in ipairs({"meteoritos", "doradas"}) do save.stats[k] = entero(save.stats[k], 0, 0, 99999999) end
+    end
+
+    -- ------------------------------------------------ (3.0) optimizado: los botones de abajo ya no hacen tablas nuevas en cada cuadro
+    -- (antes) botones(): creaba una tabla "partes" y una tabla por boton en cada cuadro de cada menu
+    V.bot = {}
+    botones = function(lista, y)
+        local partes, total, n = V.bot, 0, #lista
+        for i = 1, n do
+            local b = lista[i]
+            local p = partes[i]
+            if not p then p = {}; partes[i] = p end
+            local nom = usaTeclado and (TECLA[b[1]] or b[1]) or b[1]
+            p[1], p[2], p[3], p[4], p[5] = nom, anchoTxt(nom, 1) + 4, b[2], anchoTxt(b[2], 1), COLBOTON[b[1]] or C.gris
+            total = total + p[2] + 3 + p[4] + (i < n and 9 or 0)
+        end
+        local x = W / 2 - total / 2
+        local yy = y + (9 - 7 * punto(1)) / 2
+        for i = 1, n do
+            local p = partes[i]
+            color(p[5]); rect(x, y, p[2], 9)
+            lg.setColor(0, 0, 0, 0.3); rect(x, y + 8, p[2], 1)
+            texto(p[1], x + 2, yy, 1, C.negro)
+            x = x + p[2] + 3
+            textoS(p[3], x, yy, 1, C.blanco)
+            x = x + p[4] + 9
+        end
+    end
+end
+
+-- ===================================================================== (3.0) MAS COSAS DE LA 3.0
+-- RACHA DE VICTORIAS, FOTO FINISH, CONFETI DE CAMPEON, ALERTA DE RIVAL y 3 logros nuevos.
+MX.V3B = {}
+do
+    local B = MX.V3B
+    B.CONF = {{1, 0.25, 0.3}, {1, 0.85, 0.2}, {0.3, 0.8, 1}, {0.5, 1, 0.4}, {1, 0.5, 0.9}}
+
+    -- ------------------------------------------------ RACHA DE VICTORIAS y FOTO FINISH (al terminar la carrera)
+    B.finBase = MX.finCarrera
+    MX.finCarrera = function(res)
+        B.finBase(res)
+        local nov = G.novedades or {}
+        G.novedades = nov
+        local j = G.jugador
+        local m = G.modo
+        if (m == "libre" or m == "gp" or m == "elim" or m == "monedas") and #res > 1 then
+            if G.lugarJugador == 1 then
+                save.racha = (save.racha or 0) + 1
+                save.rachaMax = math.max(save.rachaMax or 0, save.racha)
+                if save.racha >= 2 then
+                    local extra = math.min(50, 10 * (save.racha - 1))
+                    save.monedas = math.min(999999, save.monedas + extra)
+                    MX.stat("monedasTot", extra)
+                    G.premio = (G.premio or 0) + extra
+                    table.insert(nov, 1, "RACHA DE " .. save.racha .. " VICTORIAS! +" .. extra)
+                end
+            else
+                if (save.racha or 0) >= 2 then table.insert(nov, "SE ACABO TU RACHA DE " .. save.racha) end
+                save.racha = 0
+            end
+        end
+        -- FOTO FINISH: llegaste casi pegado a otro kart
+        if j and j.fin and G.modo ~= "elim" and G.modo ~= "monedas" then
+            local tj
+            for _, e in ipairs(res) do if e.r == j then tj = e.t end end
+            if tj then
+                for _, e in ipairs(res) do
+                    if e.r ~= j and e.r.fin and math.abs(e.t - tj) < 0.25 then
+                        save.monedas = math.min(999999, save.monedas + 15)
+                        G.premio = (G.premio or 0) + 15
+                        save.stats.fotofinish = (save.stats.fotofinish or 0) + 1
+                        table.insert(nov, 1, "FOTO FINISH! +15")
+                        break
+                    end
+                end
+            end
+        end
+        MX.revisarLogros(nov)
+    end
+
+    -- ------------------------------------------------ CONFETI DE CAMPEON (llegar primero a la meta)
+    B.actBase = actualizarCarrera
+    actualizarCarrera = function(dt)
+        B.actBase(dt)
+        local j = G.jugador
+        if not j then return end
+        if MX.V3.cine then return end   -- en la escena de cine todo espera
+        if j.fin and j.pos == 1 and not B.confetiHecho and G.estado == "carrera" then
+            B.confetiHecho = true; B.confetiT = 2.5
+        end
+        if (B.confetiT or 0) > 0 then
+            B.confetiT = B.confetiT - dt
+            B.cada = (B.cada or 0) - dt
+            if B.cada <= 0 then
+                B.cada = 0.03   -- unos 3 papelitos cada 3 centesimas (las particulas tienen tope de 90)
+                for k = 1, 3 do
+                    local c = B.CONF[rnd(#B.CONF)]
+                    MX.particula(rnd() * W, -3, (rnd() - 0.5) * 40, 25 + rnd() * 35, 2.2, c[1], c[2], c[3], 1.6, 18)
+                end
+            end
+        end
+    end
+    B.prepBase = MX.prepararCarrera
+    MX.prepararCarrera = function(P)
+        B.prepBase(P)
+        B.confetiHecho, B.confetiT = nil, 0
+    end
+
+    -- ------------------------------------------------ ALERTA DE RIVAL: un "!" te avisa si alguien viene pegadito atras
+    B.hudBase = MX.hud
+    MX.hud = function(P, j)
+        B.hudBase(P, j)
+        if not j or j.fin or G.cuenta > 0 or (MX.V3.cine) then return end
+        local cerca, gap = nil, 650
+        for _, q in ipairs(G.corredores) do
+            if q ~= j and not q.fueraPos and not q.fin then
+                local d = j.dist - q.dist
+                if d > 0 and d < gap then cerca, gap = q, d end
+            end
+        end
+        if cerca then
+            local x = clamp(W / 2 + (cerca.x - j.x) * 70, 30, W - 30)
+            local y = H - 12
+            lg.setColor(0, 0, 0, 0.6); rect(x - 5, y - 9, 10, 10)
+            if math.floor(G.reloj * 6) % 2 == 0 then lg.setColor(1, 0.25, 0.15, 1) else lg.setColor(1, 0.75, 0.1, 1) end
+            rect(x - 4, y - 8, 8, 8)
+            centro("!", y - 7, 1, C.blanco, 1, x + 0.5)
+        end
+    end
+
+    -- ------------------------------------------------ logros nuevos y guardado
+    MX.LOGROS[#MX.LOGROS + 1] = {id = "racha3", nombre = "IMPARABLE", txt = "GANA 3 CARRERAS SEGUIDAS", premio = 50, ok = function() return (save.rachaMax or 0) >= 3 end}
+    MX.LOGROS[#MX.LOGROS + 1] = {id = "racha5", nombre = "LEYENDA DE LA RACHA", txt = "GANA 5 CARRERAS SEGUIDAS", premio = 100, ok = function() return (save.rachaMax or 0) >= 5 end}
+    MX.LOGROS[#MX.LOGROS + 1] = {id = "foto", nombre = "POR UN PELO", txt = "GANA O PIERDE EN FOTO FINISH", premio = 30, ok = function() return (save.stats.fotofinish or 0) >= 1 end}
+    B.validarBase = MX.validarGuardado
+    MX.validarGuardado = function()
+        B.validarBase()
+        save.racha = entero(save.racha, 0, 0, 9999)
+        save.rachaMax = entero(save.rachaMax, 0, 0, 9999)
+        save.stats.fotofinish = entero(save.stats.fotofinish, 0, 0, 99999999)
     end
 end
 

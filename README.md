@@ -5,17 +5,17 @@ Ideas de Maximoto100 y su papá.
 
 | Juego | Versión | Qué es |
 |---|---|---|
-| Minero Galáctico | 2.1 | Minería en planetas redondos, perks, combos y muchos cofres en los cometas |
-| Excavabot | 2.0 | Excava y vende minerales; radar, combo minero, cajas sorpresa y turbo taladro |
-| Salto Maximot | 2.0 | Plataformas: 3 mundos, 12 niveles y menú de mejoras |
-| Galaxia Maximot | 2.0 | Naves, aliens y jefes; impulso, crono, tormenta y cometa de la suerte |
-| Karts Maximot | 2.0 | Carreras de karts en 3D; ultra turbo, rebufo y turbo dorado |
-| Aspirabot | 2.0 | Plataformas aspiradoras; alas, gelatina dorada, reloj y gorros |
-| Comando Maximot | 2.0 | Acción y disparos; botas cohete, dron amigo y combos |
-| Maxi Aventura | 2.0 | Aventura con espada; rayo de espada, super chispa y combos |
-| Maxitron | 2.0 | Plataformas contra el Profesor Tornillo; doble salto y escudo burbuja |
-| Nevabot | 2.0 | Bolas de nieve por pisos; botas resorte, enemigo dorado y monedas x2 |
-| Robofábrica Estelar | 2.0 | Tycoon de robots: 10 zonas, encargos, inventos y eventos |
+| Minero Galáctico | 3.0 | Minería en planetas redondos; DOOMSDAY con choque de mundos, planeta Doomsday, Doomsita y el Rey del Fin |
+| Excavabot | 3.0 | Excava y vende minerales; DOOMSDAY de terremoto, Rey del Fin, taladro Doomsday, meteorito de Doomsita y 7 skins |
+| Salto Maximot | 3.0 | Plataformas; DOOMSDAY con ola de lava y Rey del Fin, gravedad lunar, rachas y 10 trofeos |
+| Galaxia Maximot | 3.0 | Naves y aliens; DOOMSDAY con agujero negro, nodriza y Rey del Fin, Cazador, súper imán y nave Guardián |
+| Karts Maximot | 3.0 | Karts en 3D; carrera del fin del mundo con meteoritos y Rey del Fin, rachas, foto finish y pinturas Doomsita |
+| Aspirabot | 3.0 | Plataformas aspiradoras; DOOMSDAY de la súper mugre, Rey del Fin, ratón travieso y gorro pirata |
+| Comando Maximot | 3.0 | Acción; invasión de robots con Megabot y Rey del Fin, Tanquebot, Helibot, cámara lenta y radar |
+| Maxi Aventura | 3.0 | Aventura con espada; eclipse oscuro con Rey del Fin, cofre misterioso, jefe errante dorado y medallas |
+| Maxitron | 3.0 | Plataformas; sobrecarga del sistema con virus gigante y Rey del Fin, robo-ladrón y estrella Maxi |
+| Nevabot | 3.0 | Bolas de nieve; gran ventisca con yeti robot y Rey del Fin, copo dorado, capa Doomsday y 7 skins |
+| Robofábrica Estelar | 3.0 | Tycoon de robots; lluvia de meteoritos con Rey del Fin, gato robot, cometa dorado y fiesta robot |
 | Raíz Profunda | 1.5 | Excava y construye alrededor de un árbol gigante; aldea con encargos, casas con albañiles, martillo, mapa del mundo, 4 jefes, mascotas y armas |
 | Cubolandia Maximot | 1.4 | Islas de cubos entre nubes en 3D; controles libres, modo supervivencia con zombis, día y noche, cama, espadas y 16 islas |
 | Princesa Aurora | 0.9 | En desarrollo |

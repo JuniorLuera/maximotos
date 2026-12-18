@@ -2014,9 +2014,14 @@ local function libre(pool) for i = 1, #pool do if not pool[i].activo then return
 -- ------------------------------------------------------------------ particulas (lista fija, sin basura)
 P.parts = {}
 for i = 1, 220 do P.parts[i] = {activo = false} end
+P.top = 0   -- (3.0) optimizado: hasta que lugar de la lista hay particulas vivas (antes se revisaban las 220 siempre)
 function P.part(x, y, vx, vy, vida, col, tam, grav)
-    local p = libre(P.parts)
+    -- local p = libre(P.parts)   (antes)
+    -- if not p then return end   (antes)
+    local p, k = nil, 0   -- (3.0) el mismo primer lugar libre de antes, pero recordando su numero
+    for i = 1, #P.parts do if not P.parts[i].activo then p, k = P.parts[i], i; break end end
     if not p then return end
+    if k > P.top then P.top = k end
     p.activo = true; p.x, p.y, p.vx, p.vy, p.vida, p.vida0, p.col, p.tam, p.grav = x, y, vx, vy, vida, vida, col, tam or 1, grav or 0
 end
 function P.chispas(x, y, n, col, v)
@@ -2034,7 +2039,8 @@ function P.explo(x, y, retraso)
     e.activo = true; e.x, e.y, e.t = x, y, -(retraso or 0)
 end
 function P.actualizar(dt)
-    for i = 1, #P.parts do
+    -- for i = 1, #P.parts do   (antes)
+    for i = 1, P.top do   -- (3.0) solo hasta la ultima viva
         local p = P.parts[i]
         if p.activo then
             p.vida = p.vida - dt
@@ -2042,6 +2048,7 @@ function P.actualizar(dt)
             else p.x = p.x + p.vx * dt; p.y = p.y + p.vy * dt; p.vy = p.vy + p.grav * dt end
         end
     end
+    while P.top > 0 and not P.parts[P.top].activo do P.top = P.top - 1 end   -- (3.0)
     for i = 1, #P.explos do
         local e = P.explos[i]
         if e.activo then e.t = e.t + dt; if e.t > 0.36 then e.activo = false end end
@@ -2049,6 +2056,7 @@ function P.actualizar(dt)
 end
 function P.limpiar()
     for i = 1, #P.parts do P.parts[i].activo = false end
+    P.top = 0   -- (3.0)
     for i = 1, #P.explos do P.explos[i].activo = false end
 end
 
@@ -3994,6 +4002,10 @@ function DIB.preparar()
     end
     BQ.homing = {SPR.b_misil, SPR.b_misil}
     for id, d in pairs(ENE) do d.sprs = {SPR["e_" .. id .. "1"], SPR["e_" .. id .. "2"]} end
+    -- (3.0) optimizado: los dibujos que antes se buscaban armando su nombre en cada cuadro, ya quedan listos aqui
+    DIB.qBoom = {SPR.x_boom1.q, SPR.x_boom2.q, SPR.x_boom3.q}
+    DIB.qCheck = {SPR.i_check1.q, SPR.i_check2.q}
+    DIB.sShuri = {SPR.b_shuri1, SPR.b_shuri2}
     DIB.estrellasFondo = {}
     local r = love.math.newRandomGenerator(5)
     for i = 1, 60 do DIB.estrellasFondo[i] = {r:random(0, 199), r:random(0, 199), r:random(1, 3)} end
@@ -4069,7 +4081,8 @@ function DIB.llenarAnim(cam)
                     rect(l, p.x, p.y, p.w, p.h, C.rosa, 0.95); rect(l, p.x, p.y + 1, p.w, 1, C.blanco, 0.95)
                 elseif p.aviso and floor(N.tNivel * 16) % 2 == 0 then rect(l, p.x, p.y + 1, p.w, 1, C.rosa, 0.5) end
             else
-                local s = SPR["b_shuri" .. (floor(N.tNivel * 12) % 2 + 1)]
+                -- local s = SPR["b_shuri" .. (floor(N.tNivel * 12) % 2 + 1)]   (antes)
+                local s = DIB.sShuri[floor(N.tNivel * 12) % 2 + 1]   -- (3.0)
                 l:setColor(0.85, 0.85, 0.95, 1)
                 l:add(s.q, floor(p.x + p.w / 2), floor(p.y + 5), floor(N.tNivel * 10) % 4 * PI / 8, 1.3, 1.3, 5, 5)
             end
@@ -4079,7 +4092,8 @@ function DIB.llenarAnim(cam)
     local fc = floor(G.t * 4) % 2 + 1
     for i, ck in ipairs(N.checks) do
         if ck.x > cam - 8 and ck.x < cam + W then
-            l:add(SPR["i_check" .. ((i <= N.checkActual) and 2 or 1)].q, ck.x, ck.y - 16)
+            -- l:add(SPR["i_check" .. ((i <= N.checkActual) and 2 or 1)].q, ck.x, ck.y - 16)   (antes)
+            l:add(DIB.qCheck[(i <= N.checkActual) and 2 or 1], ck.x, ck.y - 16)   -- (3.0)
         end
     end
 end
@@ -4203,9 +4217,11 @@ function DIB.llenarLote(cam)
     -- explosiones y particulas
     for i = 1, #P.explos do
         local e = P.explos[i]
-        if e.activo and e.t >= 0 then l:add(SPR["x_boom" .. min(3, floor(e.t / 0.12) + 1)].q, floor(e.x), floor(e.y)) end
+        -- if e.activo and e.t >= 0 then l:add(SPR["x_boom" .. min(3, floor(e.t / 0.12) + 1)].q, floor(e.x), floor(e.y)) end   (antes)
+        if e.activo and e.t >= 0 then l:add(DIB.qBoom[min(3, floor(e.t / 0.12) + 1)], floor(e.x), floor(e.y)) end   -- (3.0)
     end
-    for i = 1, #P.parts do
+    -- for i = 1, #P.parts do   (antes)
+    for i = 1, P.top do   -- (3.0) solo hasta la ultima particula viva
         local p = P.parts[i]
         if p.activo then rect(l, floor(p.x), floor(p.y), p.tam, p.tam, p.col, min(1, p.vida / p.vida0 * 2)) end
     end
@@ -4565,7 +4581,9 @@ function DIB.titulo()
     F.texto("?", 154, 96, C.amarillo)
     if floor(G.t * 2) % 2 == 0 then F.centroS("PRESIONA A", 164, C.amarillo) end
     F.centro("MAXIMOTO GAMES", 188, C.gris)
-    F.texto("V2.0", W - 4 - F.ancho("V2.0"), 3, C.cian)   -- (2.0)
+    -- F.texto("V2.0", W - 4 - F.ancho("V2.0"), 3, C.cian)   -- (2.0) (antes)
+    F.texto("V3.0", W - 4 - F.ancho("V3.0"), 3, C.cian)   -- (3.0)
+    if save and (save.doomsday or 0) > 0 then local t = "DOOMSDAY x" .. NUM[save.doomsday]; F.texto(t, W - 4 - F.ancho(t), 10, C.rojo) end   -- (3.0)
 end
 function DIB.dificultad()
     DIB.fondoMenu({0.05, 0.05, 0.12}, {0.1, 0.12, 0.25})
@@ -4733,14 +4751,20 @@ function DIB.tienda()
     sprite("i_tornillo", 132, 15)
     F.texto(NUM[save.tornillos], 142, 17, C.grisC)
     F.texto("TALLER", 8, 17, C.naranja)
-    local paso = (#TIENDA > 9) and 10.8 or 13   -- (2.0) caben 11 cosas
+    -- local paso = (#TIENDA > 9) and 10.8 or 13   -- (2.0) caben 11 cosas (antes)
+    -- local paso = (#TIENDA > 11) and 9.2 or ((#TIENDA > 9) and 10.8 or 13)   -- (3.0) caben 13 cosas (antes)
+    local paso = (#TIENDA > 13) and 8 or ((#TIENDA > 11) and 9.2 or ((#TIENDA > 9) and 10.8 or 13))   -- (3.0) caben 15 cosas
+    if save.doomsitas then sprite("i_doomsita", 92, 14); F.texto(NUM[save.doomsitas], 102, 17, {1, 0.45, 0.7}) end   -- (3.0) DOOMSITAS
     for i, it in ipairs(TIENDA) do
         -- local y = 27 + (i - 1) * 13   (antes)
-        local y = floor(27 + (i - 1) * paso)
+        -- local y = floor(27 + (i - 1) * paso)   (antes)
+        local y = floor(((paso < 9) and 24 or 27) + (i - 1) * paso)   -- (3.0) con 15 cosas empieza un poco mas arriba
         local d = (paso < 13) and -1 or 0   -- (2.0) todo un pixel mas arriba si estan juntitos
         local sel = i == G.tsel
         -- panel(4, y, 192, 12, sel and C.panel3 or C.panel, sel and C.amarillo or nil)   (antes)
-        panel(4, y, 192, 12 + d * 2, sel and C.panel3 or C.panel, sel and C.amarillo or nil)
+        -- panel(4, y, 192, 12 + d * 2, sel and C.panel3 or C.panel, sel and C.amarillo or nil)   (antes)
+        -- panel(4, y, 192, (paso < 10) and 9 or (12 + d * 2), sel and C.panel3 or C.panel, sel and C.amarillo or nil)   -- (3.0) renglones de 9 (antes)
+        panel(4, y, 192, (paso < 9) and 8 or ((paso < 10) and 9 or (12 + d * 2)), sel and C.panel3 or C.panel, sel and C.amarillo or (it.doomsita and C.rosa) or nil)   -- (3.0) renglones de 8; lo de DOOMSITA con borde rosa
         local tiene = save[it.id]
         -- F.texto(it.nombre, 8, y + 4, sel and C.amarillo or C.blanco)   (antes)
         y = y + d   -- (2.0)
@@ -4748,7 +4772,12 @@ function DIB.tienda()
         local estado
         if it.mejora then estado = (tiene >= it.max) and "LISTO" or (tiene .. "/" .. it.max) else estado = "x" .. tiene end
         F.texto(estado, 118, y + 4, (tiene >= it.max) and C.verde or C.grisC)
-        if tiene < it.max then
+        -- (antes) if tiene < it.max then ... precio siempre en tornillos
+        if tiene < it.max and it.doomsita then   -- (3.0) se paga con DOOMSITA
+            local precio = it.precio[1]
+            F.texto(NUM[precio], 160, y + 4, (save.doomsitas >= precio) and {1, 0.45, 0.7} or C.rojo)
+            lg.setColor(1, 1, 1, 1); sprite("i_doomsita", 183, y + 1)
+        elseif tiene < it.max then
             local precio = it.precio[min(#it.precio, tiene + 1)]
             F.texto(NUM[precio], 160, y + 4, (save.tornillos >= precio) and C.amarillo or C.rojo)
             lg.setColor(1, 1, 1, 1); sprite("i_tornillo", 182, y + 2)
@@ -4763,7 +4792,9 @@ function DIB.medallas()
     local n = 0
     for i, m in ipairs(MEDALLAS) do
         -- local y = 16 + (i - 1) * 11 (antes)
-        local y = 15 + (i - 1) * 10
+        -- local y = 15 + (i - 1) * 10   (antes)
+        -- local y = ((#MEDALLAS > 19) and 13 or 15) + (i - 1) * ((#MEDALLAS > 16) and 8 or 10)   -- (3.0) caben 20 medallas (antes)
+        local y = ((#MEDALLAS > 19) and 13 or 15) + (i - 1) * ((#MEDALLAS > 20) and 7 or ((#MEDALLAS > 16) and 8 or 10))   -- (3.0) caben 22 medallas
         local tiene = save.medallas[i]
         if tiene then n = n + 1 end
         lg.setColor(1, 1, 1, tiene and 1 or 0.25)
@@ -4776,13 +4807,15 @@ function DIB.medallas()
 end
 function DIB.ajustes()
     for i, op in ipairs(M.AJUSTES) do
-        local y = 20 + (i - 1) * 17
+        -- local y = 20 + (i - 1) * 17   (antes)
+        local y = 20 + (i - 1) * ((#M.AJUSTES > 7) and 15 or 17)   -- (3.0) una opcion mas: TRAJE
         local sel = i == G.asel
         panel(10, y, 180, 14, sel and C.panel3 or C.panel, sel and C.amarillo or nil)
         local txt = op
         if op == "DIFICULTAD" then txt = "DIFICULTAD: < " .. DIFS[save.dif].nombre .. " >"
         elseif op == "SONIDO" then txt = "SONIDO: " .. (save.sonido and "SI" or "NO")
         elseif op == "MUSICA" then txt = "MUSICA: " .. (save.musica and "SI" or "NO")
+        elseif op == "TRAJE" then txt = (save.doomsday > 0) and ("TRAJE: " .. ((save.trajeOn == 1) and "DOOMSDAY" or "NORMAL")) or "TRAJE DOOMSDAY: BLOQUEADO"   -- (3.0)
         elseif op == "BORRAR PARTIDA" and G.confirmar == "borrar" then txt = "SEGURO? A OTRA VEZ PARA BORRAR" end
         F.texto(txt, 16, y + 5, sel and C.amarillo or C.blanco)
     end
@@ -5147,6 +5180,875 @@ do
     DIB.medallas = function()
         V2.medBase()
         F.texto("MEJOR COMBO: x" .. NUM[save.mejorCombo or 0], 120, 175, C.amarillo)
+    end
+end
+
+-- ===================================================================== (3.0) ACTUALIZACION 3.0 DOOMSDAY
+-- DOOMSDAY "SOBRECARGA DEL SISTEMA": a veces, en medio de un nivel, suena la sirena, la pantalla se pone roja
+-- con fallas, aparece EL REY DEL FIN (villano original), la camara se BLOQUEA y llegan muchos VIRUSITOS; a media cuenta
+-- baja el VIRUS GIGANTE. Si aguantas la cuenta SOBREVIVES (tornillos y el TRAJE DOOMSDAY, exclusivo, en AJUSTES) y
+-- luego baja EL REY DEL FIN como JEFE FINAL: si lo vences, el premio mas grande.
+-- Tambien: LLUVIA DE TORNILLOS, TORNILLO ARCOIRIS, 2 mejoras nuevas en el TALLER y 3 medallas nuevas.
+local V3 = {sinDoom = 0, txt = {}}
+do
+    V3.DUR = 50          -- segundos de DOOMSDAY
+    V3.VIRUS_EN = 32     -- el VIRUS GIGANTE baja cuando quedan estos segundos
+    V3.ROJO2 = {1, 0.15, 0.1}
+
+    -- ------------------------------------------------ enemigos nuevos (solo salen en el DOOMSDAY)
+    ENE.virusito = {comp = "virusito", hp = 2, dano = 2, w = 10, h = 10, vel = 30}
+    ENE.virusG = {comp = "virusG", hp = 40, dano = 4, w = 34, h = 30}
+    VUELAN.virusito, VUELAN.virusG = true, true
+    -- EL REY DEL FIN (villano original): robot rey gigante, JEFE FINAL del DOOMSDAY
+    ENE.rey = {comp = "rey", hp = 60, dano = 4, w = 30, h = 34}
+    VUELAN.rey = true
+    function COMP.rey(e, d, dt)
+        local meta = 40 + sin(e.t * 1.3) * 7
+        if e.y < meta - 1 then e.y = min(meta, e.y + 35 * dt) else e.y = meta end
+        local cx = G.cam + W / 2 + sin(e.t * 0.55) * 62
+        e.x = U.acercar(e.x, cx - e.w / 2, 45 * dt)
+        e.dir = (HE.x + HE.w / 2 < e.x + e.w / 2) and -1 or 1
+        if V3.cine then return end
+        e.sig = (e.sig or 2.5) - dt
+        if e.sig <= 0 and e.y >= meta - 2 then
+            e.sig = 1.9
+            e.ataque = (e.ataque or 0) % 3 + 1
+            e.pose = 0.35
+            local bx, by = e.x + e.w / 2, e.y + e.h / 2
+            if e.ataque == 1 then
+                -- abanico de 5 rayos hacia ti
+                local vx, vy = BL.apuntar(bx, by, 85)
+                local a0 = atan2(vy, vx)
+                for k = -2, 2 do local a = a0 + k * 0.28; BL.enemiga("eG", bx, by, cos(a) * 85, sin(a) * 85, 3) end
+            elseif e.ataque == 2 then
+                -- lluvia de coronitas: caen desde arriba, con huecos para esquivar
+                local hueco = floor(rnd() * 6)
+                for k = 0, 6 do if k ~= hueco and k ~= hueco + 1 then BL.enemiga("e", G.cam + 14 + k * 28, 14, 0, 70, 3) end end
+            else
+                for k = -1, 1, 2 do V3.virusito(bx + k * 18, by) end
+            end
+            SND.tocar("rayo")
+        end
+    end
+    -- el virusito vuela directo hacia ti (despacito, con un bailecito)
+    function COMP.virusito(e, d, dt)
+        if V3.cine then return end
+        local hx, hy = HE.centro()
+        local dx, dy = hx - (e.x + e.w / 2), hy - (e.y + e.h / 2)
+        local l = max(1, sqrt(dx * dx + dy * dy))
+        e.dir = (dx < 0) and -1 or 1
+        e.x = e.x + dx / l * d.vel * dt
+        e.y = e.y + dy / l * d.vel * dt + sin(e.t * 5) * 14 * dt
+    end
+    -- el VIRUS GIGANTE flota arriba, dispara en estrella, apunta y llama virusitos
+    function COMP.virusG(e, d, dt)
+        local meta = 34 + sin(e.t * 1.6) * 6
+        if e.y < meta - 1 then e.y = min(meta, e.y + 40 * dt) else e.y = meta end
+        local cx = G.cam + W / 2 + sin(e.t * 0.7) * 58
+        e.x = U.acercar(e.x, cx - e.w / 2, 50 * dt)
+        e.dir = (HE.x + HE.w / 2 < e.x + e.w / 2) and -1 or 1
+        e.sig = (e.sig or 2) - dt
+        if e.sig <= 0 and e.y >= meta - 2 then
+            e.sig = 1.7
+            e.ataque = (e.ataque or 0) % 3 + 1
+            e.pose = 0.3
+            local bx, by = e.x + e.w / 2, e.y + e.h / 2
+            if e.ataque == 1 then
+                for k = 0, 7 do local a = k * PI / 4 + e.t; BL.enemiga("e", bx, by, cos(a) * 70, sin(a) * 70, 3) end
+            elseif e.ataque == 2 then
+                for k = 0, 2 do local vx, vy = BL.apuntar(bx, by, 95 + k * 25); BL.enemiga("eG", bx, by, vx, vy, 3) end
+            else
+                for k = -1, 1, 2 do V3.virusito(bx + k * 16, by) end
+            end
+            SND.tocar("rayo")
+        end
+    end
+    function V3.contarVirus()
+        local n = 0
+        for i = 1, #P.ene do local e = P.ene[i]; if e.activo and e.id == "virusito" then n = n + 1 end end
+        return n
+    end
+    function V3.virusito(x, y)
+        local e = EN.crear("virusito", x, y + 10, 0)
+        if e then e.x, e.y = x - e.w / 2, y - e.h / 2 end
+        return e
+    end
+
+    -- ------------------------------------------------ dibujos nuevos (al atlas, junto con los demas)
+    V3.extraBase = ART.extra
+    ART.extra = function()
+        V3.extraBase()
+        local rojo, rojoO, mor, morO, bla = {0.95, 0.18, 0.25}, {0.45, 0.04, 0.1}, {0.6, 0.2, 0.85}, {0.28, 0.06, 0.4}, C.blanco
+        -- VIRUSITO (2 cuadros: las puntas se mueven)
+        for f = 1, 2 do
+            local g = Lz.nuevo(14, 14)
+            for k = 0, 7 do
+                local a = k * PI / 4 + ((f == 2) and PI / 8 or 0)
+                Lz.l(g, 7, 7, 7 + cos(a) * 6, 7 + sin(a) * 6, morO)
+                Lz.p(g, 7 + cos(a) * 6, 7 + sin(a) * 6, C.verdeC)
+            end
+            Lz.e(g, 7, 7, 4.2, 4.2, mor); Lz.e(g, 7, 7, 2.6, 2.6, rojo)
+            Lz.r(g, 6, 5, 3, 3, bla); Lz.p(g, 7, 6, C.oscuro)
+            Lz.borde(g)
+            ART.poner("e_virusito" .. f, g, true)
+        end
+        -- VIRUS GIGANTE (2 cuadros: puntas que laten y la boca)
+        for f = 1, 2 do
+            local g = Lz.nuevo(40, 36)
+            local L = (f == 1) and 18 or 16
+            for k = 0, 11 do
+                local a = k * PI / 6 + ((f == 2) and PI / 12 or 0)
+                Lz.l(g, 20, 18, 20 + cos(a) * L, 18 + sin(a) * (L - 2), morO)
+                Lz.e(g, 20 + cos(a) * L, 18 + sin(a) * (L - 2), 1.6, 1.6, C.verdeC)
+            end
+            Lz.e(g, 20, 18, 13, 12, morO); Lz.e(g, 20, 18, 12, 11, mor); Lz.e(g, 20, 19, 9, 8, rojoO)
+            Lz.e(g, 20, 15, 6, 5, bla); Lz.e(g, 20, 15, 3, 3, rojo); Lz.p(g, 20, 15, C.oscuro)
+            Lz.r(g, 13, 23, 15, (f == 1) and 2 or 4, C.oscuro)
+            for k = 0, 3 do Lz.p(g, 14 + k * 4, 23, bla) end
+            Lz.r(g, 8, 10, 4, 1, C.verdeC); Lz.r(g, 29, 25, 5, 1, C.cian)   -- fallas (glitch)
+            Lz.borde(g)
+            ART.poner("e_virusG" .. f, g, true)
+        end
+        -- EL REY DEL FIN: armadura AZUL con detalles de metal, corona dorada de picos y ojos rojos (2 cuadros: ojos y propulsores)
+        local negro, metal, metalC, oro, oroO, ojo = {0.04, 0.07, 0.18}, {0.14, 0.3, 0.8}, {0.42, 0.64, 1}, C.dorado, {0.6, 0.42, 0.08}, {1, 0.12, 0.1}
+        for f = 1, 2 do
+            local g = Lz.nuevo(40, 44)
+            -- corona de picos
+            for k = 0, 4 do local h = (k == 2) and 7 or ((k == 1 or k == 3) and 5 or 4); Lz.r(g, 10 + k * 4, 7 - h, 3, h + 1, oro); Lz.p(g, 11 + k * 4, 7 - h, C.blanco) end
+            Lz.r(g, 9, 6, 22, 4, oro); Lz.r(g, 9, 9, 22, 1, oroO); Lz.p(g, 19, 7, ojo); Lz.p(g, 20, 7, ojo)
+            -- cabeza
+            Lz.r(g, 11, 10, 18, 11, metal); Lz.r(g, 12, 11, 16, 2, metalC); Lz.r(g, 11, 20, 18, 1, negro)
+            Lz.r(g, 13, 14, 5, 3, negro); Lz.r(g, 22, 14, 5, 3, negro)
+            Lz.r(g, 14, 15, 3, 1, (f == 1) and ojo or {1, 0.6, 0.3}); Lz.r(g, 23, 15, 3, 1, (f == 1) and ojo or {1, 0.6, 0.3})
+            Lz.r(g, 16, 18, 8, 1, negro)
+            -- cuerpo y hombros
+            Lz.r(g, 5, 21, 30, 4, C.grisC); Lz.r(g, 5, 24, 30, 1, C.gris); Lz.r(g, 8, 25, 24, 11, metal); Lz.r(g, 8, 33, 24, 2, C.gris); Lz.r(g, 8, 35, 24, 1, negro)
+            Lz.p(g, 11, 22, C.grisO); Lz.p(g, 28, 22, C.grisO); Lz.r(g, 11, 12, 1, 6, C.grisC); Lz.r(g, 28, 12, 1, 6, C.grisC)
+            Lz.e(g, 20, 29, 3.4, 3.4, oro); Lz.e(g, 20, 29, 1.6, 1.6, ojo)
+            -- brazos
+            Lz.r(g, 2, 25, 5, 9, metal); Lz.r(g, 33, 25, 5, 9, metal); Lz.r(g, 2, 33, 5, 2, oro); Lz.r(g, 33, 33, 5, 2, oro)
+            -- propulsores
+            Lz.r(g, 12, 36, 5, 3, negro); Lz.r(g, 23, 36, 5, 3, negro)
+            local fl = (f == 1) and 4 or 2
+            Lz.r(g, 13, 39, 3, fl, C.naranja); Lz.r(g, 24, 39, 3, fl, C.naranja); Lz.p(g, 14, 39, C.amarillo); Lz.p(g, 25, 39, C.amarillo)
+            Lz.borde(g)
+            ART.poner("e_rey" .. f, g, true)
+        end
+        -- DOOMSITA: cristal rojo y morado que brilla (moneda exclusiva del DOOMSDAY)
+        do
+            local g = Lz.nuevo(8, 11)
+            Lz.r(g, 3, 0, 2, 11, {0.6, 0.1, 0.55}); Lz.r(g, 2, 2, 4, 7, {0.85, 0.1, 0.25}); Lz.r(g, 1, 4, 6, 3, {0.55, 0.12, 0.75})
+            Lz.r(g, 3, 1, 1, 4, {1, 0.6, 0.7}); Lz.p(g, 2, 3, C.blanco); Lz.p(g, 5, 7, {1, 0.4, 0.5})
+            Lz.borde(g, C.moradoO)
+            ART.poner("i_doomsita", g, true)
+        end
+        -- TORNILLO ARCOIRIS
+        local g = Lz.nuevo(10, 10)
+        Lz.e(g, 5, 5, 4.4, 4.4, C.dorado); Lz.e(g, 5, 5, 3, 3, C.cian); Lz.e(g, 5, 5, 1.6, 1.6, C.rosa)
+        Lz.r(g, 2, 2, 2, 1, bla); Lz.borde(g, C.moradoO)
+        ART.poner("i_tornilloA", g, true)
+        -- TRAJE DOOMSDAY: el mismo MAXITRON pero negro y rojo con visor de lava
+        local guard = {}
+        for _, k in ipairs({"naranja", "naranjaC", "naranjaO", "verde", "verdeC", "verdeO"}) do guard[k] = C[k] end
+        C.naranja, C.naranjaC, C.naranjaO = {0.2, 0.18, 0.24}, {0.38, 0.35, 0.42}, {0.08, 0.07, 0.1}
+        C.verde, C.verdeC, C.verdeO = {0.86, 0.12, 0.14}, {1, 0.5, 0.3}, {0.42, 0.03, 0.06}
+        ART.heroe({1, 0.45, 0.05}, "D")
+        for k, v in pairs(guard) do C[k] = v end
+        V3.traje = {}
+        for nombre, s in pairs(ART.heroeF[0]) do V3.traje[s] = ART.heroeF.D[nombre] end
+    end
+    ITEM_SPR.tornilloA = "i_tornilloA"
+    ITEM_SPR.doomsita = "i_doomsita"
+    function V3.soltarDoomsitas(x, y, n)
+        for k = 1, n do
+            local it = P.item("doomsita", x + (k - (n + 1) / 2) * 9, y, false)
+            if it then it.vida = 12 end
+        end
+    end
+    V3.sprBase = DIB.heroeSpr
+    DIB.heroeSpr = function()
+        local s = V3.sprBase()
+        if save.trajeOn == 1 and (HE.arma or 0) == 0 and V3.traje then return V3.traje[s] or s end
+        return s
+    end
+
+    -- ------------------------------------------------ sonidos nuevos: SIRENA y FALLA
+    V3.sndBase = SND.cargar
+    SND.cargar = function()
+        V3.sndBase()
+        SFX.sirena = generar(1.6, function(t, p)
+            local f = (floor(p * 4) % 2 == 0) and 700 or 520
+            return triangulo(f, t) * 0.7 + cuadrada(f, t) * 0.3
+        end, 0.13)
+        SFX.falla = generar(0.3, function(t, p) return ((floor(p * 18) % 2 == 0) and ruido() or cuadrada(90 + 400 * p, t)) end, 0.08)
+    end
+
+    -- ------------------------------------------------ TALLER: 2 mejoras nuevas
+    TIENDA[#TIENDA + 1] = {id = "tornDoble", nombre = "TORNILLO DOBLE", txt = "CADA TORNILLO QUE RECOGES VALE DOBLE", precio = {150}, max = 1, mejora = true}
+    TIENDA[#TIENDA + 1] = {id = "coronaReal", nombre = "CORONA REAL", txt = "EXCLUSIVO DOOMSDAY: UNA CORONA DORADA PARA MAXITRON. SE PAGA CON DOOMSITA", precio = {5}, max = 1, mejora = true, doomsita = true}
+    TIENDA[#TIENDA + 1] = {id = "escudoDoom", nombre = "ESCUDO DOOMSITA", txt = "EXCLUSIVO DOOMSDAY: CADA DOOMSDAY EMPIEZA CON UN ESCUDO QUE AGUANTA UN GOLPE. SE PAGA CON DOOMSITA", precio = {6}, max = 1, mejora = true, doomsita = true}
+    TIENDA[#TIENDA + 1] = {id = "segunda", nombre = "SEGUNDA OPORTUNIDAD", txt = "UNA VEZ POR NIVEL, EL GOLPE QUE TE IBA A VENCER TE DEJA CON 8 DE VIDA", precio = {140}, max = 1, mejora = true}
+    -- medallas nuevas
+    MEDALLAS[#MEDALLAS + 1] = {id = "doomsday", nombre = "SOBREVIVISTE AL DOOMSDAY"}
+    MEDALLAS[#MEDALLAS + 1] = {id = "antivirus", nombre = "VENCISTE AL VIRUS GIGANTE"}
+    MEDALLAS[#MEDALLAS + 1] = {id = "lluvia", nombre = "15 TORNILLOS DE LA LLUVIA"}
+    MEDALLAS[#MEDALLAS + 1] = {id = "reyfin", nombre = "DERROTASTE AL REY DEL FIN"}
+    -- AJUSTES: el TRAJE DOOMSDAY se pone y se quita aqui
+    table.insert(M.AJUSTES, 5, "TRAJE")
+
+    -- ------------------------------------------------ guardado: campos nuevos (las partidas viejas empiezan en 0)
+    V3.defBase = S.porDefecto
+    S.porDefecto = function()
+        local d = V3.defBase()
+        d.tornDoble, d.segunda, d.doomsday, d.virus, d.trajeOn, d.reyes = 0, 0, 0, 0, 0, 0
+        d.doomsitas, d.coronaReal, d.escudoDoom = 0, 0, 0
+        return d
+    end
+    V3.textoBase = S.texto
+    S.texto = function()
+        local s = V3.textoBase()
+        local x = "tornDoble=" .. save.tornDoble .. ",segunda=" .. save.segunda .. ",doomsday=" .. save.doomsday .. ",virus=" .. save.virus .. ",trajeOn=" .. save.trajeOn .. ",reyes=" .. save.reyes .. ",doomsitas=" .. save.doomsitas .. ",coronaReal=" .. save.coronaReal .. ",escudoDoom=" .. save.escudoDoom .. ","
+        return s:sub(1, -2) .. x .. "}"
+    end
+    V3.cargarBase = S.cargar
+    S.cargar = function()
+        local ok = V3.cargarBase()
+        local d = ok and (S.leer("partida.lua") or S.leer("partida.bak"))
+        save.doomsday = entero(d and d.doomsday, 0, 9999, 0)
+        save.virus = entero(d and d.virus, 0, 9999, 0)
+        save.reyes = entero(d and d.reyes, 0, 9999, 0)
+        save.doomsitas = entero(d and d.doomsitas, 0, 999, 0)
+        save.trajeOn = (save.doomsday > 0) and entero(d and d.trajeOn, 0, 1, 0) or 0
+        return ok
+    end
+
+    V3.comprarBase = M.comprar
+    M.comprar = function(i)
+        local it = TIENDA[i]
+        if not it.doomsita then return V3.comprarBase(i) end
+        local tiene = save[it.id]
+        if tiene >= it.max then SND.tocar("no"); avisar("YA LO TIENES", C.gris, 1.2); return false end
+        local precio = it.precio[1]
+        if save.doomsitas < precio then SND.tocar("no"); avisar("TE FALTAN " .. (precio - save.doomsitas) .. " DOOMSITAS", C.rojo, 1.6); return false end
+        save.doomsitas = save.doomsitas - precio
+        save[it.id] = tiene + 1
+        SND.tocar("compra")
+        avisar("EXCLUSIVO DOOMSDAY: " .. it.nombre, {1, 0.35, 0.6}, 1.6)
+        S.guardar()
+        return true
+    end
+    -- CORONA REAL encima del casco de MAXITRON
+    V3.loteBase = DIB.llenarLote
+    DIB.llenarLote = function(cam)
+        V3.loteBase(cam)
+        if save.coronaReal > 0 and not HE.muerto and HE.entrando <= 0 and not (G.victoria and G.victoria.t > 1.6)
+            and not (HE.inv > 0 and floor(HE.inv * 20) % 2 == 0) then
+            local l = ART.lote
+            local x, y = floor(HE.x + HE.w / 2 - 4), floor(HE.y + HE.h - 18)
+            rect(l, x, y + 1, 8, 2, C.dorado); rect(l, x, y - 1, 1, 2, C.dorado); rect(l, x + 3, y - 2, 2, 3, C.dorado); rect(l, x + 7, y - 1, 1, 2, C.dorado)
+            rect(l, x + 3, y + 1, 2, 1, C.rojo); rect(l, x + 3, y - 2, 1, 1, C.blanco)
+            l:setColor(1, 1, 1, 1)
+        end
+    end
+
+    -- ------------------------------------------------ TORNILLO DOBLE, TORNILLO ARCOIRIS y la lluvia
+    V3.soltarBase = P.soltar
+    P.soltar = function(x, y)
+        if rnd() < 0.015 then P.item("tornilloA", x, y, false); return end
+        V3.soltarBase(x, y)
+    end
+    V3.recogerBase = P.recoger
+    P.recoger = function(it)
+        local id = it.id
+        if id == "doomsita" then
+            it.activo = false
+            save.doomsitas = min(999, save.doomsitas + 1)
+            SND.tocar("check"); P.chispas(it.x + 4, it.y + 5, 5, {1, 0.3, 0.6}, 50)
+            avisar("DOOMSITA! TIENES " .. save.doomsitas, {1, 0.35, 0.6}, 1.2)
+            return
+        end
+        if id == "tornilloA" then
+            it.activo = false
+            local n = (save.tornDoble > 0) and 50 or 25
+            save.tornillos = min(9999, save.tornillos + n); save.total = save.total + n
+            SND.tocar("vida"); avisar("TORNILLO ARCOIRIS! +" .. n, C.cian, 1.4)
+            return
+        end
+        V3.recogerBase(it)
+        if id == "tornillo" or id == "tornilloG" then
+            if save.tornDoble > 0 then
+                local n = (id == "tornillo") and 1 or 5
+                save.tornillos = min(9999, save.tornillos + n); save.total = save.total + n
+            end
+            if V3.lluvia then
+                V3.lluviaN = (V3.lluviaN or 0) + 1
+                if V3.lluviaN >= 15 then medalla("lluvia") end
+            end
+        end
+    end
+
+    -- ------------------------------------------------ SEGUNDA OPORTUNIDAD
+    V3.danarBase = HE.danar
+    HE.danar = function(n)
+        if save.segunda > 0 and not N.segundaUsada and not HE.burbuja and not (HE.inv > 0 or HE.muerto or G.dios or HE.entrando > 0 or G.victoria) then
+            local n2 = max(1, floor(n * DIFS[save.dif].dano + 0.5))
+            if HE.hp - n2 <= 0 then
+                N.segundaUsada = true
+                HE.hp = n2 + 8
+                V3.danarBase(n)
+                avisar("SEGUNDA OPORTUNIDAD!", C.verdeC, 1.6)
+                SND.tocar("inmune")
+                return
+            end
+        end
+        V3.danarBase(n)
+    end
+
+    -- ------------------------------------------------ cada nivel: se decide si habra DOOMSDAY o LLUVIA DE TORNILLOS
+    V3.iniBase = N.iniciar
+    N.iniciar = function(nivel)
+        V3.doom, V3.doomEn, V3.lluviaEn, V3.lluvia, V3.banner = nil, nil, nil, nil, nil
+        V3.cine, V3.bannerRey = nil, nil
+        N.segundaUsada = false
+        V3.iniBase(nivel)
+        local puede = nivel <= 8 or nivel >= 12   -- (en la FORTALEZA no)
+        if not puede then V3.forzar = nil; return end
+        local prob = min(0.4, 0.12 + 0.05 * V3.sinDoom)
+        if save.doomsday == 0 and V3.sinDoom >= 3 then prob = 1 end   -- el primero llega pronto
+        if V3.forzar or rnd() < prob then
+            V3.forzar = nil
+            V3.sinDoom = 0
+            V3.doomEn = V3.forzarEn or (25 + rnd() * 35)
+        else
+            V3.sinDoom = V3.sinDoom + 1
+            if rnd() < 0.3 then V3.lluviaEn = 12 + rnd() * 30 end
+        end
+    end
+    -- si te vencen en el DOOMSDAY se pierde como siempre (y ya no vuelve en este intento)
+    V3.reiBase = N.reiniciar
+    N.reiniciar = function()
+        V3.doom, V3.banner, V3.lluvia = nil, nil, nil
+        V3.cine, V3.bannerRey = nil, nil
+        V3.reiBase()
+    end
+    V3.arenasBase = N.arenasAct
+    N.arenasAct = function() if V3.doom then return end; V3.arenasBase() end
+
+    function V3.puedeEmpezar()
+        if N.lock or JF.b.activo or G.bloqueo or G.victoria or HE.muerto or HE.entrando > 0 or N.camPaneo then return false end
+        if not HE.enSuelo or HE.plat or HE.esc then return false end
+        if N.pasillo and G.cam + W > N.pasillo.x - 2 * T then return false end
+        for _, a in ipairs(N.arenas) do
+            if not a.hecho and a.x < G.cam + W + 40 and a.x + 25 * T > G.cam - 40 then return false end
+        end
+        return true
+    end
+    -- ESCENAS DE CINE: barras negras arriba y abajo, el REY DEL FIN habla y la camara tiembla
+    function V3.empezarCine(tipo, dur)
+        V3.cine = {tipo = tipo, t = dur, dur = dur}
+        G.bloqueo = true
+        BL.limpiar(true)
+    end
+    V3.danarCine = HE.danar
+    HE.danar = function(n) if V3.cine then return end; V3.danarCine(n) end
+    function V3.empezar()
+        V3.doom = {t = V3.DUR, spawnT = 1.2, virus = nil}
+        V3.doomEn = nil
+        N.lock = G.cam; N.camPaneo = false
+        V3.banner = nil
+        V3.empezarCine("inicio", 4.6)
+        V3.doom.spawnT = 1.5
+        if save.escudoDoom > 0 then HE.burbuja = true end   -- ESCUDO DOOMSITA
+        G.temblor = 0.4
+        SND.tocar("sirena")
+        MUS.tocar("jefe")
+    end
+    -- limpia virusitos, virus gigante y balas enemigas
+    function V3.limpiarVirus()
+        for i = 1, #P.ene do
+            local e = P.ene[i]
+            if e.activo and (e.id == "virusito" or e.id == "virusG") then
+                P.explo(e.x + e.w / 2 - 8, e.y + e.h / 2 - 8)
+                e.activo = false
+            end
+        end
+        BL.limpiar(true)
+    end
+    function V3.premio(n)
+        save.tornillos = min(9999, save.tornillos + n); save.total = save.total + n
+        if save.total >= 300 then medalla("rico") end
+    end
+    -- se acabo la cuenta: SOBREVIVISTE (premio) ... y baja EL REY DEL FIN como JEFE FINAL
+    function V3.sobrevivir()
+        local d = V3.doom
+        d.rey = true; d.reyEn = 3.2
+        V3.limpiarVirus()
+        V3.premio(150)
+        save.doomsday = min(9999, save.doomsday + 1)
+        local traje = save.doomsday == 1
+        if traje then save.trajeOn = 1 end   -- la primera vez ya te lo pones
+        V3.banner = {tipo = "ganaste", t = 3.2, premio = 150, traje = traje}
+        medalla("doomsday")
+        SND.tocar("arma")
+        G.flash = 0.2
+        S.guardar()
+    end
+    -- venciste al VIRUS GIGANTE a media cuenta: premio extra (el DOOMSDAY sigue)
+    function V3.virusVencido()
+        save.virus = min(9999, save.virus + 1)
+        V3.premio(100)
+        medalla("antivirus")
+        avisar("VENCISTE AL VIRUS GIGANTE! +100", C.verdeC, 2)
+        S.guardar()
+    end
+    -- DERROTASTE AL REY DEL FIN: el premio mas grande y se acaba el DOOMSDAY
+    function V3.ganarRey(e)
+        V3.doom = nil
+        V3.empezarCine("fin", 4.2)
+        if e then V3.cine.x, V3.cine.y = e.x + e.w / 2 - G.cam, e.y + e.h / 2 end
+        V3.limpiarVirus()
+        N.lock = nil; N.camPaneo = true
+        V3.premio(400)
+        save.reyes = min(9999, save.reyes + 1)
+        if save.vidas < 9 then save.vidas = save.vidas + 1 end
+        V3.bannerRey = {tipo = "rey", t = 5, premio = 400}   -- sale cuando acaba la escena final
+        medalla("reyfin")
+        SND.tocar("arma")
+        G.flash = 0.3; G.temblor = 0.6
+        MUS.tocar(N.tema.mus)
+        S.guardar()
+    end
+    V3.morirBase = EN.morir
+    EN.morir = function(e)
+        V3.morirBase(e)
+        if not V3.doom then return end
+        local x, y = e.x + e.w / 2, e.y + e.h / 2
+        if e.id == "virusito" then if rnd() < 0.35 then V3.soltarDoomsitas(x, y, 1) end
+        elseif e.id == "virusG" then V3.virusVencido(); V3.soltarDoomsitas(x, y, 3)
+        elseif e.id == "rey" then V3.soltarDoomsitas(x, y, 5); V3.ganarRey(e) end
+    end
+
+    V3.nActBase = N.actualizar
+    N.actualizar = function(dt)
+        V3.nActBase(dt)
+        if G.estado ~= "juego" then return end
+        if V3.banner then V3.banner.t = V3.banner.t - dt; if V3.banner.t <= 0 then V3.banner = nil end end
+        -- LLUVIA DE TORNILLOS (8 segundos)
+        if V3.lluviaEn and N.tNivel >= V3.lluviaEn and not N.lock and not JF.b.activo and not G.victoria then
+            V3.lluviaEn = nil; V3.lluvia = 8; V3.lluviaT = 0; V3.lluviaN = 0
+            avisar("LLUVIA DE TORNILLOS!", C.dorado, 2); SND.tocar("vida")
+        end
+        if V3.lluvia then
+            V3.lluvia = V3.lluvia - dt
+            V3.lluviaT = V3.lluviaT - dt
+            if V3.lluviaT <= 0 then
+                V3.lluviaT = 0.28
+                P.item((rnd() < 0.12) and "tornilloG" or "tornillo", G.cam + 12 + rnd() * (W - 24), 16, false)
+            end
+            if V3.lluvia <= 0 then V3.lluvia = nil end
+        end
+        -- escena de cine en curso: todo espera, la camara tiembla
+        local c = V3.cine
+        if c then
+            c.t = c.t - dt
+            G.temblor = max(G.temblor, 0.12)
+            if c.tipo == "fin" then
+                c.boom = (c.boom or 0) - dt
+                if c.boom <= 0 and c.t > 1.2 then
+                    c.boom = 0.3
+                    P.explo(G.cam + (c.x or W / 2) - 8 + (rnd() - 0.5) * 30, (c.y or 50) + (c.dur - c.t) * 30 - 8 + (rnd() - 0.5) * 24)
+                    SND.tocar("boom")
+                end
+            end
+            if c.t <= 0 then
+                V3.cine = nil; G.bloqueo = false
+                if c.tipo == "fin" then V3.banner = V3.bannerRey; V3.bannerRey = nil; SND.tocar("vida") end
+            end
+            return
+        end
+        -- DOOMSDAY
+        if V3.doomEn and not V3.doom and N.tNivel >= V3.doomEn and V3.puedeEmpezar() then V3.empezar() end
+        local d = V3.doom
+        if not d or HE.muerto then return end
+        if not d.rey then d.t = d.t - dt end
+        if d.rey then
+            -- JEFE FINAL: EL REY DEL FIN
+            if d.reyEn then
+                d.reyEn = d.reyEn - dt
+                if d.reyEn <= 0 then
+                    d.reyEn = nil
+                    local e = EN.crear("rey", G.cam + W / 2, 40, 0)
+                    if e then
+                        e.hp = floor(ENE.rey.hp * DIFS[save.dif].jefeHp + 0.5)
+                        V3.reyMax = e.hp
+                        e.x, e.y = G.cam + W / 2 - e.w / 2, -e.h - 6
+                        e.sinPremio = true
+                        V3.reyE = e
+                    end
+                    V3.empezarCine("llega", 2.8)
+                    SND.tocar("alarma"); SND.tocar("sirena")
+                    G.temblor = 0.7
+                end
+            end
+            d.tiembla = (d.tiembla or 3) - dt
+            if d.tiembla <= 0 then d.tiembla = 3 + rnd() * 2; G.temblor = max(G.temblor, 0.2) end
+            return
+        end
+        if d.t <= 0 then V3.sobrevivir(); return end
+        if d.t <= 10 and not d.sirena then d.sirena = true; SND.tocar("sirena") end
+        if d.t <= V3.VIRUS_EN and not d.virus then
+            d.virus = true
+            local e = EN.crear("virusG", G.cam + W / 2, 40, 0)
+            if e then
+                e.hp = floor(ENE.virusG.hp * DIFS[save.dif].jefeHp + 0.5)
+                V3.virusMax = e.hp
+                e.x, e.y = G.cam + W / 2 - e.w / 2, -e.h
+                V3.virusE = e
+            end
+            avisar("VIRUS GIGANTE!", C.rojo, 2)
+            SND.tocar("alarma")
+            G.temblor = 0.5
+        end
+        -- llegan virusitos por los lados (menos cuando ya esta el gigante)
+        d.spawnT = d.spawnT - dt
+        if d.spawnT <= 0 then
+            d.spawnT = d.virus and 3.2 or 1.5
+            if V3.contarVirus() < (d.virus and 3 or 6) then
+                local izq = rnd() < 0.5
+                V3.virusito(izq and (G.cam + 6) or (G.cam + W - 6), 40 + rnd() * 90)
+                SND.tocar("falla")
+            end
+        end
+        -- la pantalla tiembla de a ratitos
+        d.tiembla = (d.tiembla or 3) - dt
+        if d.tiembla <= 0 then d.tiembla = 2.5 + rnd() * 2; G.temblor = max(G.temblor, 0.2) end
+    end
+
+    -- ------------------------------------------------ dibujo: pantalla roja con fallas, cuenta, barra del virus y letreros
+    V3.mundoBase = DIB.mundo
+    DIB.mundo = function()
+        V3.mundoBase()
+        local d = V3.doom
+        if d then
+            local a = 0.12 + 0.06 * sin(G.t * 6) + ((d.t <= 10) and 0.06 or 0)
+            lg.setColor(1, 0.02, 0.06, a); lg.rectangle("fill", 0, 0, W, H)
+            -- fallas: rayas que saltan de lugar (cambian 12 veces por segundo, sin tablas nuevas)
+            local s = floor(G.t * 12)
+            for k = 1, 6 do
+                local h = (s * 7919 + k * 104729) % 997
+                if h % 3 ~= 0 then
+                    local par = k % 2 == 0
+                    lg.setColor(par and 0.2 or 1, par and 1 or 0.1, par and 1 or 0.2, 0.3)
+                    lg.rectangle("fill", (h % 23) - 11, h % H, W, 1 + h % 4)
+                end
+            end
+            lg.setColor(1, 0.1, 0.1, 0.55 + 0.25 * sin(G.t * 8))
+            lg.rectangle("fill", 0, 0, W, 2); lg.rectangle("fill", 0, H - 2, W, 2)
+            lg.rectangle("fill", 0, 2, 2, H - 4); lg.rectangle("fill", W - 2, 2, 2, H - 4)
+        end
+    end
+    function V3.glitchTxt(s, y, c)
+        local x = floor((W - F.ancho(s)) / 2)
+        local o = (floor(G.t * 10) % 3 == 0) and 1 or 0
+        F.texto(s, x - 1 - o, y, C.cian, 0.7)
+        F.texto(s, x + 1 + o, y, V3.ROJO2, 0.7)
+        F.sombra(s, x, y, c)
+    end
+    function V3.barraJefe(nombre, e, maxHp, col)
+        lg.setColor(0, 0, 0, 0.55); lg.rectangle("fill", W - 58, 13, 56, 14)
+        F.texto(nombre, W - 4 - F.ancho(nombre), 15, col)
+        color(C.oscuro); lg.rectangle("fill", W - 55, 21, 52, 4)
+        color(C.rojo); lg.rectangle("fill", W - 54, 22, floor(50 * max(0, e.hp) / (maxHp or 40) + 0.5), 2)
+    end
+    -- dibujo de las escenas de cine
+    function V3.habla(txt, y, c)
+        F.grande(txt, floor((W - F.ancho(txt) * 2) / 2), y, 2, c or C.blanco, true)
+    end
+    function V3.dibCine(c)
+        local paso = c.dur - c.t
+        local entra = min(1, paso * 3, c.t * 3)
+        local bh = floor(30 * entra)
+        if c.tipo == "inicio" then
+            lg.setColor(0.08, 0, 0.03, 0.55 * entra); lg.rectangle("fill", 0, 0, W, H)
+            local s = SPR["e_rey" .. ((floor(G.t * 4) % 2) + 1)]
+            local tx = (floor(G.t * 20) % 3) - 1
+            local sx = floor(W / 2 - s.w) + tx
+            lg.setColor(1, 0.15, 0.1, 0.35 * entra); lg.draw(ART.atlas, s.q, sx + 2, 40, 0, 2, 2)
+            lg.setColor(1, 1, 1, entra); lg.draw(ART.atlas, s.q, sx, 38, 0, 2, 2)
+            if paso > 2.2 then
+                local x = floor((W - F.ancho("DOOMSDAY") * 3) / 2)
+                F.grande("DOOMSDAY", x + 1, 130, 3, C.cian)
+                F.grande("DOOMSDAY", x, 130, 3, (floor(G.t * 6) % 2 == 0) and C.rojo or C.amarillo, true)
+            end
+        elseif c.tipo == "fin" then
+            local s = SPR.e_rey2
+            local y = floor((c.y or 50) - s.h / 2 + paso * 30)
+            local x = floor((c.x or W / 2) - s.w / 2 + ((floor(G.t * 24) % 3) - 1) * 2)
+            if floor(G.t * 12) % 2 == 0 then lg.setColor(1, 1, 1, min(1, c.t)) else lg.setColor(1, 0.4, 0.4, min(1, c.t)) end
+            lg.draw(ART.atlas, s.q, x, y)
+        end
+        -- barras negras de cine
+        lg.setColor(0, 0, 0, 1); lg.rectangle("fill", 0, 0, W, bh); lg.rectangle("fill", 0, H - bh, W, bh)
+        if entra < 1 then return end
+        F.texto("EL REY DEL FIN:", 6, H - 28, C.dorado)
+        if c.tipo == "inicio" then
+            if paso < 2.2 then V3.habla("SOY EL REY DEL FIN!", H - 19, C.rojo) else V3.habla("HA LLEGADO EL DOOMSDAY!", H - 19, C.rojo) end
+            F.centroS("SOBRECARGA DEL SISTEMA", 10, C.rosa)
+        elseif c.tipo == "llega" then
+            V3.habla("AHORA PELEARAS CONMIGO!", H - 19, C.rojo)
+            F.centroS("JEFE FINAL", 10, C.dorado)
+        else
+            if paso < 2 then V3.habla("NOOO! VOLVERE...", H - 19, C.rojo) else V3.habla("EN OTRO DOOMSDAY!", H - 19, C.rojo) end
+            F.centroS("EL REY DEL FIN CAE...", 10, C.verdeC)
+        end
+    end
+    V3.hudBase = DIB.hud
+    DIB.hud = function()
+        V3.hudBase()
+        local d = V3.doom
+        local b = V3.banner
+        if d and G.estado ~= "pausa" and not V3.cine then
+            V3.glitchTxt("!! DOOMSDAY !!", 15, (floor(G.t * 4) % 2 == 0) and C.rojo or C.amarillo)
+            if d.rey then
+                F.centroS("!! JEFE FINAL !!", 23, (floor(G.t * 3) % 2 == 0) and C.rojo or C.dorado)
+            else
+                local n = max(0, math.ceil(d.t))
+                local s = V3.txt[n]
+                if not s then s = "QUEDAN " .. n; V3.txt[n] = s end
+                F.centroS(s, 23, (n <= 10) and C.rojo or C.blanco)
+            end
+            local e = V3.virusE
+            local r = V3.reyE
+            if d.rey and r and r.activo and r.id == "rey" then V3.barraJefe("REY DEL FIN", r, V3.reyMax, C.dorado)
+            elseif d.virus and e and e.activo and e.id == "virusG" then V3.barraJefe("VIRUS GIGANTE", e, V3.virusMax, C.rosa) end
+        end
+        if V3.cine and G.estado ~= "pausa" then V3.dibCine(V3.cine) end
+        if b and G.estado ~= "pausa" and not V3.cine then
+            if b.tipo == "inicio" then
+                -- EL REY DEL FIN aparece grande: HA LLEGADO EL DOOMSDAY
+                local a = min(1, b.t * 2)
+                lg.setColor(0.05, 0, 0.04, 0.7 * a); lg.rectangle("fill", 0, 14, W, 150)
+                local s = SPR["e_rey" .. ((floor(G.t * 4) % 2) + 1)]
+                local sx = floor(W / 2 - s.w) + ((floor(G.t * 10) % 5 == 0) and 1 or 0)
+                lg.setColor(1, 0.15, 0.1, 0.35 * a); lg.draw(ART.atlas, s.q, sx + 2, 22, 0, 2, 2)
+                lg.setColor(1, 1, 1, a); lg.draw(ART.atlas, s.q, sx, 20, 0, 2, 2)
+                local t1 = "HA LLEGADO EL"
+                F.grande(t1, floor((W - F.ancho(t1) * 2) / 2), 112, 2, C.blanco, true)
+                local x = floor((W - F.ancho("DOOMSDAY") * 3) / 2)
+                F.grande("DOOMSDAY", x + 1, 126, 3, C.cian)
+                F.grande("DOOMSDAY", x, 126, 3, (floor(G.t * 6) % 2 == 0) and C.rojo or C.amarillo, true)
+                F.centroS("EL REY DEL FIN TRAE LA SOBRECARGA!", 148, C.dorado)
+                F.centroS("AGUANTA LA CUENTA Y VENCELO", 157, C.naranja)
+            elseif b.tipo == "rey" then
+                lg.setColor(0, 0, 0, 0.65); lg.rectangle("fill", 0, 50, W, 58)
+                local t1, t2 = "DERROTASTE AL", "REY DEL FIN"
+                F.grande(t1, floor((W - F.ancho(t1) * 2) / 2), 54, 2, C.verdeC, true)
+                F.grande(t2, floor((W - F.ancho(t2) * 2) / 2), 67, 2, C.dorado, true)
+                F.centroS("+" .. b.premio .. " TORNILLOS Y UNA VIDA!", 84, C.dorado)
+                F.centroS("REYES DERROTADOS: " .. save.reyes, 94, C.naranja)
+            else
+                lg.setColor(0, 0, 0, 0.6); lg.rectangle("fill", 0, 52, W, 54)
+                local x = floor((W - F.ancho("SOBREVIVISTE") * 2) / 2)
+                F.grande("SOBREVIVISTE", x, 56, 2, C.verdeC, true)
+                x = floor((W - F.ancho("AL DOOMSDAY") * 2) / 2)
+                F.grande("AL DOOMSDAY", x, 69, 2, C.rojo, true)
+                F.centroS("+" .. b.premio .. " TORNILLOS", 85, C.dorado)
+                F.centroS(b.traje and "TRAJE DOOMSDAY! (EN AJUSTES)" or "CUIDADO: VIENE EL REY DEL FIN!", 95, C.naranja)
+            end
+        end
+    end
+
+    -- ------------------------------------------------ AJUSTES: TRAJE
+    V3.selBase = M.accionSel
+    M.accionSel = function(a)
+        if M.TABS[G.tab] == "AJUSTES" and M.AJUSTES[G.asel] == "TRAJE" and a == "a" then
+            if save.doomsday > 0 then
+                save.trajeOn = 1 - save.trajeOn; SND.tocar("compra"); S.guardar()
+            else
+                SND.tocar("no"); avisar("SOBREVIVE A UN DOOMSDAY PRIMERO", C.rojo, 1.6)
+            end
+            return
+        end
+        V3.selBase(a)
+    end
+    -- MEDALLAS: cuantos DOOMSDAY y virus
+    V3.medBase = DIB.medallas
+    DIB.medallas = function()
+        V3.medBase()
+        F.texto("DOOMSDAY: " .. NUM[save.doomsday], 120, 184, C.rojo)
+        F.texto("VIRUS: " .. NUM[save.virus], 120, 192, C.rosa)
+        F.texto("REY: " .. NUM[save.reyes], 162, 192, C.dorado)
+    end
+end
+
+-- ===================================================================== (3.0) MAS COSAS DE LA 3.0
+-- ROBO-LADRON, ESTRELLA MAXI, polvito al correr y caer, numeritos "+N" al juntar tornillos y 2 medallas nuevas.
+local V3B = {flot = {}, txtMas = {}, ladronT = 50}
+do
+    for i = 1, 8 do V3B.flot[i] = {t = 0} end   -- numeritos flotantes: lista fija de 8 (sin basura)
+    function V3B.mas(n)   -- texto "+N" guardado para no armarlo cada cuadro
+        local s = V3B.txtMas[n]
+        if not s then s = "+" .. n; V3B.txtMas[n] = s end
+        return s
+    end
+
+    -- ------------------------------------------------ ROBO-LADRON: cruza la pantalla con una bolsa de tornillos
+    ENE.ladron = {comp = "ladron", hp = 3, dano = 2, w = 16, h = 12}
+    VUELAN.ladron = true
+    function COMP.ladron(e, d, dt)
+        e.x = e.x + e.dir * 48 * dt
+        e.y = e.y0 + sin(e.t * 3) * 6
+        e.chis = (e.chis or 0) - dt
+        if e.chis <= 0 then e.chis = 0.12; P.part(e.x + e.w / 2 - e.dir * 8, e.y + 9, -e.dir * 20, 10, 0.3, C.cian, 1, 0) end
+    end
+    V3B.extraBase = ART.extra
+    ART.extra = function()
+        V3B.extraBase()
+        for f = 1, 2 do
+            local g = Lz.nuevo(18, 15)
+            Lz.e(g, 9, 9, 8, 3, C.gris); Lz.e(g, 9, 8, 8, 2, C.grisC)
+            Lz.e(g, 9, 5, 4, 3.5, {0.5, 0.85, 1}); Lz.p(g, 8, 4, C.blanco)
+            Lz.r(g, 6, 5, 2, 1, C.oscuro); Lz.r(g, 10, 5, 2, 1, C.oscuro); Lz.r(g, 6, 4, 6, 1, C.oscuro)   -- antifaz de ladron
+            for k = 0, 2 do Lz.p(g, 4 + k * 5, 10, ((k + f) % 2 == 0) and C.amarillo or C.rojo) end
+            Lz.e(g, 15, 12, 2.5, 2.5, {0.75, 0.6, 0.35}); Lz.p(g, 15, 10, C.dorado)   -- la bolsa
+            Lz.borde(g)
+            ART.poner("e_ladron" .. f, g, true)
+        end
+        -- ESTRELLA MAXI
+        local g = Lz.nuevo(11, 11)
+        Lz.r(g, 5, 0, 1, 11, C.amarillo); Lz.r(g, 0, 4, 11, 2, C.amarillo); Lz.r(g, 3, 2, 5, 6, C.amarillo)
+        Lz.r(g, 2, 7, 2, 3, C.amarillo); Lz.r(g, 7, 7, 2, 3, C.amarillo); Lz.r(g, 4, 3, 3, 3, C.blanco)
+        Lz.borde(g, C.naranja)
+        ART.poner("i_estrella", g, true)
+    end
+    ITEM_SPR.estrella = "i_estrella"
+    function V3B.puedeEvento()
+        return not (V3.doom or V3.cine or N.lock or JF.b.activo or G.bloqueo or G.victoria or HE.muerto or N.camPaneo)
+    end
+    V3B.morirBase = EN.morir
+    EN.morir = function(e)
+        if e.id == "ladron" then e.sinPremio = true end
+        V3B.morirBase(e)
+        if e.id == "ladron" then
+            local x, y = e.x + e.w / 2, e.y + e.h
+            for k = -2, 2 do P.item("tornillo", x + k * 6, y, false) end
+            P.item("tornilloG", x, y - 4, false)
+            save.ladrones = min(9999, save.ladrones + 1)
+            avisar("ATRAPASTE AL ROBO-LADRON!", C.verdeC, 1.4)
+            if save.ladrones >= 5 then medalla("ladron5") end
+        end
+    end
+
+    -- ------------------------------------------------ ESTRELLA MAXI: 8 segundos sin que nada te lastime; tumbas enemigos al tocarlos
+    V3B.soltarBase = P.soltar
+    P.soltar = function(x, y)
+        if rnd() < 0.006 then P.item("estrella", x, y, false); return end
+        V3B.soltarBase(x, y)
+    end
+    V3B.recogerBase = P.recoger
+    P.recoger = function(it)
+        local id = it.id
+        local x, y = it.x + it.w / 2, it.y
+        if id == "estrella" then
+            it.activo = false
+            V3B.estrella = 8
+            SND.tocar("vida"); avisar("ESTRELLA MAXI!", C.amarillo, 1.4)
+            medalla("estrellaMaxi")
+            return
+        end
+        local t0 = save.tornillos
+        V3B.recogerBase(it)
+        local n = save.tornillos - t0
+        if n > 0 then   -- numerito "+N" que sube
+            for i = 1, 8 do
+                local f = V3B.flot[i]
+                if f.t <= 0 then f.t, f.x, f.y, f.s = 0.8, x, y, V3B.mas(n); break end
+            end
+        end
+    end
+    V3B.danarBase = HE.danar
+    HE.danar = function(n) if (V3B.estrella or 0) > 0 then return end; V3B.danarBase(n) end
+
+    -- ------------------------------------------------ cada cuadro: ladron, estrella, polvito y numeritos
+    V3B.nActBase = N.actualizar
+    N.actualizar = function(dt)
+        V3B.nActBase(dt)
+        for i = 1, 8 do local f = V3B.flot[i]; if f.t > 0 then f.t = f.t - dt; f.y = f.y - 18 * dt end end
+        if G.estado ~= "juego" then return end
+        -- ROBO-LADRON cada 45 a 75 segundos
+        if V3B.puedeEvento() then
+            V3B.ladronT = V3B.ladronT - dt
+            if V3B.ladronT <= 0 then
+                V3B.ladronT = 45 + rnd() * 30
+                local izq = rnd() < 0.5
+                local e = EN.crear("ladron", izq and (G.cam - 10) or (G.cam + W + 10), 60, 0)
+                if e then
+                    e.dir = izq and 1 or -1
+                    e.y0 = 24 + rnd() * 30; e.y = e.y0
+                    e.x = izq and (G.cam - 16) or (G.cam + W)
+                    avisar("UN ROBO-LADRON! DISPARALE!", C.cian, 1.6)
+                    SND.tocar("alarma")
+                end
+            end
+        end
+        -- ESTRELLA MAXI
+        if (V3B.estrella or 0) > 0 and not HE.muerto then
+            V3B.estrella = V3B.estrella - dt
+            V3B.chis = (V3B.chis or 0) - dt
+            if V3B.chis <= 0 then
+                V3B.chis = 0.05
+                local a = rnd() * PI * 2
+                local c = (floor(G.t * 10) % 3 == 0) and C.amarillo or ((floor(G.t * 10) % 3 == 1) and C.cian or C.rosa)
+                P.part(HE.x + HE.w / 2 + cos(a) * 8, HE.y + HE.h / 2 + sin(a) * 10, 0, -20, 0.35, c, 1, 0)
+            end
+            for i = 1, #P.ene do
+                local e = P.ene[i]
+                if e.activo and e.visible and e.id ~= "rey" and e.id ~= "virusG" and U.choca(e, HE) then e.hp = 0; EN.morir(e) end
+            end
+        end
+        -- polvito al caer y al correr
+        local suelo = HE.enSuelo and not HE.muerto
+        if suelo and V3B.antes == false then
+            for k = 1, 4 do P.part(HE.x + HE.w / 2 + (k - 2.5) * 3, HE.y + HE.h - 1, (k - 2.5) * 18, -12, 0.3, C.grisC, 1, 40) end
+        elseif suelo and abs(HE.vx) > 1 then
+            V3B.polvo = (V3B.polvo or 0) - dt
+            if V3B.polvo <= 0 then V3B.polvo = 0.16; P.part(HE.x + HE.w / 2 - HE.dir * 5, HE.y + HE.h - 1, -HE.dir * 15, -8, 0.25, C.gris, 1, 30) end
+        end
+        V3B.antes = suelo
+    end
+    V3B.reiBase = N.reiniciar
+    N.reiniciar = function() V3B.estrella = 0; V3B.reiBase() end
+
+    -- ------------------------------------------------ dibujo: numeritos y tiempo de la estrella
+    V3B.hudBase = DIB.hud
+    DIB.hud = function()
+        V3B.hudBase()
+        if G.estado == "pausa" or V3.cine then return end
+        local cam = floor(G.cam + 0.5)
+        for i = 1, 8 do
+            local f = V3B.flot[i]
+            if f.t > 0 then F.sombra(f.s, floor(f.x - cam - F.ancho(f.s) / 2), floor(f.y), C.dorado) end
+        end
+        if (V3B.estrella or 0) > 0 then
+            local n = math.ceil(V3B.estrella)
+            F.sombra("ESTRELLA MAXI", 4, 24, (floor(G.t * 8) % 2 == 0) and C.amarillo or C.naranja)
+            F.sombra(NUM[n], 60, 24, C.blanco)
+        end
+    end
+
+    -- ------------------------------------------------ medallas y guardado
+    MEDALLAS[#MEDALLAS + 1] = {id = "ladron5", nombre = "5 ROBO-LADRONES ATRAPADOS"}
+    MEDALLAS[#MEDALLAS + 1] = {id = "estrellaMaxi", nombre = "USASTE LA ESTRELLA MAXI"}
+    V3B.defBase = S.porDefecto
+    S.porDefecto = function() local d = V3B.defBase(); d.ladrones = 0; return d end
+    V3B.textoBase = S.texto
+    S.texto = function() local s = V3B.textoBase(); return s:sub(1, -2) .. "ladrones=" .. save.ladrones .. ",}" end
+    V3B.cargarBase = S.cargar
+    S.cargar = function()
+        local ok = V3B.cargarBase()
+        local d = ok and (S.leer("partida.lua") or S.leer("partida.bak"))
+        save.ladrones = entero(d and d.ladrones, 0, 9999, 0)
+        return ok
     end
 end
 

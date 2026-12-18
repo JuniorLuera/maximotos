@@ -14,6 +14,9 @@
 -- MaximotOS (dic 2026, Maximo pidio "muchisimo contenido"): MUNDO 2 - NEBULOSA OSCURA (planetas 16 a 20,
 --          se abre al ganar el planeta 15), 5 enemigos nuevos, armas SIERRA, BUMERAN y LANZALLAMAS,
 --          objetos TORRETA y ORBITAS, y el jefe HIDRA DEL VACIO (3 cabezas). Todo en el bloque "MUNDO 2".
+-- (3.0) ACTUALIZACION 3.0 DOOMSDAY: agujero negro, ejercito de invasores y NAVE NODRIZA; nave HORIZONTE,
+--          objetos NOVA y PUNTOS X2, enemigo RELAMPAGO, ANILLO ESTELAR, talento FAMA, LLUVIA DE ORO.
+--          Todo en el bloque "ACTUALIZACION 3.0" al final del archivo (tabla V3).
 --
 -- Consola: cruceta/stick mover, A disparar/aceptar, B bomba/atras,
 --          Start pausa, Select+Start salir
@@ -1166,7 +1169,9 @@ local function porDefecto()
         fragPrestigio = {canon = {}, armadura = {}},
         -- MaximotOS: logros y cuentas para los logros
         logros = {},
-        cuenta = {enemigos = 0, jefes = 0, ovnis = 0, meteoros = 0, mejorCombo = 0},
+        -- cuenta = {enemigos = 0, jefes = 0, ovnis = 0, meteoros = 0, mejorCombo = 0},   (antes)
+        cuenta = {enemigos = 0, jefes = 0, ovnis = 0, meteoros = 0, mejorCombo = 0, doomsday = 0, nodrizas = 0, reyes = 0, doomsita = 0,
+            cazadores = 0, superIman = 0},   -- (3.0)
         -- MaximotOS: records del INFINITO (normal y DIFICIL) por oleada
         recordInfDif = 0, tiempoInfDif = 0, mejorOleada = 0, mejorOleadaDif = 0,
         -- MaximotOS (dic 2026): MUNDO 2 (0 = cerrado; 16..20 = ultimo planeta abierto) y premios ya dados
@@ -1478,6 +1483,7 @@ local function nuevaPartida(modo, nivel, dificil)
 end
 
 local function stats()
+    if K.stF == tiempo and K.stJ == j then return K.st1, K.st2, K.st3, K.st4, K.st5 end   -- (3.0) se calcula una vez por cuadro
     local vel = j.velBase * (1 + 0.12 * j.m.velocidad) * (j.evo.velocidad and 1.3 or 1)
     local dano = (j.danoBase + j.m.dano * 0.5) * (j.evo.dano and 1.3 or 1) * (1 + 0.04 * j.presTotal)
     local multi = j.multi + j.m.disparo + ((j.poder > 0) and 1 or 0)
@@ -1495,7 +1501,10 @@ local function stats()
     -- local iman = 18 + 25 * j.m.iman + ((j.perk == "iman") and (60 + 20 * j.pPerk) or 0) + 10 * (save.talentos.iman or 0) + j.imanNave
     local iman = 18 + 25 * j.m.iman + ((j.perk == "iman") and (60 + 20 * j.pPerk) or 0) + K.bono("iman") + j.imanNave
     if j.evo.iman then iman = 999 end
-    return vel, dano, math.min(9, multi), cad, iman
+    if (j.ultraIman or 0) > 0 then iman = 999 end   -- (3.0) SUPER IMAN
+    -- return vel, dano, math.min(9, multi), cad, iman   (antes)
+    K.stF, K.stJ, K.st1, K.st2, K.st3, K.st4, K.st5 = tiempo, j, vel, dano, math.min(9, multi), cad, iman   -- (3.0)
+    return K.st1, K.st2, K.st3, K.st4, K.st5
 end
 
 -- ------------------------------------------------------------------ mejoras al subir de nivel
@@ -1696,6 +1705,7 @@ local function soltarObjeto(x, y, forzar)
 end
 
 local function recoger(o)
+    if V3.recoger(o) then return end   -- (3.0) NOVA, PUNTOS X2 y monedas de la LLUVIA DE ORO
     sonar((o.tipo == "E") and SFX.xp or SFX.objeto)
     if o.tipo == "P" then
         -- PODER: +1 bala por 8 s (ya no es permanente, y no alenta el disparo)
@@ -1786,6 +1796,8 @@ K.crearEnemigo = crearEnemigo
 local function tipoAleatorio()
     -- MaximotOS (dic 2026): enemigos nuevos en el MUNDO 2 y en el INFINITO desde la oleada 5
     local nuevo = K.tipoNuevo()
+    if nuevo then return nuevo end
+    nuevo = V3.tipoExtra()   -- (3.0) enemigo RELAMPAGO
     if nuevo then return nuevo end
     local dif = dificultad()
     -- MaximotOS: los enemigos nuevos van apareciendo en los planetas mas lejanos
@@ -2164,6 +2176,7 @@ end
 local function matarEnemigo(e)
     if e.muerto then return end
     e.muerto = true
+    V3.alMorir(e)   -- (3.0) talento FAMA, PUNTOS X2 y NAVE NODRIZA
     run.puntos = run.puntos + e.puntos
     -- MaximotOS: combo, cuentas para logros y tesoros de sorpresas
     sumarCombo(e)
@@ -2993,6 +3006,7 @@ local function actualizarPartida(dt)
         end
     end
     K.actualizarCometa(dt)   -- (2.0) COMETA DE LA SUERTE
+    V3.actualizar(dt)   -- (3.0) DOOMSDAY, LLUVIA DE ORO, HORIZONTE y ANILLO ESTELAR
     -- MaximotOS: LLUVIA DE METEORITOS (desde el planeta 2, cada 50 a 90 seg, 7 seg de lluvia)
     if dificultad() >= 2 or run.modo == "infinito" then
         run.meteoroT = (run.meteoroT or (45 + rnd() * 30)) - dt
@@ -3242,7 +3256,8 @@ local function actualizarPartida(dt)
     if j.xpTiempo >= 3 then j.xpTiempo = 0; ganarXP(1) end
     if estado ~= "jugando" then return end
 
-    actualizarOleadas(dt)
+    -- actualizarOleadas(dt)   (antes)
+    if not V3.pausaOleadas() then actualizarOleadas(dt) end   -- (3.0) en el DOOMSDAY solo llega su ejercito
 
     -- balas del jugador
     for _, b in ipairs(balas) do
@@ -4375,6 +4390,7 @@ function love.resize(w, h)
 end
 
 K.BAT = {"batalla", "batalla2", "batalla3", "batalla4"}
+K.OPS_PAUSA = {"SEGUIR", "SALIR AL MENU"}   -- (3.0)
 function love.update(dt)
     dt = math.min(dt, 1 / 20)
     tiempo = tiempo + dt
@@ -4391,7 +4407,8 @@ function love.update(dt)
         local nt = temaFondo() or 1
         -- local BAT = {"batalla", "batalla2", "batalla3", "batalla4"}   (antes: tabla nueva en cada cuadro)
         local BAT = K.BAT
-        musica(jefeActivo and ((nt % 2 == 0) and "jefe2" or "jefe") or BAT[(nt - 1) % #BAT + 1])
+        -- musica(jefeActivo and ((nt % 2 == 0) and "jefe2" or "jefe") or BAT[(nt - 1) % #BAT + 1])   (antes)
+        musica((jefeActivo or V3.enDoomsday()) and ((nt % 2 == 0) and "jefe2" or "jefe") or BAT[(nt - 1) % #BAT + 1])   -- (3.0)
     elseif estado == "final" or estado == "victoria" then musica("final")
     else musica("menu") end
     if musicaActual then musicaActual:setVolume((estado == "pausa") and 0.25 or 0.7) end
@@ -4631,14 +4648,20 @@ local COL_BOTON = {A = C.verde, B = C.rojo, START = C.amarillo, ["L1/R1"] = C.az
 usaTeclado = (love.system.getOS() ~= "Linux")
 K.TECLA = {A = "ESPACIO", B = "ESC", START = "ENTER", ["+"] = "WASD", X = "X", Y = "F", L1 = "Q", R1 = "E", ["L1/R1"] = "Q/E", ["L1 R1"] = "Q E"}
 
+K.partesBot = {}   -- (3.0) se reusan (antes: tablas nuevas en cada cuadro de cada menu)
 local function botones(lista, y)
-    local partes, ancho = {}, 0
+    -- local partes, ancho = {}, 0   (antes)
+    local partes, ancho = K.partesBot, 0
     for k, b in ipairs(lista) do
         local etiqueta = usaTeclado and K.TECLA[b[1]] or b[1]
         local wb, wt = textoAncho(etiqueta, 1) + 4, textoAncho(b[2], 1)
-        partes[k] = {etiqueta, b[2], wb, wt, b[1]}
+        -- partes[k] = {etiqueta, b[2], wb, wt, b[1]}   (antes)
+        local pt = partes[k] or {}
+        partes[k] = pt
+        pt[1], pt[2], pt[3], pt[4], pt[5] = etiqueta, b[2], wb, wt, b[1]
         ancho = ancho + wb + 3 + wt + ((k > 1) and 9 or 0)
     end
+    for k = #lista + 1, #partes do partes[k] = nil end
     local x = math.floor((W - ancho) / 2)
     for k, p in ipairs(partes) do
         if k > 1 then x = x + 9 end
@@ -5576,6 +5599,8 @@ local function dibujarPartida()
             love.graphics.rectangle("fill", math.floor(o.x - 1), math.floor(o.y - 1), 1, 1)
         elseif o.tipo == "E" then
             -- parpadeo: este cuadro no se dibuja
+        elseif o.tipo == "Y" or o.tipo == "Q" then
+            V3.dibujarMoneda(o)   -- (3.0) moneda de la LLUVIA DE ORO y cristal DOOMSITA
         elseif o.tipo == "G" then
             love.graphics.polygon("fill", o.x, o.y - 3, o.x + 3, o.y, o.x, o.y + 3, o.x - 3, o.y)
             color(C.blanco, brillo); love.graphics.rectangle("fill", math.floor(o.x) - 1, math.floor(o.y) - 1, 1, 1)   -- MaximotOS: brillito
@@ -5586,6 +5611,7 @@ local function dibujarPartida()
             -- love.graphics.rectangle("fill", o.x - 3, o.y - 3, 7, 7)
             -- texto(o.tipo, o.x - 1, o.y - 2, 1, ob.col)
             -- MaximotOS: capsula redonda de 11x11 que flota y brilla, letra BLANCA grande sobre su color
+            --[==[ (antes: 5 figuras y una letra en cada cuadro)
             local ox, oy = math.floor(o.x), math.floor(o.y + math.sin(o.t * 5) + 0.5)
             color(ob.col, 0.18 + 0.14 * math.sin(o.t * 10))
             love.graphics.rectangle("fill", ox - 7, oy - 7, 15, 15, 3, 3)
@@ -5597,10 +5623,13 @@ local function dibujarPartida()
             love.graphics.rectangle("line", ox - 4.5, oy - 4.5, 10, 10, 2, 2)
             color(C.blanco, 0.35); love.graphics.rectangle("fill", ox - 3, oy - 4, 7, 1)
             texto(o.tipo, ox + 0.5 - textoAncho(o.tipo, 1) / 2, oy - 2, 1, C.blanco)
+            ]==]
+            V3.dibujarCapsula(o, ob)   -- (3.0) la capsula ya dibujada en una imagen
         end
     end
 
     K.dibujarCometa()   -- (2.0) COMETA DE LA SUERTE
+    V3.dibujarFondo()   -- (3.0) AGUJERO NEGRO del DOOMSDAY y mini agujero de HORIZONTE
     -- enemigos
     for _, e in ipairs(enemigos) do
         -- dibujarSprite(e.spr, e.x, e.y, e.golpe > 0 or (e.furia and math.floor(tiempo * 6) % 4 == 0))
@@ -5771,7 +5800,9 @@ local function dibujarPartida()
         color(C.cian, 0.16); love.graphics.rectangle("fill", 0, 0, W, H)
     end
 
+    V3.dibujarEncima()   -- (3.0) pantalla roja del DOOMSDAY
     dibujarHUD()
+    V3.dibujarHUD()   -- (3.0) cuenta regresiva, vida de la NODRIZA y premio
 
     -- if run.aviso then
     if run.aviso and estado ~= "gameover" then   -- MaximotOS: el aviso ya no tapa la pantalla de FIN DEL JUEGO
@@ -5844,7 +5875,8 @@ local function dibujarBarraSuperior()
     color(C.amarillo); love.graphics.rectangle("line", 2.5, 2.5, 13, 13)
     dibujarSprite(SPR[save.equipo.nave] or SPR.maximot, 9, 9)
     texto("NV " .. save.cuentaNivel, 20, 3, 1, C.blanco)
-    texto("V2.0", 72, 6, 1, C.cian)   -- (2.0)
+    -- texto("V2.0", 72, 6, 1, C.cian)   -- (2.0)   (antes)
+    texto("V3.0", 72, 6, 1, C.rojo)   -- (3.0)
     color(C.oscuro); love.graphics.rectangle("fill", 20, 11, 44, 3)
     color(C.verde); love.graphics.rectangle("fill", 20, 11, 44 * math.min(1, save.cuentaXP / xpCuentaSig()), 3)
     -- oro y llaves
@@ -6445,10 +6477,12 @@ local function dibujarTabTalentos()
             dibujarSprite(SPR[it.nave] or SPR.maximot, 13, y + 8)
             texto("NAVE " .. nave.nombre, 22, y + 2, 1, C.cian)
             texto(nave.desc, 22, y + 9, 1, C.blanco)
+            if it.ds then V3.precioDS(it, y) else   -- (3.0) la nave HORIZONTE se compra con DOOMSITA
             local costo = tostring(it.precio)
             local cx = 192 - textoAncho(costo, 1)
             moneda(cx - 5, y + 4)
             texto(costo, cx, y + 2, 1, (save.oro >= it.precio) and C.amarillo or C.rojo)
+            end
         end
     end
     -- flechitas si hay mas arriba o abajo
@@ -6546,9 +6580,15 @@ local function dibujarAyuda()
     }
     for k, t in ipairs(tips) do textoCentro(t, 104 + (k - 1) * 9, 1, C.gris) end
     -- (2.0) que hay de nuevo
-    textoCentro("NUEVO EN LA 2.0", 142, 1, C.amarillo)
-    textoCentro("IMPULSO - OBJETO CRONO - MEJORA TORMENTA", 151, 1, C.cian)
-    textoCentro("Y EL COMETA DE LA SUERTE!", 160, 1, C.cian)
+    -- textoCentro("NUEVO EN LA 2.0", 142, 1, C.amarillo)   (antes)
+    -- textoCentro("IMPULSO - OBJETO CRONO - MEJORA TORMENTA", 151, 1, C.cian)   (antes)
+    -- textoCentro("Y EL COMETA DE LA SUERTE!", 160, 1, C.cian)   (antes)
+    textoCentro("NUEVO EN LA 3.0: !! DOOMSDAY !!", 140, 1, C.rojo)   -- (3.0)
+    textoCentro("AGUJERO NEGRO, NODRIZA Y EL REY DEL FIN", 149, 1, C.cian)
+    -- textoCentro("NAVE HORIZONTE - NOVA - PUNTOS X2", 158, 1, C.cian)   (antes)
+    textoCentro("DOOMSITA: COMPRA LA NAVE HORIZONTE", 158, 1, C.cian)   -- (3.0)
+    textoCentro("RELAMPAGO - ANILLO - FAMA - LLUVIA DE ORO", 167, 1, C.cian)
+    textoCentro("Y MAS: CAZADOR, SUPER IMAN, NAVE GUARDIAN", 176, 1, C.verde)   -- (3.0)
     botones({{"A", "VOLVER"}}, 184)
 end
 
@@ -6572,15 +6612,21 @@ local function dibujarLogros()
     local hechos = 0
     for _, L in ipairs(LOGROS) do if save.logros[L.id] then hechos = hechos + 1 end end
     textoArcoiris("LOGROS", 4, 2, true)
-    textoCentro(hechos .. " DE " .. #LOGROS .. "   MEJOR COMBO " .. save.cuenta.mejorCombo, 20, 1, C.gris)
+    -- textoCentro(hechos .. " DE " .. #LOGROS .. "   MEJOR COMBO " .. save.cuenta.mejorCombo, 20, 1, C.gris)   (antes)
+    textoCentro(hechos .. " DE " .. #LOGROS .. "  COMBO " .. save.cuenta.mejorCombo .. "  DOOMSDAY " .. (save.cuenta.doomsday or 0) .. "  DOOMSITA " .. (save.cuenta.doomsita or 0), 19, 1, C.gris)   -- (3.0)
     for i, L in ipairs(LOGROS) do
-        local y = 30 + (i - 1) * 13
+        -- local y = 30 + (i - 1) * 13   (antes)
+        -- local y = 27 + (i - 1) * 10   (antes)
+        local y = 27 + math.floor((i - 1) * 8.5)   -- (3.0) mas juntos: ahora son 18 logros
         local ok = save.logros[L.id]
-        panel(8, y, 184, 12, ok and C.verde or C.oscuro)
-        texto(ok and "OK" or "--", 12, y + 3, 1, ok and C.verde or C.gris)
-        texto(L.nombre, 28, y + 3, 1, ok and C.blanco or C.gris)
-        local s = L.llaves and ("+" .. L.llaves .. " LLAVES") or ("+" .. L.premio .. " ORO")
-        texto(s, 188 - textoAncho(s, 1), y + 3, 1, ok and C.amarillo or C.oscuro)
+        -- panel(8, y, 184, 12, ok and C.verde or C.oscuro)   (antes)
+        panel(8, y, 184, 8, ok and C.verde or C.oscuro)
+        texto(ok and "OK" or "--", 12, y + 2, 1, ok and C.verde or C.gris)
+        texto(L.nombre, 28, y + 2, 1, ok and C.blanco or C.gris)
+        -- local s = L.llaves and ("+" .. L.llaves .. " LLAVES") or ("+" .. L.premio .. " ORO")   (antes: texto nuevo cada cuadro)
+        local s = L.v3s or (L.llaves and ("+" .. L.llaves .. " LLAVES") or ("+" .. L.premio .. " ORO"))
+        L.v3s = s   -- (3.0) se arma una sola vez
+        texto(s, 188 - textoAncho(s, 1), y + 2, 1, ok and C.amarillo or C.oscuro)
     end
     botones({{"B", "VOLVER"}}, 182)
 end
@@ -6835,7 +6881,8 @@ function love.draw()
     elseif estado == "pausa" then
         color(C.fondo, 0.7); love.graphics.rectangle("fill", 0, 0, W, H)
         textoCentro("PAUSA", 60, 3, C.amarillo)
-        local ops = {"SEGUIR", "SALIR AL MENU"}
+        -- local ops = {"SEGUIR", "SALIR AL MENU"}   (antes: tabla nueva en cada cuadro)
+        local ops = K.OPS_PAUSA   -- (3.0)
         for i, op in ipairs(ops) do
             local sel = i == pausaSel
             panel(55, 90 + (i - 1) * 20, 90, 16, sel and C.amarillo or C.oscuro)
@@ -6900,6 +6947,990 @@ function love.draw()
     love.graphics.clear(0, 0, 0, 1)
     love.graphics.setColor(1, 1, 1, 1)
     love.graphics.draw(canvas, offX, offY, 0, escala / RES, escala / RES)
+end
+
+-- =====================================================================
+-- (3.0) ACTUALIZACION 3.0 "DOOMSDAY" (Maximo pidio "muchas cosas y un evento DOOMSDAY")
+--   DOOMSDAY: un AGUJERO NEGRO aparece y jala tu nave, llega un ejercito de INVASORES
+--             y una NAVE NODRIZA gigante. Aguanta la cuenta regresiva y ganas un premio enorme
+--             y la nave exclusiva HORIZONTE (con su propio mini agujero negro).
+--   Ademas:   objetos NOVA y PUNTOS X2, enemigo RELAMPAGO, mejora ANILLO ESTELAR,
+--             talento FAMA, LLUVIA DE ORO y 3 logros nuevos.
+-- Todo vive en la tabla global V3 (el archivo ya esta en el limite de 200 variables locales).
+-- =====================================================================
+V3 = V3 or {}
+V3.DD_DURACION = 50        -- (3.0) segundos que hay que aguantar
+V3.DD_AVISO = 5            -- (3.0) segundos de aviso: 3 del REY DEL FIN y 2 del letrero DOOMSDAY
+V3.DD_PREMIO_ORO, V3.DD_PREMIO_NODRIZA, V3.DD_PREMIO_LLAVES = 1500, 1000, 2
+V3.PARTS = 32              -- (3.0) chispas que caen al agujero (tope fijo, se reusan)
+
+-- (3.0) nave exclusiva DOOMSDAY (secreta: no sale en cofres; se compra solo con DOOMSITA)
+NAVES.horizonte = {nombre = "HORIZONTE", desc = "DOOMSDAY: MINI AGUJERO NEGRO", vel = 105, vidas = 4, dano = 1.3, multi = 2, cad = 0.9,
+    iman = 30, secreta = true, doomsday = true}
+ORDEN.nave[#ORDEN.nave + 1] = "horizonte"
+
+-- (3.0) objetos nuevos: NOVA (onda que pega a todos cerca), PUNTOS X2 y la MONEDA de la lluvia de oro
+OBJ.N = {col = C.rosa,     nombre = "NOVA"}
+OBJ.D = {col = C.amarillo, nombre = "PUNTOS X2"}
+OBJ.Y = {col = C.amarillo, nombre = ""}
+OBJ.Q = {col = C.morado,   nombre = "DOOMSITA"}   -- (3.0) cristal DOOMSITA: solo sale en el DOOMSDAY
+V3.PRECIO_DS = 30          -- (3.0) la nave HORIZONTE cuesta 30 DOOMSITA
+K.PROB_OBJ[#K.PROB_OBJ + 1] = {"N", 0.007}
+K.PROB_OBJ[#K.PROB_OBJ + 1] = {"D", 0.007}
+K.ESTADOS_HUD[#K.ESTADOS_HUD + 1] = {"dobleP", "X2", C.amarillo}
+
+-- (3.0) enemigos nuevos: INVASOR (ejercito del Doomsday), RELAMPAGO y la NAVE NODRIZA
+DEF.invasor   = {w = 9,  h = 6, vida = 2, puntos = 250,   vel = 30, xp = 1}
+DEF.relampago = {w = 9,  h = 6, vida = 3, puntos = 350,   vel = 26, xp = 3}
+DEF.nodriza   = {w = 31, h = 9, vida = 1, puntos = 15000, vel = 18, xp = 25}
+DEF.reyfin    = {w = 26, h = 26, vida = 1, puntos = 50000, vel = 12, xp = 40}   -- (3.0) EL REY DEL FIN
+V3.REY_TIEMPO, V3.REY_ORO, V3.REY_LLAVES = 45, 3000, 3
+
+-- (3.0) mejora nueva dentro de la partida y talento nuevo
+MEJORAS[#MEJORAS + 1] = {id = "anillo3", nombre = "ANILLO ESTELAR", desc = "ANILLO DE BALAS CADA POCO", max = 4, col = C.rosa}
+TALENTOS[#TALENTOS + 1] = {id = "fama", nombre = "FAMA", desc = "+4% PUNTOS", max = 25, ef1 = 0.04, col = C.rosa, base = 100}
+K.TAL.fama = TALENTOS[#TALENTOS]
+
+-- (3.0) logros nuevos
+LOGROS[#LOGROS + 1] = {id = "doomsday1", nombre = "SOBREVIVISTE AL DOOMSDAY", llaves = 3,  cond = function(c) return (c.doomsday or 0) >= 1 end}
+LOGROS[#LOGROS + 1] = {id = "doomsday5", nombre = "AMO DEL DOOMSDAY",         llaves = 10, cond = function(c) return (c.doomsday or 0) >= 5 end}
+LOGROS[#LOGROS + 1] = {id = "nodriza1",  nombre = "CAZA NODRIZAS",            premio = 1000, cond = function(c) return (c.nodrizas or 0) >= 1 end}
+LOGROS[#LOGROS + 1] = {id = "reyfin1",   nombre = "VENCISTE AL REY DEL FIN",  llaves = 5,  cond = function(c) return (c.reyes or 0) >= 1 end}
+
+-- ------------------------------------------------------------------ (3.0) sprites y sonido
+V3.baseCargar = K.cargarNuevo
+function K.cargarNuevo()
+    V3.baseCargar()
+    SPR.horizonte = crearSprite({".....w.....", "....wmw....", "...wmMmw...", "m.wmGGGmw.m", "mmwmGwGmwmm", "MmmmGGGmmmM",
+                                 ".Mm.mmm.mM.", "..M.mMm.M..", "....o.o...."})
+    SPR.invasor = crearSprite({"r.......r", "rR.rrr.Rr", "RrrwrwrrR", ".RrrrrrR.", "..RoRoR..", "...o.o..."})
+    SPR.relampago = crearSprite({"....y....", "...yYy...", "aayywyyaa", ".AaywyaA.", "..AyYyA..", "...a.a..."})
+    SPR.nodriza = crearSprite({
+        "..........MMMMMMMMMMM..........",
+        "......MMMMmmmmmmmmmmmMMMM......",
+        "...MMMmmmmmmmcccccmmmmmmmMMM...",
+        ".MMmmmmmmmmmcwwwwwcmmmmmmmmmMM.",
+        "MmmmgggggggmmcccccmmgggggggmmmM",
+        "MmmgGgGgGgGmmmmmmmmmGgGgGgGgmmM",
+        ".MMmmmmmmmmmmmmmmmmmmmmmmmmmMM.",
+        "...MMrr.rr.rr.MMM.rr.rr.rr.MM..",
+        ".....o..o..o.......o..o..o.....",
+    })
+    -- sirena que sube y baja
+    SFX.sirena = generar(1.0, function(t, p) return cuadrada(520 + 320 * math.sin(p * math.pi * 4), t) end, 0.16)
+    -- chispas del agujero negro (se crean una sola vez)
+    V3.part = {}
+    for i = 1, V3.PARTS do V3.part[i] = {a = rnd() * 6.28, r = 10 + rnd() * 60, v = 1.5 + rnd() * 2, c = (i % 2 == 0) and C.naranja or C.morado} end
+end
+
+-- ------------------------------------------------------------------ (3.0) nuevos enemigos
+function K.CREAR.invasor(e) e.recarga = 1 + rnd() * 1.5 end
+function K.CREAR.relampago(e) e.rt, e.rfase = 0.8, 0 end
+function K.CREAR.nodriza(e)
+    local nv = dificultad()
+    local vida = math.floor((50 + 35 * nv) * (1 + 0.3 * (nv - 1)) * fuerzaJugador() * 0.8)
+    e.vida, e.vidaMax, e.vidaIni = vida, vida, nil   -- vidaIni = nil: el SANADOR no la cura
+    e.x, e.y, e.entrando, e.recarga, e.hangar = W / 2, -12, true, 2, 4
+end
+-- INVASOR: baja, se mueve de lado, dispara y al final se lanza hacia abajo
+function K.MOV.invasor(e, dtm, dif)
+    if e.t > 9 then
+        e.y = e.y + e.vel * 2.5 * dtm
+        e.x = e.x + ((j.x > e.x) and 25 or -25) * dtm
+        return
+    end
+    if e.y < e.paradaY then e.y = e.y + e.vel * 1.5 * dtm
+    else e.x = e.x + math.sin(e.t * 1.5 + e.fase) * 40 * dtm end
+    e.recarga = e.recarga - dtm
+    if e.recarga <= 0 and e.y > 5 then
+        dispararEnemigo(e, anguloAlJugador(e), 60 + dif * 2)
+        e.recarga = 2.2
+    end
+end
+-- RELAMPAGO: corre de lado muy rapido, se para y tira 3 balas
+function K.MOV.relampago(e, dtm, dif)
+    if e.t > 12 then e.y = e.y + e.vel * 3 * dtm; return end
+    if e.y < e.paradaY then e.y = e.y + e.vel * 1.5 * dtm; return end
+    e.rt = e.rt - dtm
+    if e.rfase == 0 then
+        e.x = e.x + (e.dirR or 1) * 120 * dtm
+        if e.x < 10 or e.x > W - 10 then e.dirR = -(e.dirR or 1) end
+        if e.rt <= 0 then e.rfase, e.rt = 1, 0.8 end
+    else
+        if e.rt <= 0 then
+            local a = anguloAlJugador(e)
+            for k = -1, 1 do dispararEnemigo(e, a + k * 0.2, 65 + dif * 2) end
+            e.rfase, e.rt = 0, 0.5 + rnd() * 0.4
+            e.dirR = (rnd() < 0.5) and -1 or 1
+        end
+    end
+end
+-- NAVE NODRIZA: entra, se pasea, tira abanicos de balas y suelta invasores de su hangar
+function K.MOV.nodriza(e, dtm, dif)
+    if e.huye then e.y = e.y - 35 * dtm; e.lanzado = true; return end
+    if e.entrando then
+        e.y = e.y + 18 * dtm
+        if e.y >= 40 then e.entrando = false end
+        return
+    end
+    e.x = math.max(22, math.min(W - 22, W / 2 + math.sin(e.t * 0.5) * 60))
+    e.recarga = e.recarga - dtm
+    if e.recarga <= 0 then
+        for k = -3, 3 do dispararEnemigo(e, math.pi / 2 + k * 0.22, 55 + dif * 2) end
+        e.recarga = 2.4
+    end
+    e.hangar = e.hangar - dtm
+    if e.hangar <= 0 then
+        e.hangar = 5
+        if #enemigos < 40 then
+            for k = -1, 1, 2 do
+                crearEnemigo("invasor")
+                local m = enemigos[#enemigos]
+                m.x, m.y, m.dd = e.x + k * 12, e.y + 4, true
+            end
+        end
+    end
+end
+function K.DIBUJO.invasor(e) dibujarSprite(e.spr, e.x, e.y, K.destelloE(e)) end
+function K.DIBUJO.relampago(e)
+    if e.rfase == 1 and math.floor(tiempo * 16) % 2 == 0 then
+        color(C.amarillo, 0.5); love.graphics.circle("line", e.x, e.y, 7, 12)
+    end
+    dibujarSprite(e.spr, e.x, e.y, K.destelloE(e))
+end
+function K.DIBUJO.nodriza(e)
+    -- escudo de energia mientras entra
+    if e.entrando then color(C.cian, 0.25 + 0.15 * math.sin(tiempo * 10)); love.graphics.ellipse("fill", e.x, e.y, 20, 9) end
+    dibujarSprite(e.spr, e.x, e.y, K.destelloE(e))
+    -- luces que parpadean
+    color((math.floor(tiempo * 6) % 2 == 0) and C.rojo or C.amarillo)
+    love.graphics.rectangle("fill", math.floor(e.x) - 14, math.floor(e.y) - 1, 1, 1)
+    love.graphics.rectangle("fill", math.floor(e.x) + 14, math.floor(e.y) - 1, 1, 1)
+end
+
+-- (3.0) EL REY DEL FIN: villano original del DOOMSDAY (robot rey de metal oscuro, corona dorada y ojos rojos)
+function V3.dibujarRey(x, y, s, flash, a)
+    a = a or 1
+    love.graphics.push()
+    love.graphics.translate(math.floor(x), math.floor(y))
+    love.graphics.scale(s, s)
+    local function c(r, g, b) if flash then love.graphics.setColor(1, 1, 1, a) else love.graphics.setColor(r, g, b, a) end end
+    -- (3.0) TRAJE AZUL: armadura azul con detalles de metal
+    -- brazos y hombros
+    c(0.12, 0.28, 0.7); love.graphics.rectangle("fill", -17, -2, 5, 15); love.graphics.rectangle("fill", 12, -2, 5, 15)
+    c(0.72, 0.76, 0.84); love.graphics.rectangle("fill", -17, 9, 5, 2); love.graphics.rectangle("fill", 12, 9, 5, 2)
+    c(0.25, 0.5, 0.95); love.graphics.rectangle("fill", -16, -3, 32, 6, 2, 2)
+    c(0.72, 0.76, 0.84)
+    for k = -14, 14, 28 do love.graphics.rectangle("fill", k - 1, -2, 2, 2) end
+    -- cuerpo
+    c(0.08, 0.18, 0.5); love.graphics.rectangle("fill", -11, 0, 22, 13, 2, 2)
+    c(0.72, 0.76, 0.84); love.graphics.rectangle("fill", -11, 11, 22, 2)
+    c(0.95, 0.75, 0.15); love.graphics.circle("fill", 0, 6, 3, 10)
+    c(0.9, 0.15, 0.2); love.graphics.circle("fill", 0, 6, 1.5, 8)
+    -- cabeza
+    c(0.16, 0.36, 0.85); love.graphics.rectangle("fill", -8, -14, 16, 11, 2, 2)
+    c(0.72, 0.76, 0.84); love.graphics.rectangle("fill", -8, -8, 2, 4); love.graphics.rectangle("fill", 6, -8, 2, 4)
+    c(0.03, 0.05, 0.15); love.graphics.rectangle("fill", -5, -6, 10, ((V3.cine.t > 0 or V3.hablando) and math.floor(tiempo * 8) % 2 == 0) and 3 or 2)
+    c(0.72, 0.76, 0.84)
+    for k = -4, 3, 2 do love.graphics.rectangle("fill", k, -6, 1, 2) end
+    -- corona dorada de picos
+    c(1, 0.82, 0.2); love.graphics.rectangle("fill", -9, -17, 18, 3)
+    for k = -8, 8, 4 do love.graphics.polygon("fill", k - 1.5, -17, k + 1.5, -17, k, -22) end
+    c(0.9, 0.15, 0.25); love.graphics.rectangle("fill", -1, -16, 2, 1); love.graphics.rectangle("fill", -6, -16, 1, 1); love.graphics.rectangle("fill", 5, -16, 1, 1)
+    -- ojos rojos que brillan
+    if not flash then
+        love.graphics.setColor(1, 0.1, 0.1, (0.3 + 0.2 * math.sin(tiempo * 6)) * a)
+        love.graphics.circle("fill", -4, -10, 3, 10); love.graphics.circle("fill", 4, -10, 3, 10)
+    end
+    c(1, 0.15, 0.15); love.graphics.circle("fill", -4, -10, 1.6, 8); love.graphics.circle("fill", 4, -10, 1.6, 8)
+    love.graphics.pop()
+end
+function K.CREAR.reyfin(e)
+    local nv = dificultad()
+    local vida = math.floor((50 + 35 * nv) * (1 + 0.3 * (nv - 1)) * fuerzaJugador() * 1.4)
+    e.vida, e.vidaMax, e.vidaIni = vida, vida, nil
+    e.x, e.y, e.entrando, e.recarga, e.ataque, e.hangar = W / 2, -24, true, 2, 0, 6
+end
+function K.MOV.reyfin(e, dtm, dif)
+    if e.huye then e.y = e.y - 30 * dtm; e.lanzado = true; return end
+    if e.entrando then
+        e.y = e.y + 12 * dtm
+        if e.y >= 58 then e.entrando = false end
+        return
+    end
+    e.x = W / 2 + math.sin(e.t * 0.45) * 55
+    e.y = 58 + math.sin(e.t * 0.9) * 5
+    e.recarga = e.recarga - dtm
+    if e.recarga <= 0 then
+        e.ataque = e.ataque % 3 + 1
+        if e.ataque == 1 then        -- abanico de 5 hacia ti
+            local a = anguloAlJugador(e)
+            for k = -2, 2 do dispararEnemigo(e, a + k * 0.2, 55 + dif * 2) end
+            e.recarga = 1.8
+        elseif e.ataque == 2 then    -- corona de 10 balas lentas
+            for k = 0, 9 do dispararEnemigo(e, k * math.pi / 5 + e.t, 40) end
+            e.recarga = 2.2
+        else                         -- rayo de los ojos: 2 balas rapidas
+            local a = anguloAlJugador(e)
+            dispararEnemigo(e, a - 0.05, 85); dispararEnemigo(e, a + 0.05, 85)
+            e.recarga = 1.4
+        end
+    end
+    e.hangar = e.hangar - dtm
+    if e.hangar <= 0 then
+        e.hangar = 7
+        if #enemigos < 30 then
+            for k = -1, 1, 2 do crearEnemigo("invasor"); local m = enemigos[#enemigos]; m.x, m.y = e.x + k * 16, e.y end
+        end
+    end
+end
+function K.DIBUJO.reyfin(e)
+    if e.entrando then color(C.morado, 0.25 + 0.15 * math.sin(tiempo * 10)); love.graphics.circle("fill", e.x, e.y, 20, 20) end
+    V3.dibujarRey(e.x, e.y + 3, 1, K.destelloE(e))
+end
+K.SIN_LIMITE.reyfin = true
+
+-- que enemigo nuevo sale (fuera del Doomsday): RELAMPAGO desde la oleada 3 o el planeta 4
+function V3.tipoExtra()
+    if not run then return nil end
+    if (run.modo == "infinito" and (run.tier or 1) >= 3) or (run.modo == "niveles" and dificultad() >= 4) then
+        if rnd() < 0.07 then return "relampago" end
+    end
+    return nil
+end
+
+-- ------------------------------------------------------------------ (3.0) objetos nuevos
+function V3.recoger(o)
+    if o.tipo == "Q" then   -- (3.0) DOOMSITA
+        sonar(SFX.objeto)
+        save.cuenta.doomsita = (save.cuenta.doomsita or 0) + 1
+        flotante("+1 DOOMSITA", o.x - 20, o.y - 6, C.rosa)
+        return true
+    elseif o.tipo == "Y" then
+        sonar(SFX.xp)
+        run.oroCombo = (run.oroCombo or 0) + 3
+        run.puntos = run.puntos + 100
+        run.v3oroJuntado = (run.v3oroJuntado or 0) + 3
+        return true
+    elseif o.tipo == "N" then
+        sonar(SFX.bomba)
+        local _, dano = stats()
+        K.onda(j.x, j.y, 60, C.rosa, 0.5); K.onda(j.x, j.y, 35, C.blanco, 0.3)
+        for _, e in ipairs(enemigos) do
+            if not e.muerto and (e.x - j.x) ^ 2 + (e.y - j.y) ^ 2 < 3600 then danar(e, dano * 8) end
+        end
+        for _, b in ipairs(balasEnemigas) do
+            if (b.x - j.x) ^ 2 + (b.y - j.y) ^ 2 < 3600 then b.muerto = true end
+        end
+        temblor = math.max(temblor, 0.25)
+        flotante("NOVA!", o.x - 8, o.y - 6, C.rosa)
+        return true
+    elseif o.tipo == "D" then
+        sonar(SFX.objeto)
+        j.dobleP = K.dur(12)
+        flotante("PUNTOS X2", o.x - 16, o.y - 6, C.amarillo)
+        return true
+    end
+    return false
+end
+function V3.dibujarMoneda(o)
+    local x, y = math.floor(o.x), math.floor(o.y + 0.5)
+    if o.tipo == "Q" then V3.dibujarDoomsita(x, y, o.t); return end
+    local w = math.abs(math.cos(o.t * 6)) * 3 + 0.5   -- gira
+    color(K.BORDE); love.graphics.ellipse("fill", x, y, w + 1, 4)
+    color(C.amarillo); love.graphics.ellipse("fill", x, y, w, 3)
+    color(C.naranja); love.graphics.rectangle("fill", x, y - 1, 1, 2)
+    if math.floor(o.t * 5) % 3 == 0 then love.graphics.setColor(1, 1, 1, 1); love.graphics.rectangle("fill", x - 1, y - 2, 1, 1) end
+end
+
+-- (3.0) cristal DOOMSITA: rojo y morado, brilla
+function V3.dibujarDoomsita(x, y, t)
+    local b = 0.5 + 0.5 * math.sin((t or 0) * 8)
+    love.graphics.setColor(0.8, 0.2, 0.9, 0.25 + 0.2 * b); love.graphics.circle("fill", x, y, 5, 10)
+    color(K.BORDE); love.graphics.polygon("fill", x, y - 5, x + 4, y, x, y + 5, x - 4, y)
+    love.graphics.setColor(0.6, 0.15, 0.85); love.graphics.polygon("fill", x, y - 4, x + 3, y, x, y + 4, x - 3, y)
+    love.graphics.setColor(0.95, 0.15, 0.25); love.graphics.polygon("fill", x, y - 4, x + 3, y, x, y)
+    love.graphics.setColor(1, 1, 1, 0.5 + 0.5 * b); love.graphics.rectangle("fill", x - 1, y - 2, 1, 1)
+end
+function V3.precioDS(it, y)
+    local s = (save.cuenta.doomsita or 0) .. "/" .. it.precio
+    local cx = 192 - textoAncho(s, 1)
+    V3.dibujarDoomsita(cx - 5, y + 4, tiempo)
+    texto(s, cx, y + 2, 1, ((save.cuenta.doomsita or 0) >= it.precio) and C.rosa or C.rojo)
+    texto("DOOMSITA", 192 - textoAncho("DOOMSITA", 1), y + 9, 1, C.morado)
+end
+-- la tienda: la nave HORIZONTE se vende por DOOMSITA
+V3.listaBase = K.listaTienda
+function K.listaTienda()
+    local l = V3.listaBase()
+    if l ~= V3.listaHecha then
+        V3.listaHecha = l
+        if not save.tiene.nave.horizonte then l[#l + 1] = {nave = "horizonte", precio = V3.PRECIO_DS, ds = true} end
+    end
+    return l
+end
+V3.puedeBase = K.puedeComprar
+function K.puedeComprar(it)
+    if it and it.ds then return (save.cuenta.doomsita or 0) >= it.precio and not save.tiene.nave[it.nave] end
+    return V3.puedeBase(it)
+end
+V3.comprarBase = K.comprarItem
+function K.comprarItem(it)
+    if it and it.ds then
+        if (save.cuenta.doomsita or 0) < it.precio or save.tiene.nave[it.nave] then sonar(SFX.golpe); return end
+        save.cuenta.doomsita = save.cuenta.doomsita - it.precio
+        save.tiene.nave[it.nave] = true
+        guardar()
+        sonar(SFX.cofre)
+        K.compra = {nave = it.nave}
+        return
+    end
+    return V3.comprarBase(it)
+end
+-- (3.0) ESCENAS DE CINE: barras negras, el REY DEL FIN hablando y la pantalla que tiembla
+V3.cine = {t = 0, dur = 1, l1 = "", l2 = ""}
+function V3.escena(l1, l2, dur)
+    local c = V3.cine
+    c.l1, c.l2, c.dur, c.t = l1, l2, dur, dur
+    temblor = math.max(temblor, 0.35)
+end
+function V3.actualizarCine(dt)
+    local c = V3.cine
+    if c.t <= 0 then return end
+    c.t = c.t - dt
+    if math.floor(c.t * 2) ~= math.floor((c.t + dt) * 2) then temblor = math.max(temblor, 0.12) end
+end
+function V3.barrasCine(k)
+    local h = math.floor(26 * k)
+    love.graphics.setColor(0, 0, 0, 1)
+    love.graphics.rectangle("fill", 0, 0, W, h); love.graphics.rectangle("fill", 0, H - h - 14, W, h + 14)
+end
+function V3.dibujarCine()
+    local c = V3.cine
+    if c.t <= 0 then return end
+    local k = math.min(1, (c.dur - c.t) * 4, c.t * 4)
+    V3.barrasCine(k)
+    if k < 0.9 then return end
+    texto("EL REY DEL FIN:", 4, 9, 1, C.azul)
+    V3.dibujarRey(22, H - 18, 1, false, 1)
+    local t2 = (textoAncho(c.l1, 2) <= W - 46 and textoAncho(c.l2, 2) <= W - 46) and 2 or 1
+    texto(c.l1, 42, H - 36, t2, C.blanco)
+    texto(c.l2, 42, H - 36 + 7 * t2, t2, C.amarillo)
+end
+
+-- puntos extra: talento FAMA y objeto PUNTOS X2; y la NAVE NODRIZA derribada
+function V3.alMorir(e)
+    local extra = K.bono("fama") + (((j.dobleP or 0) > 0) and 1 or 0)
+    if extra > 0 then run.puntos = run.puntos + math.floor(e.puntos * extra) end
+    if e.dd and rnd() < 0.35 then soltarObjeto(e.x, e.y, "Q") end   -- (3.0) los del DOOMSDAY sueltan DOOMSITA
+    if e.tipo == "nodriza" then
+        explotar(e.x, e.y, 70, {C.morado, C.rosa, C.blanco, C.naranja})
+        K.onda(e.x, e.y, 60, C.morado, 0.7); K.onda(e.x, e.y, 35, C.blanco, 0.45)
+        temblor = 0.6
+        for i = 1, 6 do soltarObjeto(e.x + rnd(-15, 15), e.y + rnd(-4, 4), (i <= 2) and "P" or "G") end
+        for i = 1, 4 do soltarObjeto(e.x + rnd(-15, 15), e.y + rnd(-4, 4), "Q") end   -- (3.0) DOOMSITA
+        save.cuenta.nodrizas = (save.cuenta.nodrizas or 0) + 1
+        if run.dd then run.dd.nodrizaVencida = true end
+        aviso("NODRIZA DERRIBADA!", "+" .. V3.DD_PREMIO_NODRIZA .. " ORO AL SOBREVIVIR", 2.5)
+    elseif e.tipo == "reyfin" then
+        -- (3.0) DERROTASTE AL REY DEL FIN: premio todavia mas grande
+        explotar(e.x, e.y, 90, {C.amarillo, C.rojo, C.morado, C.blanco})
+        K.onda(e.x, e.y, 90, C.amarillo, 0.8); K.onda(e.x, e.y, 50, C.rojo, 0.5)
+        temblor = 0.8
+        K.borrarBalasE()
+        for i = 1, 8 do soltarObjeto(e.x + rnd(-20, 20), e.y + rnd(-5, 5), (i <= 3) and "P" or "G") end
+        soltarObjeto(e.x, e.y, "V")
+        for i = 1, 8 do soltarObjeto(e.x + rnd(-20, 20), e.y + rnd(-6, 6), "Q") end   -- (3.0) DOOMSITA
+        V3.escena("NOOO... ME VENCISTE!", "VOLVERE ALGUN DIA!", 3.5)        run.oroCombo = (run.oroCombo or 0) + V3.REY_ORO
+        save.llaves = save.llaves + V3.REY_LLAVES
+        save.cuenta.reyes = (save.cuenta.reyes or 0) + 1
+        sonar(SFX.cofre)
+        if run.dd then run.dd.fase, run.dd.t, run.dd.reyVencido = "fin2", 5, true end
+        guardar()
+    end
+end
+
+-- ------------------------------------------------------------------ (3.0) DOOMSDAY
+function V3.enDoomsday() return run and run.dd and (run.dd.fase == "aviso" or run.dd.fase == "activo" or run.dd.fase == "rey") end
+function V3.pausaOleadas() return run and run.dd and run.dd.fase ~= nil end   -- tambien 5 seg de descanso al final
+
+function V3.forzarDoomsday()
+    if not run or (run.dd and run.dd.fase) then return end
+    run.ddHecho = true
+    run.dd = {fase = "aviso", t = V3.DD_AVISO, sirena = 0, hx = W / 2, hy = 60, R = 1, spawn = 1.5, total = 0, nodriza = nil}
+    K.borrarBalasE()
+    temblor = 0.4
+    for _, p in ipairs(V3.part or {}) do p.r = 10 + rnd() * 60 end
+end
+
+-- se revisa cada 15 seg: el DOOMSDAY es raro (una vez por partida como mucho)
+function V3.revisarDoomsday(dt)
+    if run.ddHecho or jefeActivo or (run.nivelListo or 0) > 0 then return end
+    run.ddRevisa = (run.ddRevisa or 15) - dt
+    if run.ddRevisa > 0 then return end
+    run.ddRevisa = 15
+    if run.modo == "infinito" then
+        if run.t >= 90 and rnd() < 0.2 then V3.forzarDoomsday() end
+    elseif run.nivel >= 3 and run.t >= 60 and rnd() < 0.1 then
+        V3.forzarDoomsday()
+    end
+end
+
+function V3.actualizarDoomsday(dt)
+    local d = run.dd
+    if not d or not d.fase then return end
+    if d.fase == "aviso" then
+        d.t = d.t - dt
+        d.sirena = d.sirena - dt
+        if d.sirena <= 0 then d.sirena = 1; sonar(SFX.sirena) end
+        temblor = math.max(temblor, 0.08)
+        run.aviso = nil   -- (3.0) que ningun otro letrero tape el aviso
+        d.R = math.min(9, d.R + dt * 2)
+        if d.t <= 0 then
+            d.fase, d.t = "activo", V3.DD_DURACION
+            aviso("SOBREVIVE " .. V3.DD_DURACION .. " SEGUNDOS", "NO TE ACERQUES AL AGUJERO NEGRO", 2.5)
+            sonar(SFX.jefe)
+        end
+        return
+    end
+    if d.fase == "fin" then
+        d.t = d.t - dt
+        if d.t <= 0 then
+            d.fase, d.t = "rey", V3.REY_TIEMPO   -- (3.0) ahora pelea el REY DEL FIN
+            V3.escena("NADIE ESCAPA DEL", "REY DEL FIN!", 3)
+        end
+        return
+    end
+    if d.fase == "rey" then
+        d.t = d.t - dt
+        if d.t <= 0 and d.rey and not d.rey.muerto then
+            d.rey.huye = true
+            d.fase = nil
+            K.borrarBalasE()
+            V3.escena("ME VOY... POR AHORA!", "NOS VEREMOS OTRA VEZ!", 3)
+        end
+        return
+    end
+    if d.fase == "fin2" then
+        d.t = d.t - dt
+        if d.t <= 0 then d.fase = nil end
+        return
+    end
+    -- activo
+    d.t = d.t - dt
+    local trans = V3.DD_DURACION - d.t
+    d.R = math.min(11, 9 + trans * 0.05)
+    d.hx = W / 2 + math.sin(trans * 0.35) * 60
+    d.hy = 58 + math.sin(trans * 0.6) * 8
+    -- el agujero negro jala la nave (se puede escapar moviendote)
+    local dx, dy = d.hx - j.x, d.hy - j.y
+    local dist = math.sqrt(dx * dx + dy * dy)
+    if dist > 0.5 then
+        local fuerza = math.min(55, 2600 / (dist + 10))
+        if (j.dashT or 0) > 0 then fuerza = fuerza * 0.3 end   -- con el IMPULSO casi no te jala
+        j.x = math.max(5, math.min(W - 5, j.x + dx / dist * fuerza * dt))
+        j.y = math.max(22, math.min(H - 8, j.y + dy / dist * fuerza * dt))
+    end
+    if dist < d.R + 3 then
+        K.perderVida()
+        j.y = math.min(H - 8, j.y + 35)
+    end
+    -- sacudida suave de vez en cuando
+    d.pulso = (d.pulso or 3) - dt
+    if d.pulso <= 0 then d.pulso = 4 + rnd() * 2; temblor = math.max(temblor, 0.15) end
+    -- ejercito de invasores
+    d.spawn = d.spawn - dt
+    if d.spawn <= 0 then
+        d.spawn = math.max(0.65, 1.2 - trans * 0.012)
+        if #enemigos < 40 then
+            local r = rnd()
+            crearEnemigo((r < 0.6) and "invasor" or ((r < 0.8) and "zigzag" or "kamikaze"))
+            enemigos[#enemigos].dd = true
+        end
+    end
+    -- la NAVE NODRIZA llega a los 12 segundos
+    if trans >= 12 and not d.nodriza then
+        crearEnemigo("nodriza")
+        d.nodriza = enemigos[#enemigos]
+        aviso("NAVE NODRIZA!", "DERRIBALA PARA UN PREMIO EXTRA", 2.5)
+        sonar(SFX.jefe)
+        temblor = 0.4
+    end
+    if d.t <= 0 then V3.ganarDoomsday() end
+end
+
+function V3.ganarDoomsday()
+    local d = run.dd
+    d.fase, d.t = "fin", 5
+    -- el agujero se cierra y se lleva a los invasores
+    K.onda(d.hx, d.hy, 120, C.morado, 0.8); K.onda(d.hx, d.hy, 70, C.blanco, 0.5)
+    temblor = 0.7
+    sonar(SFX.bomba)
+    K.borrarBalasE()
+    for _, e in ipairs(enemigos) do
+        if e.dd and not e.muerto then
+            explotar(e.x, e.y, 6, {C.morado, C.blanco})
+            run.puntos = run.puntos + e.puntos
+            e.muerto = true
+        end
+    end
+    if d.nodriza and not d.nodriza.muerto then
+        d.nodriza.huye = true
+        d.nodrizaEscapo = true
+    end
+    -- premio
+    local oro = V3.DD_PREMIO_ORO + (d.nodrizaVencida and V3.DD_PREMIO_NODRIZA or 0)
+    run.oroCombo = (run.oroCombo or 0) + oro
+    run.puntos = run.puntos + 25000
+    save.llaves = save.llaves + V3.DD_PREMIO_LLAVES
+    save.cuenta.doomsday = (save.cuenta.doomsday or 0) + 1
+    d.oro = oro
+    --[[ (antes: la nave HORIZONTE salia gratis la primera vez)
+    if not save.tiene.nave.horizonte then
+        save.tiene.nave.horizonte = true
+        d.naveNueva = true
+    end
+    ]]
+    save.cuenta.doomsita = (save.cuenta.doomsita or 0) + 5   -- (3.0) +5 DOOMSITA por sobrevivir
+    run.ddGanado = true
+    run.aviso = nil   -- (3.0) que no tape el letrero del premio
+    guardar()
+    sonar(SFX.cofre)
+    revisarLogros()
+    -- (3.0) y al final baja EL REY DEL FIN como jefe final
+    crearEnemigo("reyfin")
+    d.rey = enemigos[#enemigos]
+end
+
+-- (3.0) LLUVIA DE ORO: de vez en cuando caen monedas por 8 segundos
+function V3.lluviaOro(dt)
+    run.v3oroT = (run.v3oroT or (70 + rnd() * 40)) - dt
+    if run.v3oroT <= 0 and (run.v3lluvia or 0) <= 0 then
+        run.v3oroT = 80 + rnd() * 40
+        if not jefeActivo and not V3.pausaOleadas() then
+            run.v3lluvia, run.v3sig, run.v3oroJuntado = 8, 0, 0
+            aviso("LLUVIA DE ORO!", "ATRAPA LAS MONEDAS", 2)
+        end
+    end
+    if (run.v3lluvia or 0) > 0 then
+        run.v3lluvia = run.v3lluvia - dt
+        run.v3sig = run.v3sig - dt
+        if run.v3sig <= 0 then
+            run.v3sig = 0.22
+            objetos[#objetos + 1] = {x = 8 + rnd() * (W - 16), y = -4, w = 7, h = 7, vy = 38, tipo = "Y", t = rnd()}
+        end
+        if run.v3lluvia <= 0 and (run.v3oroJuntado or 0) > 0 then
+            aviso("LLUVIA DE ORO", "+" .. run.v3oroJuntado .. " ORO", 2)
+        end
+    end
+end
+
+-- (3.0) nave HORIZONTE: cada 7 seg crea un mini agujero negro delante que jala y dana enemigos y borra balas
+function V3.horizonte(dt)
+    if j.nave ~= "horizonte" then return end
+    j.v3hT = (j.v3hT or 3) - dt
+    if j.v3hT <= 0 then
+        j.v3hT = 7
+        V3.mini = V3.mini or {}
+        V3.mini.x, V3.mini.y, V3.mini.t = j.x, math.max(32, j.y - 60), 3
+        sonar(SFX.laser)
+    end
+    local m = V3.mini
+    if not m or m.t <= 0 then return end
+    m.t = m.t - dt
+    local _, dano = stats()
+    for _, e in ipairs(enemigos) do
+        if not e.muerto then
+            local dx, dy = m.x - e.x, m.y - e.y
+            local d2 = dx * dx + dy * dy
+            if d2 < 24 * 24 then
+                danar(e, dano * 3 * dt)
+                if e ~= jefeActivo and e.tipo ~= "nodriza" and d2 > 4 then
+                    local dd = math.sqrt(d2)
+                    e.x, e.y = e.x + dx / dd * 30 * dt, e.y + dy / dd * 30 * dt
+                end
+            end
+        end
+    end
+    for _, b in ipairs(balasEnemigas) do
+        if (b.x - m.x) ^ 2 + (b.y - m.y) ^ 2 < 24 * 24 then b.muerto = true end
+    end
+end
+
+-- (3.0) mejora ANILLO ESTELAR: un anillo de balas alrededor de la nave cada 6, 5, 4 o 3 seg
+function V3.anillo(dt)
+    local n = j.m.anillo3 or 0
+    if n <= 0 then return end
+    j.v3aT = (j.v3aT or 0) + dt
+    if j.v3aT < 7 - n then return end
+    j.v3aT = 0
+    local _, dano = stats()
+    local cuantas = 6 + 2 * n
+    for k = 1, cuantas do
+        local a = k / cuantas * math.pi * 2
+        local b = nuevaBala(j.x, j.y, math.cos(a) * 150, math.sin(a) * 150, dano)
+        b.col = C.rosa
+    end
+    K.onda(j.x, j.y, 16, C.rosa, 0.3)
+end
+
+-- se llama en cada cuadro de la partida (desde actualizarPartida)
+function V3.actualizar(dt)
+    if (j.dobleP or 0) > 0 then j.dobleP = math.max(0, j.dobleP - dt) end
+    V3.revisarDoomsday(dt)
+    V3.actualizarDoomsday(dt)
+    V3.actualizarCine(dt)
+    V3.lluviaOro(dt)
+    V3.horizonte(dt)
+    V3.anillo(dt)
+    -- chispas que caen en espiral al agujero (sin crear tablas)
+    local d = run.dd
+    if d and (d.fase == "aviso" or d.fase == "activo") and V3.part then
+        for _, p in ipairs(V3.part) do
+            p.a = p.a + p.v * dt * (1 + 20 / (p.r + 5))
+            p.r = p.r - (12 + 120 / (p.r + 5)) * dt
+            if p.r < d.R then p.r = 45 + rnd() * 30; p.a = rnd() * 6.28 end
+        end
+    end
+end
+
+-- ------------------------------------------------------------------ (3.0) dibujo
+-- debajo de los enemigos: el agujero negro y el mini agujero de HORIZONTE
+function V3.dibujarFondo()
+    local m = V3.mini
+    if m and m.t > 0 and j and j.nave == "horizonte" then
+        color(C.morado, 0.15); love.graphics.circle("fill", m.x, m.y, 24, 20)
+        color(C.morado, 0.6); love.graphics.circle("line", m.x, m.y, 8 + math.sin(tiempo * 12) * 2, 14)
+        love.graphics.setColor(0, 0, 0, 1); love.graphics.circle("fill", m.x, m.y, 5, 12)
+    end
+    local d = run.dd
+    if not d or (d.fase ~= "aviso" and d.fase ~= "activo") then return end   -- (3.0) el agujero se cierra al acabar la cuenta
+    local x, y, R = d.hx, d.hy, d.R
+    color(C.morado, 0.10); love.graphics.circle("fill", x, y, R * 4, 24)
+    color(C.morado, 0.16); love.graphics.circle("fill", x, y, R * 2.4, 20)
+    -- chispas
+    for _, p in ipairs(V3.part) do
+        color(p.c, 0.9)
+        love.graphics.rectangle("fill", math.floor(x + math.cos(p.a) * p.r), math.floor(y + math.sin(p.a) * p.r * 0.5), 1, 1)
+    end
+    -- disco que gira
+    love.graphics.push()
+    love.graphics.translate(x, y)
+    love.graphics.rotate(tiempo * 0.8)
+    color(C.naranja, 0.8); love.graphics.ellipse("line", 0, 0, R * 2.2, R * 0.9, 20)
+    love.graphics.rotate(-tiempo * 1.7)
+    color(C.rosa, 0.6); love.graphics.ellipse("line", 0, 0, R * 1.7, R * 0.6, 18)
+    love.graphics.pop()
+    love.graphics.setColor(0, 0, 0, 1); love.graphics.circle("fill", x, y, R, 18)
+    color(C.morado); love.graphics.circle("line", x, y, R + 0.5, 18)
+end
+
+-- encima de todo (antes del HUD): la pantalla roja
+function V3.dibujarEncima()
+    local d = run.dd
+    if not d or not d.fase then return end
+    if d.fase == "aviso" then
+        if math.floor(tiempo * 6) % 2 == 0 then love.graphics.setColor(1, 0.05, 0.05, 0.28); love.graphics.rectangle("fill", 0, 0, W, H) end
+    elseif d.fase == "activo" then
+        local a = 0.35 + 0.25 * math.sin(tiempo * 5)
+        love.graphics.setColor(1, 0.1, 0.1, a)
+        love.graphics.rectangle("fill", 0, 0, W, 2); love.graphics.rectangle("fill", 0, H - 4, W, 2)
+        love.graphics.rectangle("fill", 0, 0, 2, H); love.graphics.rectangle("fill", W - 2, 0, 2, H)
+        if d.t < 5 and math.floor(tiempo * 4) % 2 == 0 then love.graphics.setColor(1, 0.1, 0.1, 0.10); love.graphics.rectangle("fill", 0, 0, W, H) end
+    end
+end
+
+-- despues del HUD: letrero, cuenta regresiva, vida de la NODRIZA y premio
+V3.cd = {}
+function V3.dibujarHUD()
+    local d = run.dd
+    V3.hablando = false
+    if not d or not d.fase or estado == "gameover" then V3.dibujarCine(); return end
+    if d.fase == "aviso" and d.t > 2 then
+        V3.hablando = true
+        -- (3.0) escena de cine: aparece EL REY DEL FIN grande: "HA LLEGADO EL DOOMSDAY"
+        local a = math.min(1, (V3.DD_AVISO - d.t) * 2)
+        V3.barrasCine(math.min(1, (V3.DD_AVISO - d.t) * 4))
+        V3.dibujarRey(W / 2, 80 + math.sin(tiempo * 2) * 2, 2.3, false, a)
+        local t2 = (textoAncho("HA LLEGADO EL DOOMSDAY", 2) > W - 6) and 1 or 2
+        textoCentro("HA LLEGADO EL DOOMSDAY", 125, t2, K.BORDE, a)
+        textoCentro("HA LLEGADO EL DOOMSDAY", 124, t2, (math.floor(tiempo * 6) % 2 == 0) and C.rojo or C.amarillo, a)
+        textoCentro("EL REY DEL FIN", 9, 1, C.azul, a)
+    elseif d.fase == "aviso" then
+        local t1 = (textoAncho("!! DOOMSDAY !!", 3) > W - 6) and 2 or 3
+        textoCentro("!! DOOMSDAY !!", 65, t1, K.BORDE)
+        textoCentro("!! DOOMSDAY !!", 64, t1, (math.floor(tiempo * 8) % 2 == 0) and C.rojo or C.amarillo)
+        textoCentro("UN AGUJERO NEGRO SE ACERCA", 92, 1, C.blanco)
+        local n = math.ceil(d.t)
+        if V3.cd.a ~= n then V3.cd.a = n; V3.cd.as = "EMPIEZA EN " .. n end
+        textoCentro(V3.cd.as, 104, 1, C.naranja)
+    elseif d.fase == "activo" then
+        local n = math.max(0, math.ceil(d.t))
+        if V3.cd.n ~= n then V3.cd.n = n; V3.cd.s = string.format("%d:%02d", math.floor(n / 60), n % 60) end
+        local yy = jefeActivo and 27 or 21   -- debajo de la barra de un jefe
+        texto("DOOMSDAY", 72, yy, 1, (math.floor(tiempo * 4) % 2 == 0) and C.rojo or C.naranja)
+        local col = (n <= 10 and math.floor(tiempo * 6) % 2 == 0) and C.blanco or C.rojo
+        texto(V3.cd.s, 116, yy, 1, col)
+        local e = d.nodriza
+        if e and not e.muerto and not e.entrando and not e.huye then
+            color(K.BORDE); love.graphics.rectangle("fill", 49, 29, W - 98, 4)
+            color(C.oscuro); love.graphics.rectangle("fill", 50, 30, W - 100, 2)
+            color(e.golpe > 0 and C.blanco or C.morado)
+            love.graphics.rectangle("fill", 50, 30, (W - 100) * math.max(0, e.vida) / e.vidaMax, 2)
+        end
+    elseif d.fase == "fin" then
+        local a = math.min(1, d.t)
+        color(C.fondo, 0.75 * a); love.graphics.rectangle("fill", 10, 104, W - 20, 42)
+        textoCentro("SOBREVIVISTE AL DOOMSDAY", 108, 1, ARCOIRIS[math.floor(tiempo * 8) % 6 + 1], a)
+        if not V3.cd.ps or V3.cd.po ~= d.oro then V3.cd.po = d.oro; V3.cd.ps = "+" .. d.oro .. " ORO  +" .. V3.DD_PREMIO_LLAVES .. " LLAVES  +25000" end
+        textoCentro(V3.cd.ps, 120, 1, C.amarillo, a)
+        textoCentro(d.nodrizaVencida and "NODRIZA DERRIBADA!" or (d.nodrizaEscapo and "LA NODRIZA ESCAPO" or ""), 130, 1, C.morado, a)
+        -- if d.naveNueva then textoCentro("NAVE NUEVA: HORIZONTE!", 140, 1, C.cian, a) end   (antes)
+        textoCentro("+5 DOOMSITA", 140, 1, C.rosa, a)   -- (3.0)
+        textoCentro("CUIDADO: BAJA EL REY DEL FIN!", 96, 1, (math.floor(tiempo * 4) % 2 == 0) and C.rojo or C.amarillo, a)
+    elseif d.fase == "rey" then
+        local e = d.rey
+        if e and not e.muerto and not e.huye then
+            texto("REY DEL FIN", 40, 20, 1, C.amarillo)
+            local n = math.max(0, math.ceil(d.t))
+            if V3.cd.r ~= n then V3.cd.r = n; V3.cd.rs = tostring(n) end
+            texto(V3.cd.rs, 160 - textoAncho(V3.cd.rs, 1), 20, 1, C.gris)
+            color(K.BORDE); love.graphics.rectangle("fill", 39, 27, W - 78, 5)
+            color(C.oscuro); love.graphics.rectangle("fill", 40, 28, W - 80, 3)
+            color(e.golpe > 0 and C.blanco or C.morado)
+            love.graphics.rectangle("fill", 40, 28, (W - 80) * math.max(0, e.vida) / e.vidaMax, 3)
+        end
+    elseif d.fase == "fin2" then
+        local a = math.min(1, d.t)
+        color(C.fondo, 0.8 * a); love.graphics.rectangle("fill", 8, 100, W - 16, 34)
+        textoCentro("DERROTASTE AL REY DEL FIN", 104, 1, ARCOIRIS[math.floor(tiempo * 8) % 6 + 1], a)
+        if not V3.cd.rp then V3.cd.rp = "+" .. V3.REY_ORO .. " ORO  +" .. V3.REY_LLAVES .. " LLAVES  +50000" end
+        textoCentro(V3.cd.rp, 116, 1, C.amarillo, a)
+        textoCentro("ERES UN HEROE DE LA GALAXIA!", 126, 1, C.cian, a)
+    end
+    V3.dibujarCine()   -- (3.0) escena de cine encima de todo
+end
+
+-- =====================================================================
+-- (3.0) MAS COSAS (segunda ronda de la 3.0): mini jefe CAZADOR, objeto SUPER IMAN, nave GUARDIAN,
+-- ESTELA del motor, ESTRELLAS FUGACES y 3 logros. Tambien capsulas dibujadas una sola vez (mas rapido).
+-- =====================================================================
+OBJ.U = {col = C.amarillo, nombre = "SUPER IMAN"}
+K.PROB_OBJ[#K.PROB_OBJ + 1] = {"U", 0.008}
+K.ESTADOS_HUD[#K.ESTADOS_HUD + 1] = {"ultraIman", "IMAN", C.amarillo}
+DEF.cazador = {w = 15, h = 9, vida = 1, puntos = 8000, vel = 30, xp = 12}
+K.SIN_LIMITE.cazador = true
+NAVES.guardian = {nombre = "GUARDIAN", desc = "ONDA QUE TE PROTEGE CADA 8 SEG", vel = 92, vidas = 3, dano = 0.95, multi = 1}
+ORDEN.nave[#ORDEN.nave + 1] = "guardian"
+K.PRECIO_NAVE.guardian = 12000
+LOGROS[#LOGROS + 1] = {id = "cazador1", nombre = "CAZA CAZADORES",  premio = 800, cond = function(c) return (c.cazadores or 0) >= 1 end}
+LOGROS[#LOGROS + 1] = {id = "cazador5", nombre = "CAZADOR EXPERTO", llaves = 4,   cond = function(c) return (c.cazadores or 0) >= 5 end}
+LOGROS[#LOGROS + 1] = {id = "iman10",   nombre = "SUPER IMAN X10",  premio = 500, cond = function(c) return (c.superIman or 0) >= 10 end}
+-- particulas con tope fijo (se reusan, no se crean tablas al jugar)
+V3.ESTELA, V3.FUGAZ = {}, {}
+for i = 1, 20 do V3.ESTELA[i] = {t = 0, x = 0, y = 0} end
+for i = 1, 3 do V3.FUGAZ[i] = {t = 0, x = 0, y = 0, vx = 0, vy = 0} end
+V3.estelaSig, V3.fugazSig = 0, 3
+
+V3.baseCargar2 = K.cargarNuevo
+function K.cargarNuevo()
+    V3.baseCargar2()
+    SPR.cazador = crearSprite({"......rwr......", ".....rRwRr.....", "r...rRRwRRr...r", "Rr.rRRcccRRr.rR", "RRrRRcwwwcRRrRR",
+                               ".RRRRRcccRRRRR.", "..RRMRRRRRMRR..", "...M.R...R.M...", "......o.o......"})
+    SPR.guardian = crearSprite({".....c.....", "....cwc....", "..c.cwc.c..", ".cc.cMc.cc.", "ccwccMccwcc",
+                                "cMcccMcccMc", ".M.ccccc.M.", "...c.M.c...", "....o.o...."})
+    V3.hacerCapsulas()
+end
+-- OPTIMIZACION: cada capsula se dibuja una sola vez en una imagen chiquita (antes: 5 figuras y una letra cada cuadro)
+function V3.hacerCapsulas()
+    local lg = love.graphics
+    V3.capImg = {}
+    for tipo, ob in pairs(OBJ) do
+        local cv = lg.newCanvas(13, 13)
+        cv:setFilter("nearest", "nearest")
+        lg.push("all")
+        lg.setCanvas(cv)
+        lg.clear(0, 0, 0, 0)
+        lg.origin()
+        color(K.BORDE); lg.rectangle("fill", 0, 0, 13, 13, 2, 2)
+        K.colorF(ob.col, 0.45); lg.rectangle("fill", 1, 1, 11, 11, 2, 2)
+        color(ob.col); lg.rectangle("line", 1.5, 1.5, 10, 10, 2, 2)
+        color(C.blanco, 0.35); lg.rectangle("fill", 3, 2, 7, 1)
+        texto(tipo, 6.5 - textoAncho(tipo, 1) / 2, 4, 1, C.blanco)
+        lg.pop()
+        V3.capImg[tipo] = cv
+    end
+end
+function V3.dibujarCapsula(o, ob)
+    local ox, oy = math.floor(o.x), math.floor(o.y + math.sin(o.t * 5) + 0.5)
+    color(ob.col, 0.18 + 0.14 * math.sin(o.t * 10))
+    love.graphics.rectangle("fill", ox - 7, oy - 7, 15, 15, 3, 3)
+    love.graphics.setColor(1, 1, 1)
+    love.graphics.draw(V3.capImg[o.tipo], ox - 6, oy - 6)
+end
+
+-- SUPER IMAN: jala todo lo que hay en la pantalla por 8 segundos
+V3.recogerBase = V3.recoger
+function V3.recoger(o)
+    if o.tipo == "U" then
+        sonar(SFX.objeto)
+        j.ultraIman = K.dur(8)
+        flotante("SUPER IMAN", o.x - 20, o.y - 6, C.amarillo)
+        save.cuenta.superIman = (save.cuenta.superIman or 0) + 1
+        return true
+    end
+    return V3.recogerBase(o)
+end
+
+-- CAZADOR: mini jefe que se pasea, dispara de 3 en 3 y se lanza hacia ti (avisa con "!")
+function K.CREAR.cazador(e)
+    local nv = dificultad()
+    local vida = math.floor((50 + 35 * nv) * (1 + 0.3 * (nv - 1)) * fuerzaJugador() * 0.3)
+    e.vida, e.vidaMax, e.vidaIni = vida, vida, nil
+    e.x, e.y, e.t, e.entrando, e.recarga, e.dashT, e.modo = W / 2, -10, 0, true, 1.5, 4, 0
+end
+function K.MOV.cazador(e, dtm, dif)
+    if e.huye then e.y = e.y - 45 * dtm; e.lanzado = true; return end
+    if e.entrando then e.y = e.y + 35 * dtm; if e.y >= 28 then e.entrando = false end; return end
+    if e.t > 40 and e.modo == 0 then e.huye = true; return end
+    if e.modo == 3 then                 -- avisa antes de lanzarse
+        e.prep = e.prep - dtm
+        if e.prep <= 0 then e.modo = 1 end
+        return
+    elseif e.modo == 1 then             -- se lanza hacia ti
+        e.y = e.y + 120 * dtm
+        e.x = e.x + math.max(-60, math.min(60, (j.x - e.x) * 2)) * dtm
+        if e.y > H - 35 then e.modo = 2 end
+        return
+    elseif e.modo == 2 then             -- regresa arriba
+        e.y = e.y - 70 * dtm
+        if e.y <= 28 then e.modo = 0 end
+        return
+    end
+    local tx = W / 2 + math.sin(e.t * 1.1) * 70
+    e.x = e.x + (tx - e.x) * math.min(1, 3 * dtm)
+    e.recarga = e.recarga - dtm
+    if e.recarga <= 0 then
+        local a = anguloAlJugador(e)
+        for k = -1, 1 do dispararEnemigo(e, a + k * 0.18, 70 + dif * 2) end
+        e.recarga = 1.6
+    end
+    e.dashT = e.dashT - dtm
+    if e.dashT <= 0 then e.dashT, e.modo, e.prep = 5.5, 3, 0.6; sonar(SFX.golpe) end
+end
+function K.DIBUJO.cazador(e)
+    if e.modo == 3 and math.floor(tiempo * 10) % 2 == 0 then texto("!", e.x - 1, e.y - 13, 1, C.rojo) end
+    if math.floor(tiempo * 15) % 2 == 0 then color(C.naranja); love.graphics.rectangle("fill", e.x - 2, e.y + 5, 1, 2); love.graphics.rectangle("fill", e.x + 1, e.y + 5, 1, 2) end
+    dibujarSprite(SPR.cazador, e.x, e.y, K.destelloE(e))
+end
+function V3.forzarCazador()
+    crearEnemigo("cazador")
+    run.caz = enemigos[#enemigos]
+    aviso("!! CAZADOR !!", "UN MINI JEFE TE PERSIGUE", 2.5)
+    sonar(SFX.jefe)
+end
+function V3.revisarCazador(dt)
+    if jefeActivo or V3.pausaOleadas() or (run.nivelListo or 0) > 0 then return end
+    if run.caz and not run.caz.muerto then return end
+    run.cazT = (run.cazT or ((run.modo == "infinito") and 120 or 40)) - dt
+    if run.cazT > 0 then return end
+    run.cazT = 150
+    if run.modo ~= "infinito" and (run.nivel < 4 or run.cazHecho) then return end
+    run.cazHecho = true
+    V3.forzarCazador()
+end
+V3.alMorirBase = V3.alMorir
+function V3.alMorir(e)
+    V3.alMorirBase(e)
+    if e.tipo == "cazador" then
+        explotar(e.x, e.y, 40, {C.rojo, C.naranja, C.blanco})
+        K.onda(e.x, e.y, 40, C.naranja, 0.5)
+        temblor = 0.4
+        for i = 1, 5 do soltarObjeto(e.x + rnd(-12, 12), e.y + rnd(-4, 4), (i == 1) and "P" or "G") end
+        run.oroCombo = (run.oroCombo or 0) + 400
+        save.cuenta.cazadores = (save.cuenta.cazadores or 0) + 1
+        aviso("CAZADOR DERRIBADO!", "+400 ORO", 2)
+        revisarLogros()
+    end
+end
+
+-- nave GUARDIAN: cada 8 segundos suelta una onda que tumba balas y lastima a los enemigos cerca
+function V3.guardian(dt)
+    if j.nave ~= "guardian" then return end
+    run.v3gT = (run.v3gT or 8) - dt
+    if run.v3gT > 0 then return end
+    run.v3gT = 8
+    local _, dano = stats()
+    K.onda(j.x, j.y, 45, C.cian, 0.5)
+    for _, e in ipairs(enemigos) do
+        if not e.muerto and (e.x - j.x) ^ 2 + (e.y - j.y) ^ 2 < 2025 then danar(e, dano * 4) end
+    end
+    for _, b in ipairs(balasEnemigas) do
+        if (b.x - j.x) ^ 2 + (b.y - j.y) ^ 2 < 2025 then b.muerto = true end
+    end
+    sonar(SFX.bomba)
+end
+
+-- ESTELA del motor y ESTRELLAS FUGACES
+function V3.efectos(dt)
+    V3.estelaSig = V3.estelaSig - dt
+    if V3.estelaSig <= 0 then
+        V3.estelaSig = 0.035
+        for _, p in ipairs(V3.ESTELA) do
+            if p.t <= 0 then p.t, p.x, p.y = 0.35, j.x + rnd(-1.5, 1.5), j.y + 5; break end
+        end
+    end
+    for _, p in ipairs(V3.ESTELA) do
+        if p.t > 0 then p.t = p.t - dt; p.y = p.y + 35 * dt end
+    end
+    V3.fugazSig = V3.fugazSig - dt
+    if V3.fugazSig <= 0 then
+        V3.fugazSig = 4 + rnd() * 5
+        for _, p in ipairs(V3.FUGAZ) do
+            if p.t <= 0 then p.t, p.x, p.y, p.vx, p.vy = 1.2, rnd(20, W - 20), -5, rnd(-70, 70), 110; break end
+        end
+    end
+    for _, p in ipairs(V3.FUGAZ) do
+        if p.t > 0 then p.t = p.t - dt; p.x = p.x + p.vx * dt; p.y = p.y + p.vy * dt end
+    end
+end
+
+V3.actualizarBase = V3.actualizar
+function V3.actualizar(dt)
+    V3.actualizarBase(dt)
+    if (j.ultraIman or 0) > 0 then j.ultraIman = math.max(0, j.ultraIman - dt) end
+    V3.revisarCazador(dt)
+    V3.guardian(dt)
+    V3.efectos(dt)
+end
+V3.fondoBase = V3.dibujarFondo
+function V3.dibujarFondo()
+    for _, p in ipairs(V3.FUGAZ) do
+        if p.t > 0 then
+            love.graphics.setColor(1, 1, 1, math.min(1, p.t))
+            love.graphics.line(p.x, p.y, p.x - p.vx * 0.07, p.y - p.vy * 0.07)
+        end
+    end
+    for _, p in ipairs(V3.ESTELA) do
+        if p.t > 0 then
+            local k = p.t / 0.35
+            love.graphics.setColor(1, 0.35 + 0.55 * k, 0.1, k)
+            local s = (k > 0.5) and 2 or 1
+            love.graphics.rectangle("fill", math.floor(p.x - s / 2), math.floor(p.y), s, s)
+        end
+    end
+    V3.fondoBase()
+end
+V3.hudBase = V3.dibujarHUD
+function V3.dibujarHUD()
+    local e = run.caz
+    if e and not e.muerto and not e.entrando and not e.huye and not jefeActivo and not (run.dd and run.dd.fase) then
+        color(K.BORDE); love.graphics.rectangle("fill", 39, 20, W - 78, 5)
+        color(C.oscuro); love.graphics.rectangle("fill", 40, 21, W - 80, 3)
+        color(e.golpe > 0 and C.blanco or C.naranja)
+        love.graphics.rectangle("fill", 40, 21, (W - 80) * math.max(0, e.vida) / e.vidaMax, 3)
+    end
+    V3.hudBase()
 end
 
 -- MaximotOS: MENU RAPIDO (SELECT en la consola, F1 en la PC): seguir, guardar, cargar, brillo, volumen, salir, apagar

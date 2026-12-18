@@ -14,6 +14,14 @@
 --     DRON AMIGO y ESTRELLA (L1/R1 eligen, X/Y usan), poderes TRIPLE y VELOZ
 --   * VERSION 2.0: ALAS (doble salto), GELATINA DORADA (lluvia de monedas),
 --     poder RELOJ (tiempo lento), GORROS en el taller y RACHA de capturas
+--   * VERSION 3.0 (3.0): evento DOOMSDAY "LA SUPER MUGRE" (tormenta de polvo +
+--     MONTANA DE BASURA gigante con cuenta regresiva), gorro DOOMSDAY, enemigo
+--     PELUSA, poderes MEGA ASPIRADORA y MONEDAS x2, mejora SUERTE, HORA DORADA,
+--     gorros VAQUERO y CASCO, pinturas MENTA y GALAXIA
+--     Y EL REY DEL FIN: escenas de cine, la basura se transforma en el jefe final
+--     (traje azul), cristales DOOMSITA y la corona REY DEL FIN en el taller.
+--     Mas: enemigo RATON TRAVIESO, poder LLUVIA DE MONEDAS, COFRE SORPRESA,
+--     gorro PIRATA y letreros flotantes que ya no se enciman.
 --
 -- Consola: cruceta/stick camina, A salta (abajo+A baja de la plataforma),
 --          B mantener = aspirar, soltar = disparar la bola,
@@ -65,6 +73,11 @@ Arte.GORROS = {
     {nombre = "HELICE",    precio = 150, spr = "helice"},
     {nombre = "MAGO",      precio = 200, spr = "mago"},
     {nombre = "CORONA",    precio = 400, spr = "coronaG"},
+    {nombre = "VAQUERO",   precio = 120, spr = "vaquero"},   -- (3.0)
+    {nombre = "CASCO",     precio = 150, spr = "casco"},     -- (3.0)
+    {nombre = "DOOMSDAY",  doom = true,  spr = "doomG"},     -- (3.0) solo se gana sobreviviendo al DOOMSDAY
+    {nombre = "REY DEL FIN", dsita = 8,  spr = "reyG"},      -- (3.0) se compra con 8 DOOMSITAS (exclusivo del evento)
+    {nombre = "PIRATA",    precio = 180, spr = "pirata"},    -- (3.0)
 }
 
 -- ------------------------------------------------------------------ fuente pixel 3x5 (la de los juegos Maximoto)
@@ -216,6 +229,9 @@ function cargarSonidos()
     SFX.salto2  = generar(0.16, function(t, p) return cuadrada(520 + 900 * p, t) * ((floor(p * 6) % 2 == 0) and 1 or 0.6) end, 0.07)
     SFX.dorada  = generar(0.6, function(t, p) return cuadrada(({1318, 1568, 1760, 2093, 1760, 2093})[min(6, floor(p * 6) + 1)], t) end, 0.07)
     SFX.reloj   = generar(0.5, function(t, p) return cuadrada((floor(p * 8) % 2 == 0) and 1046 or 784, t) * ((floor(p * 16) % 2 == 0) and 1 or 0) end, 0.07)
+    -- (3.0) sirena del DOOMSDAY (sube y baja) y premio grande
+    SFX.sirena  = generar(1.2, function(t, p) return cuadrada(520 + 380 * abs(sin(p * pi * 2)), t) end, 0.08)
+    SFX.premioDoom = generar(1.2, function(t, p) return cuadrada(({523, 659, 784, 1046, 784, 1046, 1318, 1568, 2093, 2093})[min(10, floor(p * 10) + 1)], t) end, 0.1)
 end
 
 local voces = {}
@@ -361,6 +377,10 @@ local ENEMIGOS = {
     escudito   = {nombre = "ESCUDITO",   vel = 22, peso = 1.2, puntos = 300},              -- con escudo: aspiralo por la espalda
     -- (2.0) GELATINA DORADA: sale a veces, huye de ti y no hace dano. Si la atrapas: lluvia de monedas
     dorada     = {nombre = "GELATINA DORADA", vel = 46, peso = 0.75, puntos = 1000},
+    -- (3.0) PELUSA: bolita de polvo facil de aspirar, suelta monedas extra (sale en el DOOMSDAY y en etapas 6-7)
+    pelusa     = {nombre = "PELUSA", vel = 30, peso = 0.6, puntos = 120},
+    -- (3.0) RATON TRAVIESO: corre muy rapido, pesa poquito y suelta 2 monedas (etapas 3 a 5)
+    raton      = {nombre = "RATON TRAVIESO", vel = 58, peso = 0.5, puntos = 180},
 }
 
 local DULCES = {
@@ -370,9 +390,12 @@ local DULCES = {
 
 -- (antes) local PODERES = {"turbo", "tanque", "escudo", "iman", "bomba", "corazon"}
 -- (antes) local PODERES = {"turbo", "tanque", "escudo", "iman", "bomba", "corazon", "triple", "veloz", "cohete"}
-local PODERES = {"turbo", "tanque", "escudo", "iman", "bomba", "corazon", "triple", "veloz", "cohete", "reloj"}   -- (2.0) RELOJ
-local NOMBRE_PODER = {turbo = "ASPIRADORA TURBO!", tanque = "TANQUE GRANDE!", escudo = "ESCUDO!", iman = "IMAN!", bomba = "+1 BOMBA", corazon = "+1 CORAZON",
-    triple = "BOLA TRIPLE!", veloz = "SUPER VELOZ!", cohete = "+1 COHETE", reloj = "TIEMPO LENTO!"}
+-- (antes) local PODERES = {"turbo", "tanque", "escudo", "iman", "bomba", "corazon", "triple", "veloz", "cohete", "reloj"}   -- (2.0) RELOJ
+-- (antes) local PODERES = {"turbo", "tanque", "escudo", "iman", "bomba", "corazon", "triple", "veloz", "cohete", "reloj", "mega", "doble"}   -- (3.0) MEGA y DOBLE
+local PODERES = {"turbo", "tanque", "escudo", "iman", "bomba", "corazon", "triple", "veloz", "cohete", "reloj", "mega", "doble", "lluvia"}   -- (3.0) MEGA, DOBLE y LLUVIA
+local NOMBRE_PODER = {lluvia = "LLUVIA DE MONEDAS!", turbo = "ASPIRADORA TURBO!", tanque = "TANQUE GRANDE!", escudo = "ESCUDO!", iman = "IMAN!", bomba = "+1 BOMBA", corazon = "+1 CORAZON",
+    triple = "BOLA TRIPLE!", veloz = "SUPER VELOZ!", cohete = "+1 COHETE", reloj = "TIEMPO LENTO!",
+    mega = "MEGA ASPIRADORA!", doble = "MONEDAS x2!"}   -- (3.0)
 
 local PALABRA = {"S", "U", "P", "E", "R"}
 
@@ -385,6 +408,8 @@ local MEJORAS = {
     {id = "iman",     nombre = "IMAN",      max = 4, precios = {50, 110, 200},      desc = "JALA MONEDAS Y DULCES DESDE MAS LEJOS."},
     -- (2.0) ALAS: doble salto (las partidas viejas empiezan en NV 1 = sin alas)
     {id = "alas",     nombre = "ALAS",      max = 2, precios = {220},               desc = "DOBLE SALTO! EN EL AIRE PULSA A OTRA VEZ."},
+    -- (3.0) SUERTE: los enemigos sueltan mas poderes y letras
+    {id = "suerte",   nombre = "SUERTE",    max = 4, precios = {100, 220, 400},     desc = "LOS ENEMIGOS SUELTAN MAS PODERES Y LETRAS."},
 }
 local OBJETOS = {
     {id = "bombas",  nombre = "BOMBA",      precio = 60,  max = 9, desc = "X O Y: EXPLOTA, TUMBA A LOS CERCANOS Y MAREA A LOS DEMAS."},
@@ -414,6 +439,8 @@ local PINTURAS = {
     {nombre = "ROSA",     precio = 200, c1 = {1, 0.6, 0.85},     c2 = {0.8, 0.35, 0.6}},
     {nombre = "BLANCO",   precio = 250, c1 = {0.95, 0.95, 0.98}, c2 = {0.65, 0.68, 0.78}},
     {nombre = "DORADO",   precio = 500, c1 = {1, 0.8, 0.2},      c2 = {0.75, 0.5, 0.1}},
+    {nombre = "MENTA",    precio = 300, c1 = {0.55, 1, 0.85},    c2 = {0.25, 0.7, 0.6}},    -- (3.0)
+    {nombre = "GALAXIA",  precio = 600, c1 = {0.4, 0.3, 0.85},   c2 = {0.15, 0.1, 0.4}},    -- (3.0)
 }
 
 -- formas de las pantallas: {fila, columna inicial, columna final}
@@ -444,6 +471,8 @@ function porDefecto()
     -- NUEVO: armas nuevas, arma elegida y final del mundo 7
     s.cohetes, s.hielos, s.drones, s.invencibles, s.arma, s.finVisto2 = 0, 0, 0, 0, 1, false
     s.gorro, s.gorros = 1, {true}   -- (2.0) gorros
+    s.doomsday = 0   -- (3.0) cuantos DOOMSDAY sobreviviste
+    s.doomsita, s.reyes = 0, 0   -- (3.0) cristales DOOMSITA y veces que venciste al REY DEL FIN
     return s
 end
 
@@ -467,9 +496,12 @@ local function textoGuardado()
     -- (antes) for _, k in ipairs({"monedas", "vidas", "dif", "musica", "sonido", "pintura", "bombas", "escudos",
     -- (antes)     "recordSinFin", "olaSinFin", "puntos", "mundo", "sinFin", "finVisto",
     -- (antes)     "cohetes", "hielos", "drones", "invencibles", "arma", "finVisto2"}) do poner(k, save[k]) end
+    -- (antes) for _, k in ipairs({"monedas", "vidas", "dif", "musica", "sonido", "pintura", "bombas", "escudos",
+    -- (antes)     "recordSinFin", "olaSinFin", "puntos", "mundo", "sinFin", "finVisto",
+    -- (antes)     "cohetes", "hielos", "drones", "invencibles", "arma", "finVisto2", "gorro"}) do poner(k, save[k]) end   -- (2.0) gorro
     for _, k in ipairs({"monedas", "vidas", "dif", "musica", "sonido", "pintura", "bombas", "escudos",
         "recordSinFin", "olaSinFin", "puntos", "mundo", "sinFin", "finVisto",
-        "cohetes", "hielos", "drones", "invencibles", "arma", "finVisto2", "gorro"}) do poner(k, save[k]) end   -- (2.0) gorro
+        "cohetes", "hielos", "drones", "invencibles", "arma", "finVisto2", "gorro", "doomsday", "doomsita", "reyes"}) do poner(k, save[k]) end   -- (3.0) doomsday, doomsita y reyes
     poner("gorros", bits(save.gorros, #Arte.GORROS))   -- (2.0)
     for _, m in ipairs(MEJORAS) do poner(m.id, save[m.id]) end
     local e = {}
@@ -539,6 +571,9 @@ function cargarGuardado()
     save.gorros = leerBits(d.gorros, #Arte.GORROS); save.gorros[1] = true
     save.gorro = entero(d.gorro, 1, #Arte.GORROS, 1)
     if not save.gorros[save.gorro] then save.gorro = 1 end
+    save.doomsday = entero(d.doomsday, 0, 9999, 0)   -- (3.0) si no esta: 0
+    save.doomsita = entero(d.doomsita, 0, 99999, 0)
+    save.reyes = entero(d.reyes, 0, 9999, 0)
     return true
 end
 end -- guardado
@@ -995,6 +1030,80 @@ local SPR = {
         helice  = {"yyy.yyy", "...G...", ".rrbbb.", "rrrbbbb"},
         mago    = {".....p..", "....pp..", "...ppp..", "...pyp..", "..ppppp.", "..ppypp.", ".ppppppp", "PPPPPPPP"},
         coronaG = {"y..y..y", "yy.y.yy", "yyyyyyy", "yrybyry", "YYYYYYY"},
+        -- (3.0) gorros nuevos, gorro DOOMSDAY y poderes MEGA y DOBLE
+        vaquero = {"....nnn....", "...nnnnn...", "...NNNNN...", "nnnnnnnnnnn", ".NNNNNNNNN."},
+        casco   = {"...yyyy...", "..yyyyyy..", ".yyywyyyy.", "YYYYYYYYYY"},
+        doomG   = {"o...y...o", "r..yoy..r", "rrkkkkkrr", "kkkryrkkk", "RRRRRRRRR"},
+        reyG    = {"y.y.y.y.y", "yyyyyyyyy", "YYYrYrYYY", "bbbbbbbbb", "bBrBBBrBb", "BBBBBBBBB"},
+        dsita   = {"..pp..", ".prrp.", "prrwrp", "PrrrrP", ".PrrP.", "..PP.."},
+        pirata  = {"...kkkkk...", "..kkkwkkk..", ".kkkwkwkkk.", "kkkkkwkkkkk", "rrrrrrrrrrr"},
+        lluvia  = {".gggggg.", "gggwgggg", "GGGGGGGG", "..y..y..", ".y..y..y", "..y..y..", "y..y..y.", "........"},
+        cofre   = {".NNNNNN.", "NnnnnnnN", "NNNyyNNN", "NnnyynnN", "NnnnnnnN", "NNNNNNNN"},
+        mega    = {"cccccccc", ".cccccc.", "..cwcc..", "..cccc..", "...cc...", "...cc...", "..cc....", ".c......"},
+        doble   = {".yyyyyy.", "yyYYYYyy", "yyyyyYyy", "yyyYYYyy", "yyYyyyyy", "yyYYYYyy", ".yyyyyy.", "........"},
+        trofeoD = {"y.yyyy.y", "y.yyyy.y", ".yyyyyy.", "..yyyy..", "...yy...", "...yy...", "..YYYY..", ".YYYYYY."},
+    },
+    -- (3.0) PELUSA (bolita de polvo)
+    pelusa = {
+        {
+            "............",
+            "............",
+            "...g.g.g....",
+            "..gggggggg..",
+            ".gGggggggGg.",
+            ".ggwkggwkgg.",
+            "gggwkggwkggg",
+            ".gggggggggg.",
+            "gGggGggGggGg",
+            ".gggggggggg.",
+            "..g.G..G.g..",
+            "............",
+        },
+        {
+            "............",
+            "............",
+            "............",
+            "..g.g.g.g...",
+            ".gggggggggg.",
+            "ggwkggggwkgg",
+            "ggwkggggwkgg",
+            "gggggggggggg",
+            "gGggGggGggGg",
+            ".gggggggggg.",
+            ".g.G....G.g.",
+            "............",
+        },
+    },
+    -- (3.0) RATON TRAVIESO
+    raton = {
+        {
+            "............",
+            "............",
+            "............",
+            "..GG........",
+            ".GmmG.......",
+            ".GGGGGGGG...",
+            "GkGGGGGGGG..",
+            "GGGGGGGGGGG.",
+            ".mGGGGGGGGGm",
+            "..GG...GG..m",
+            "..k....k....",
+            "............",
+        },
+        {
+            "............",
+            "............",
+            "............",
+            "..GG........",
+            ".GmmG.......",
+            ".GGGGGGGG...",
+            "GkGGGGGGGG..",
+            "GGGGGGGGGGG.",
+            ".mGGGGGGGGG.",
+            "...GG.GG...m",
+            "...k...k..m.",
+            "............",
+        },
     },
 }
 local ORDEN_ROBOT = {"idle", "paso1", "paso2", "salto", "aspira"}
@@ -1226,7 +1335,9 @@ function Arte.crearAtlas()
     Arte.ene = {}
     -- (antes) local mapaSpr = {gelatina = "gelatina", fantasmita = "fantasmita", robot = "robot_e", bicho = "bicho", globo = "globo"}
     local mapaSpr = {gelatina = "gelatina", fantasmita = "fantasmita", robot = "robot_e", bicho = "bicho", globo = "globo",
-        erizo = "erizo", rana = "rana", nube = "nube", abeja = "abeja", escudito = "escudito"}
+        erizo = "erizo", rana = "rana", nube = "nube", abeja = "abeja", escudito = "escudito",
+        -- (antes) pelusa = "pelusa"}   -- (3.0)
+        pelusa = "pelusa", raton = "raton"}   -- (3.0)
     for tipo, nombre in pairs(mapaSpr) do
         Arte.ene[tipo] = {}
         for k = 1, 2 do
@@ -1741,6 +1852,7 @@ local bolas = nuevoPool(9, function() return {x = 0, y = 0, w = 8, h = 8, vx = 0
 -- NUEVO: cohetes y chispas del dron (del jugador) + estado de lo nuevo
 local misiles = nuevoPool(12, function() return {x = 0, y = 0, w = 6, h = 4, vx = 0, vy = 0, t = 0, tipo = "cohete"} end)
 local NV = {dron = {t = 0, x = 0, y = 0, tDisp = 0}}
+V3 = V3 or {hd = 0, doom = nil}   -- (3.0) lo de la version 3.0 (tabla global: ya hay muchos locales)
 
 local function particula(x, y, vx, vy, vida, col, grav, tam)
     local p = poolSacar(parts)
@@ -1758,6 +1870,15 @@ local function explosion(x, y, n, col, vel)
     end
 end
 local function flotar(txt, x, y, col)
+    -- (3.0) si ya hay un letrero en ese lugar, el nuevo se pone arriba (asi no se enciman)
+    for _ = 1, 3 do
+        local choca = false
+        for i = 1, flotantes.n do
+            local o = flotantes[i]
+            if abs(o.y - y) < 7 and abs(o.x - x) < 30 then choca = true; y = o.y - 7 end
+        end
+        if not choca then break end
+    end
     local f = poolSacar(flotantes)
     if not f then return end
     f.txt, f.x, f.y, f.t, f.col = txt, x, y, 1.1, col or C.blanco
@@ -1838,7 +1959,12 @@ local function derrotar(e, combo, desdeX)
     soltarItem("dulce", id, e.x + 1, e.y, (rnd() - 0.5) * 60, -110)
     if rnd() < 0.7 then soltarItem("moneda", 1, e.x + 2, e.y, (rnd() - 0.5) * 70, -130) end
     if mult >= 3 then soltarItem("moneda", 1, e.x + 2, e.y, (rnd() - 0.5) * 70, -150) end
-    local premio = dif().premio
+    -- (antes) local premio = dif().premio
+    local premio = dif().premio * (1 + 0.3 * ((save.suerte or 1) - 1))   -- (3.0) SUERTE
+    if e.tipo == "pelusa" then soltarItem("moneda", 1, e.x + 2, e.y, (rnd() - 0.5) * 80, -140) end   -- (3.0) la PELUSA suelta monedas
+    if e.tipo == "raton" then for k = 1, 2 do soltarItem("moneda", 1, e.x + 2, e.y, (rnd() - 0.5) * 90, -150) end end   -- (3.0) RATON: 2 monedas
+    if rnd() < 0.04 * (1 + 0.3 * ((save.suerte or 1) - 1)) then soltarItem("cofre", 1, e.x + 1, e.y, 0, -130) end   -- (3.0) COFRE SORPRESA
+    if V3.hd > 0 then for k = 1, 2 do soltarItem("moneda", 1, e.x + 2, e.y, (rnd() - 0.5) * 90, -150) end end   -- (3.0) HORA DORADA
     local r = rnd()
     if r < premio * 0.8 and not G.sinFin then
         local l = letraFaltante()
@@ -1959,6 +2085,7 @@ local function usarBomba()
         local dx, dy = jefe.x + jefe.w / 2 - cx, jefe.y + jefe.h / 2 - cy
         if dx * dx + dy * dy < 85 * 85 then E.danarJefe(3) end
     end
+    V3.golpeArea(cx, cy, 85, 3)   -- (3.0) la bomba tambien le pega a la MONTANA DE BASURA
 end
 
 -- ------------------------------------------------------------------ NUEVO: armas (L1/R1 elige, X/Y usa)
@@ -2052,6 +2179,7 @@ local function actualizarJugador(dt)
     end
     if j.suelo then j.dobleUsado = false end   -- (2.0)
     j.reloj = max(0, (j.reloj or 0) - dt); j.alaT = max(0, (j.alaT or 0) - dt)   -- (2.0)
+    j.mega = max(0, (j.mega or 0) - dt); j.doble = max(0, (j.doble or 0) - dt)   -- (3.0)
     if not e.salto and j.vy < -90 then j.vy = j.vy * 0.82 end   -- salto corto si sueltas A
     j.saltoAnt = e.salto
     moverCuerpo(j, dt, gravedad(), j.bajar > 0)
@@ -2070,7 +2198,8 @@ end
 
 -- el chorro de la aspiradora: punta y si un punto esta adentro
 local function boquilla() return j.x + j.w / 2 + j.dir * 7, j.y + 7 end
-local function largoHaz() return (j.turbo > 0) and 58 or 44 end
+-- (antes) local function largoHaz() return (j.turbo > 0) and 58 or 44 end
+local function largoHaz() return ((j.mega or 0) > 0) and 72 or ((j.turbo > 0) and 58 or 44) end   -- (3.0) MEGA: mas largo
 local function enHaz(cx, cy, medio)
     local nx, ny = boquilla()
     local dx = (cx - nx) * j.dir
@@ -2207,6 +2336,7 @@ local function actualizarEnemigo(e, dt)
         e.enHaz = true
         local fuerza = (1.5 + 0.35 * (save.motor - 1)) * ((j.turbo > 0) and 1.8 or 1) / d.peso
         if e.enojado then fuerza = fuerza * 0.75 end
+        if (j.mega or 0) > 0 then fuerza = fuerza * 2.2 end   -- (3.0) MEGA ASPIRADORA
         if e.aturdido > 0 then fuerza = fuerza * 2 end
         -- NUEVO: el ESCUDITO se tapa con su escudo si te mira
         if e.tipo == "escudito" and e.aturdido <= 0 and e.dir == ((j.x > e.x) and 1 or -1) then fuerza = fuerza * 0.3 end
@@ -2316,10 +2446,15 @@ local function reventarBola(b)
         soltarItem("dulce", m.dulces[rnd(1, #m.dulces)], cx - 4, cy - 4, (rnd() - 0.5) * 100, -140)
         if rnd() < 0.6 then soltarItem("moneda", 1, cx - 3, cy - 3, (rnd() - 0.5) * 100, -150) end
         local r = rnd()
-        if r < dif().premio * 0.6 and not G.sinFin then
+        local premio = dif().premio * (1 + 0.3 * ((save.suerte or 1) - 1))   -- (3.0) SUERTE
+        if V3.hd > 0 then soltarItem("moneda", 1, cx - 3, cy - 3, (rnd() - 0.5) * 100, -150); soltarItem("moneda", 1, cx - 3, cy - 3, (rnd() - 0.5) * 100, -150) end   -- (3.0) HORA DORADA
+        if b.tipos[k] == "pelusa" then soltarItem("moneda", 1, cx - 3, cy - 3, (rnd() - 0.5) * 100, -150) end   -- (3.0) PELUSA
+        -- (antes) if r < dif().premio * 0.6 and not G.sinFin then
+        if r < premio * 0.6 and not G.sinFin then
             local l = letraFaltante()
             if l then soltarItem("letra", l, cx - 5, cy - 5, (rnd() - 0.5) * 60, -130) end
-        elseif r < dif().premio * 1.2 then
+        -- (antes) elseif r < dif().premio * 1.2 then
+        elseif r < premio * 1.2 then
             soltarItem("poder", rnd(1, #PODERES), cx - 5, cy - 5, (rnd() - 0.5) * 60, -130)
         end
     end
@@ -2357,6 +2492,7 @@ local function actualizarBolas(dt)
             E.danarJefe(b.extra and 1 or (b.n + save.potencia - 1))   -- NUEVO: las bolas extra de la TRIPLE pegan 1
             fin = true
         end
+        if V3.doom and V3.golpe(b, b.extra and 1 or (b.n + save.potencia - 1)) then fin = true end   -- (3.0) MONTANA DE BASURA
         if fin then
             reventarBola(b)
             poolQuitar(bolas, i)
@@ -2372,8 +2508,15 @@ local function recoger(it)
         puntos(DULCES[it.id].pts, it.x, it.y - 6, C.rosa)
         sonar(SFX.dulce)
         if rnd() < 0.35 then save.monedas = save.monedas + 1; G.monedasEtapa = G.monedasEtapa + 1 end
+    elseif it.clase == "cofre" then   -- (3.0) COFRE SORPRESA: 25 monedas y chispas doradas
+        save.monedas = save.monedas + 25; G.monedasEtapa = G.monedasEtapa + 25
+        explosion(it.x + 4, it.y + 3, 14, C.amarillo, 70)
+        avisar("COFRE SORPRESA! +25 MONEDAS", C.amarillo, 1.8)
+        sonar(SFX.vida)
+        G.cofres = (G.cofres or 0) + 1
     elseif it.clase == "moneda" then
         save.monedas = save.monedas + 1; G.monedasEtapa = G.monedasEtapa + 1
+        if (j.doble or 0) > 0 then save.monedas = save.monedas + 1; G.monedasEtapa = G.monedasEtapa + 1 end   -- (3.0) MONEDAS x2
         sonar(SFX.moneda)
     elseif it.clase == "letra" then
         save.letras[it.id] = true
@@ -2398,7 +2541,14 @@ local function recoger(it)
         elseif p == "veloz" then j.veloz = 12
         -- (antes) elseif p == "cohete" then save.cohetes = min(9, save.cohetes + 1) end
         elseif p == "cohete" then save.cohetes = min(9, save.cohetes + 1)
-        elseif p == "reloj" then j.reloj = 10; sonar(SFX.reloj) end   -- (2.0) RELOJ: 10 segundos de tiempo lento
+        -- (antes) elseif p == "reloj" then j.reloj = 10; sonar(SFX.reloj) end   -- (2.0) RELOJ: 10 segundos de tiempo lento
+        elseif p == "reloj" then j.reloj = 10; sonar(SFX.reloj)   -- (2.0) RELOJ: 10 segundos de tiempo lento
+        elseif p == "mega" then j.mega = 12                       -- (3.0) MEGA ASPIRADORA: chorro largo y fuerte
+        -- (antes) elseif p == "doble" then j.doble = 15 end                 -- (3.0) MONEDAS x2
+        elseif p == "doble" then j.doble = 15                      -- (3.0) MONEDAS x2
+        elseif p == "lluvia" then                                  -- (3.0) LLUVIA DE MONEDAS: caen 12 monedas del techo
+            for k = 1, 12 do soltarItem("moneda", 1, rnd(T + 6, W - T - 14), OY + 4 + rnd(0, 10), (rnd() - 0.5) * 40, 20) end
+        end
         avisar(NOMBRE_PODER[p], C.cian, 1.6)
         sonar(SFX.poder)
         G.poderes = G.poderes + 1
@@ -2506,6 +2656,7 @@ function NV.actualizarMisiles(dt)
             E.danarJefe(3); explosion(m.x + 4, m.y + 2, 16, C.naranja, 80)
             quitar = true
         end
+        if not quitar and V3.doom and V3.golpe(m, (m.tipo == "cohete") and 3 or 1) then quitar = true end   -- (3.0)
         if quitar then poolQuitar(misiles, i) else i = i + 1 end
     end
 end
@@ -2902,6 +3053,7 @@ local function reiniciarJugador()
     j.tanqueGrande = false
     j.triple, j.veloz, j.estrella = 0, 0, 0   -- NUEVO
     j.reloj, j.alaT, j.dobleUsado = 0, 0, false   -- (2.0)
+    j.mega, j.doble = 0, 0   -- (3.0)
     NV.dron.t = 0
     j.escudo = false
     j.aspirando = false
@@ -3171,7 +3323,8 @@ function E.actualizar(dt)
             G.tPoder = 24
             soltarItem("poder", rnd(1, #PODERES), rnd(30, 160), OY + 4, 0, 10)
         end
-        if #enemigos == 0 and j.nt == 0 and bolas.n == 0 and jefe == nil then
+        -- (antes) if #enemigos == 0 and j.nt == 0 and bolas.n == 0 and jefe == nil then
+        if #enemigos == 0 and j.nt == 0 and bolas.n == 0 and jefe == nil and not V3.doom and not V3.pend then   -- (3.0) no se acaba en pleno DOOMSDAY
             G.fase, G.tFase = "limpio", 0
             sonar(SFX.limpio)
             if not G.sinFin then explosion(W / 2, 90, 30, C.amarillo, 100) end
@@ -3357,6 +3510,7 @@ function Dib.cosas()
         if not (it.t > limite - 2 and floor(it.t * 10) % 2 == 0) then
             if it.clase == "dulce" then spr(Arte.dulce[it.id], it.x - 1, it.y - 1)
             elseif it.clase == "moneda" then spr((floor(it.t * 6) % 2 == 0) and Arte.s.moneda or Arte.s.moneda2, it.x - 1, it.y - 1)
+            elseif it.clase == "cofre" then spr(Arte.s.cofre, it.x, it.y + 2)   -- (3.0) COFRE SORPRESA
             else
                 local dy = floor(sin(it.t * 4) * 1.5)
                 spr(Arte.s.burbuja, it.x - 1, it.y - 1 + dy)
@@ -3416,6 +3570,8 @@ function Dib.hudIconos()
         pixel(T, OY, W - 2 * T, 1, 0.7, 0.45, 1, a); pixel(T, PISO - 1, W - 2 * T, 1, 0.7, 0.45, 1, a)
         pixel(T, OY, 1, PISO - OY, 0.7, 0.45, 1, a); pixel(W - T - 1, OY, 1, PISO - OY, 0.7, 0.45, 1, a)
     end
+    if (j.mega or 0) > 0 then spr(Arte.s.mega, 177, 18, false, 1, 1, 1, (j.mega < 3 and floor(tiempo * 8) % 2 == 0) and 0.3 or 1) end     -- (3.0)
+    if (j.doble or 0) > 0 then spr(Arte.s.doble, 165, 18, false, 1, 1, 1, (j.doble < 3 and floor(tiempo * 8) % 2 == 0) and 0.3 or 1) end   -- (3.0)
     if jefe and not jefe.entrando then
         local w = 100
         pixel(50, 18, w, 4, 0.1, 0.05, 0.1, 0.9)
@@ -3518,6 +3674,7 @@ end
 
 function M.abrirTaller(desde)
     G.tallerDe = desde
+    V3.tallerVer = (V3.tallerVer or 0) + 1   -- (3.0)
     ir("taller")
     G.tab = 1
     tocarMusica("taller")
@@ -3545,9 +3702,14 @@ local function tallerInfo(tab, i)
         return o.nombre, "TIENES " .. n, (n < o.max) and o.precio or nil, o.desc
     elseif tab == 4 then   -- (2.0) GORROS
         local g = Arte.GORROS[i]
+        if save.gorros[i] and g.doom then   -- (3.0)
+            return g.nombre, (save.gorro == i) and "PUESTO" or "TUYO", nil, "GORRO DOOMSDAY! SOBREVIVISTE " .. (save.doomsday or 0) .. " DOOMSDAY. A PARA PONERLO."
+        end
         if save.gorros[i] then
             return g.nombre, (save.gorro == i) and "PUESTO" or "TUYO", nil, (i == 1) and "TU ASPIRABOT SIN GORRO. A PARA QUITARLO." or ("GORRO " .. g.nombre .. ". A PARA PONERLO.")
         end
+        if g.doom then return g.nombre, "DOOMSDAY", nil, "GORRO EXCLUSIVO! SOLO SE GANA SOBREVIVIENDO AL DOOMSDAY (LA SUPER MUGRE)." end   -- (3.0)
+        if g.dsita then return g.nombre, g.dsita .. " DOOMSITA", nil, "CORONA DEL REY DEL FIN! CUESTA " .. g.dsita .. " DOOMSITAS (TIENES " .. (save.doomsita or 0) .. "). GANALAS EN EL DOOMSDAY." end   -- (3.0)
         return g.nombre, "", g.precio, "GORRO " .. g.nombre .. " PARA TU ASPIRABOT. SOLO SE VE BONITO."
     else
         local p = PINTURAS[i]
@@ -3562,8 +3724,16 @@ local function comprar()
     local tab, i = G.tab, G.menu
     local _, _, precio = tallerInfo(tab, i)
     if not precio then
-        if tab == 3 and save.pinturas[i] then save.pintura = i; sonar(SFX.compra); guardar()
-        elseif tab == 4 and save.gorros[i] then save.gorro = i; sonar(SFX.compra); guardar()   -- (2.0)
+        if tab == 3 and save.pinturas[i] then save.pintura = i; sonar(SFX.compra); guardar(); V3.tallerVer = (V3.tallerVer or 0) + 1   -- (3.0) refresca la lista
+        elseif tab == 4 and save.gorros[i] then save.gorro = i; sonar(SFX.compra); guardar(); V3.tallerVer = (V3.tallerVer or 0) + 1   -- (2.0) (3.0) refresca la lista
+        elseif tab == 4 and Arte.GORROS[i].doom then avisar("GANALO EN EL DOOMSDAY!", C.rojo, 1.5); sonar(SFX.no)   -- (3.0)
+        elseif tab == 4 and Arte.GORROS[i].dsita then   -- (3.0) se paga con DOOMSITA
+            local ds = Arte.GORROS[i].dsita
+            if (save.doomsita or 0) >= ds then
+                save.doomsita = save.doomsita - ds; save.gorros[i] = true; save.gorro = i
+                sonar(SFX.compra); avisar("CORONA DEL REY DEL FIN!", C.morado, 1.5); guardar()
+                V3.tallerVer = (V3.tallerVer or 0) + 1
+            else avisar("TE FALTAN " .. (ds - (save.doomsita or 0)) .. " DOOMSITAS", C.rojo, 1.5); sonar(SFX.no) end
         elseif tab == 2 and OBJETOS[i].jefe and not save.jefes[OBJETOS[i].jefe] and save[OBJETOS[i].id] <= 0 then   -- NUEVO
             avisar("VENCE AL JEFE " .. OBJETOS[i].jefe .. " PRIMERO", C.gris, 1.5); sonar(SFX.no)
         else avisar("YA ESTA AL MAXIMO", C.gris, 1.2); sonar(SFX.no) end
@@ -3582,6 +3752,7 @@ local function comprar()
     sonar(SFX.compra)
     avisar("COMPRADO!", C.verde, 1)
     guardar()
+    V3.tallerVer = (V3.tallerVer or 0) + 1   -- (3.0) la lista del taller se vuelve a armar
 end
 
 local function salirTaller()
@@ -3782,11 +3953,16 @@ function Dib.titulo()
     if not save.sinFin then
         lote:clear(); spr(Arte.s.candado, 128, 115); lg.setColor(1, 1, 1, 1); lg.draw(lote)
     end
-    textoCentro(numTxt("estT", totalEstrellas(), "ESTRELLAS ") .. "/" .. (TOTAL_ETAPAS * 3), 170, 1, C.amarillo)
+    -- (antes) textoCentro(numTxt("estT", totalEstrellas(), "ESTRELLAS ") .. "/" .. (TOTAL_ETAPAS * 3), 170, 1, C.amarillo)
+    local te = totalEstrellas()   -- (3.0) el texto se arma solo si cambia
+    textoCentro(V3.cad("estT", te, "ESTRELLAS ", te, "/", TOTAL_ETAPAS * 3), 170, 1, C.amarillo)
     textoCentro(numTxt("monT", save.monedas, "MONEDAS "), 178, 1, C.amarillo)
     -- (antes) pieBotones({"A", "ELEGIR"}, 190)
     pieBotones(Dib.PIE_ELEGIR, 190)   -- (2.0) tabla hecha una vez (sin basura)
-    texto("V2.0", W - 2 - textoAncho("V2.0"), 193, 1, C.gris)   -- (2.0)
+    -- (antes) texto("V2.0", W - 2 - textoAncho("V2.0"), 193, 1, C.gris)   -- (2.0)
+    texto("V3.0", W - 2 - textoAncho("V3.0"), 193, 1, C.gris)   -- (3.0)
+    if (save.doomsday or 0) > 0 then texto(numTxt("doomT", save.doomsday, "DOOMSDAY x"), 2, 193, 1, C.rojo) end   -- (3.0) trofeos DOOMSDAY
+    if (save.doomsita or 0) > 0 then texto(numTxt("dsitaT", save.doomsita, "DOOMSITA x"), 2, 186, 1, C.morado) end   -- (3.0)
 end
 
 function Dib.ajustes()
@@ -3834,10 +4010,12 @@ function Dib.mapa()
     local m = G.mapaMundo
     fondoMenu(m, 0.4)
     panel(0, 0, W, 20, C.amarillo)
-    textoCentro(numTxt("mapaT", m, "MUNDO ") .. "  " .. MUNDOS[m].nombre, 4, 1, C.amarillo)
+    -- (antes) textoCentro(numTxt("mapaT", m, "MUNDO ") .. "  " .. MUNDOS[m].nombre, 4, 1, C.amarillo)
+    textoCentro(V3.cad("mapaT", m, "MUNDO ", m, "  ", MUNDOS[m].nombre), 4, 1, C.amarillo)   -- (3.0) sin basura
     local est = 0
     for e = 1, ETAPAS do est = est + save.estrellas[etapaIdx(m, e)] end
-    textoCentro(numTxt("mapaE", est, "ESTRELLAS ") .. "/24", 12, 1, C.blanco)
+    -- (antes) textoCentro(numTxt("mapaE", est, "ESTRELLAS ") .. "/24", 12, 1, C.blanco)
+    textoCentro(V3.cad("mapaE", est, "ESTRELLAS ", est, "/24"), 12, 1, C.blanco)   -- (3.0)
     if m > 1 then texto("< L1", 4, 8, 1, C.cian) end
     if m < #MUNDOS then texto("R1 >", W - 4 - textoAncho("R1 >"), 8, 1, mundoAbierto(m + 1) and C.cian or C.oscuro) end
     lote:clear()
@@ -3878,8 +4056,10 @@ function Dib.mapa()
     end
     panel(4, 160, 192, 38, C.gris)
     local idx = etapaIdx(m, G.sel)
-    if G.sel == ETAPAS then texto("JEFE: " .. JEFES[m].nombre, 10, 165, 1, C.rojo)
-    else texto("ETAPA " .. m .. "-" .. G.sel, 10, 165, 1, C.amarillo) end
+    -- (antes) if G.sel == ETAPAS then texto("JEFE: " .. JEFES[m].nombre, 10, 165, 1, C.rojo)
+    -- (antes) else texto("ETAPA " .. m .. "-" .. G.sel, 10, 165, 1, C.amarillo) end
+    if G.sel == ETAPAS then texto(V3.cad("mapaJ", m, "JEFE: ", JEFES[m].nombre), 10, 165, 1, C.rojo)   -- (3.0)
+    else texto(V3.cad("mapaS", m * 100 + G.sel, "ETAPA ", m, "-", G.sel), 10, 165, 1, C.amarillo) end
     if not etapaAbierta(m, G.sel) then texto("BLOQUEADA", 130, 165, 1, C.gris)
     else
         lote:clear()
@@ -3910,11 +4090,17 @@ function Dib.taller()
     panel(4, 24, 192, 112, C.gris)
     local n = tallerFilas()
     lote:clear()   -- (2.0) todos los robots/gorros de la lista van en un solo dibujo
+    -- (antes) local paso = (n > 8) and 11 or 12
+    -- (antes) local paso = (n > 10) and 10 or ((n > 8) and 11 or 12)
+    local paso = (n > 11) and 9 or ((n > 10) and 10 or ((n > 8) and 11 or 12))   -- (3.0) caben 12 filas
     for i = 1, n do
-        local nombre, nivel, precio = tallerInfo(G.tab, i)
-        local y = 28 + (i - 1) * 12
+        -- (antes) local nombre, nivel, precio = tallerInfo(G.tab, i)
+        -- (antes) local y = 28 + (i - 1) * 12
+        local nombre, nivel, precio, _, ptxt = V3.info(G.tab, i)   -- (3.0) los textos se arman solo cuando algo cambia
+        local y = 28 + (i - 1) * paso
         if i == G.menu then
-            lg.setColor(1, 0.9, 0.3, 0.25); lg.rectangle("fill", 6, y - 2, 188, 11)
+            -- (antes) lg.setColor(1, 0.9, 0.3, 0.25); lg.rectangle("fill", 6, y - 2, 188, 11)
+            lg.setColor(1, 0.9, 0.3, 0.25); lg.rectangle("fill", 6, y - 2, 188, min(11, paso))
             texto(">", 7, y + 1, 1, C.amarillo)
         end
         local xn = 12
@@ -3932,7 +4118,7 @@ function Dib.taller()
         texto(nivel, 100, y + 1, 1, C.cian)
         -- (antes) local ptxt = precio and ("$" .. precio) or ((G.tab == 3) and "" or "MAX")
         -- (antes) local ptxt = precio and ("$" .. precio) or ((G.tab == 3 or nivel == "BLOQUEADO") and "" or "MAX")
-        local ptxt = precio and ("$" .. precio) or ((G.tab >= 3 or nivel == "BLOQUEADO") and "" or "MAX")   -- (2.0)
+        -- (antes) local ptxt = precio and ("$" .. precio) or ((G.tab >= 3 or nivel == "BLOQUEADO") and "" or "MAX")   -- (2.0)
         local pcol = precio and ((save.monedas >= precio) and C.verde or C.rojo) or C.amarillo
         texto(ptxt, 190 - textoAncho(ptxt), y + 1, 1, pcol)
     end
@@ -3944,7 +4130,8 @@ function Dib.taller()
         Arte.ponerGorro(172, 158, false, 1, G.menu)
         lg.setColor(1, 1, 1, 1); lg.draw(lote)
     end
-    local _, _, _, desc = tallerInfo(G.tab, G.menu)
+    -- (antes) local _, _, _, desc = tallerInfo(G.tab, G.menu)
+    local _, _, _, desc = V3.info(G.tab, G.menu)   -- (3.0)
     -- (antes) local lineas = envolver(desc, 180)
     local env = Dib.env   -- (2.0) el texto se acomoda en lineas solo cuando cambia
     if env.desc ~= desc or env.ancho ~= ((G.tab == 4) and 140 or 180) then env.desc = desc; env.ancho = (G.tab == 4) and 140 or 180; env.lineas = envolver(desc, env.ancho) end
@@ -4054,6 +4241,761 @@ local function dibujarAviso()
     color(a.col); lg.rectangle("line", x + 0.5, y + 0.5, w - 1, 10)
     texto(a.txt, x + 5, y + 3, 1, a.col)
 end
+
+-- =====================================================================
+-- (3.0) ACTUALIZACION 3.0: DOOMSDAY "LA SUPER MUGRE", HORA DORADA y textos sin basura
+-- (todo va dentro de la tabla V3: el archivo ya casi llega al limite de 200 locales)
+-- =====================================================================
+do
+V3.CUENTA = 50          -- segundos de la cuenta regresiva del DOOMSDAY
+V3.banner, V3.gano, V3.premio, V3.tallerVer = 0, false, 0, 0
+V3.mt = {x = 0, y = 0, w = 36, h = 26, hp = 1, hpMax = 1, inv = 0, dir = 1, tDisp = 0, tMin = 0, chupa = 0, est = "baja", t = 0}
+V3.polvo = {}            -- motas de la tormenta de polvo (se hacen una sola vez, con tope)
+for k = 1, 50 do V3.polvo[k] = {x = T + rnd() * (W - 2 * T), y = OY + rnd() * (PISO - OY), v = 40 + rnd() * 60, f = rnd() * 6} end
+V3.cache, V3.filas = {}, {}
+
+-- texto armado con varias piezas; solo se vuelve a armar cuando cambia "v" (sin basura cada cuadro)
+function V3.cad(clave, v, a, b, c, d, e)
+    local k = V3.cache[clave]
+    if not k then k = {}; V3.cache[clave] = k end
+    if k.v ~= v or not k.s then
+        k.v = v
+        k.s = tostring(a or "") .. tostring(b or "") .. tostring(c or "") .. tostring(d or "") .. tostring(e or "")
+    end
+    return k.s
+end
+
+-- filas del taller: se arman solo cuando cambia la pestana o se compra algo
+function V3.info(tab, i)
+    local f = V3.filas[i]
+    if not f then f = {}; V3.filas[i] = f end
+    if f.ver ~= V3.tallerVer or f.tab ~= tab then
+        f.ver, f.tab = V3.tallerVer, tab
+        f.nombre, f.nivel, f.precio, f.desc = tallerInfo(tab, i)
+        f.ptxt = f.precio and ("$" .. f.precio) or ((tab >= 3 or f.nivel == "BLOQUEADO") and "" or "MAX")
+    end
+    return f.nombre, f.nivel, f.precio, f.desc, f.ptxt
+end
+
+-- ------------------------------------------------------------------ DOOMSDAY
+--[[ (antes) DOOMSDAY de la primera version 3.0 (solo la montana)
+function V3.empezar()
+    V3.pend = nil
+    V3.doom = {fase = "aviso", t = 0, cuenta = V3.CUENTA, sirena = 0, beep = 0}
+    local mt = V3.mt
+    mt.hpMax = max(12, floor((26 + 2 * (N.mundo - 1)) * dif().jefeHp + 0.5))
+    mt.hp = mt.hpMax
+    mt.w, mt.h = 46, 32   -- montana GIGANTE (el robot mide 12)
+    -- cae del lado contrario a donde estas (es justo)
+    mt.x = (j.x + j.w / 2 < W / 2) and (W - T - mt.w - 6) or (T + 6)
+    mt.y = OY + 2   -- aparece arriba del cuarto (no encima del marcador) y cae
+    mt.dir = (mt.x > W / 2) and -1 or 1
+    mt.est, mt.t, mt.inv, mt.chupa, mt.tDisp, mt.tMin = "baja", 0, 0, 0, 2.5, 1.5
+    G.temblor = 0.6
+    sonar(SFX.sirena)
+end
+
+function V3.danar(n)
+    local d, mt = V3.doom, V3.mt
+    if not d or d.fase ~= "pelea" or mt.est == "baja" or n <= 0 then return end
+    mt.hp = mt.hp - n
+    mt.inv = 0.3
+    explosion(mt.x + mt.w / 2, mt.y + mt.h / 2, 6 + n * 2, C.gris, 70)
+    flotar(numTxt("dj" .. n, n, "-"), mt.x + mt.w / 2 - 4, mt.y - 6, C.rojo)
+    sonar(SFX.jefeGolpe)
+    puntos(100 * n, nil)
+    if mt.hp <= 0 then V3.ganar() end
+end
+
+-- algo (bola, cohete...) toca la montana: le pega y regresa true
+function V3.golpe(o, n)
+    local d, mt = V3.doom, V3.mt
+    if not d or d.fase ~= "pelea" or mt.est == "baja" then return false end
+    if not toca(o, mt) then return false end
+    if mt.inv <= 0 then V3.danar(n) end
+    return true
+end
+
+function V3.golpeArea(cx, cy, r, n)
+    local d, mt = V3.doom, V3.mt
+    if not d or d.fase ~= "pelea" or mt.est == "baja" then return end
+    local dx, dy = mt.x + mt.w / 2 - cx, mt.y + mt.h / 2 - cy
+    if dx * dx + dy * dy < r * r then V3.danar(n) end
+end
+
+function V3.ganar()
+    local d, mt = V3.doom, V3.mt
+    mt.hp = 0; d.fase = "fin"; mt.est = "muere"; mt.t = 0
+    G.temblor = 0.8; G.flash = 0.4
+    sonar(SFX.boom); sonar(SFX.premioDoom)
+    explosion(mt.x + mt.w / 2, mt.y + mt.h / 2, 50, C.amarillo, 140)
+    -- PREMIO GRANDE: muchas monedas, una vida y el gorro DOOMSDAY
+    local premio = 200 + 50 * N.mundo
+    save.monedas = min(999999, save.monedas + premio)
+    G.monedasEtapa = (G.monedasEtapa or 0) + premio
+    if G.sinFin then G.vidasSF = (G.vidasSF or 0) + 1 else save.vidas = min(9, save.vidas + 1) end
+    save.doomsday = (save.doomsday or 0) + 1
+    V3.gorroNuevo = false
+    for i, g in ipairs(Arte.GORROS) do
+        if g.doom and not save.gorros[i] then save.gorros[i] = true; V3.gorroNuevo = true end
+    end
+    for k = 1, 14 do soltarItem("moneda", 1, mt.x + mt.w / 2 - 3, mt.y + 4, (rnd() - 0.5) * 170, -120 - rnd() * 90) end
+    puntos(10000, mt.x + 2, mt.y)
+    V3.banner, V3.gano, V3.premio = 4.5, true, premio
+    guardar()
+end
+
+function V3.actualizar(dt)
+    if V3.banner > 0 then V3.banner = V3.banner - dt end
+    if G.fase ~= "jugando" then return end
+    -- HORA DORADA: un rato en que cada enemigo suelta monedas de mas
+    if V3.hdPend then
+        V3.hdPend = V3.hdPend - dt
+        if V3.hdPend <= 0 then
+            V3.hdPend = nil; V3.hd = 15
+            avisar("HORA DORADA! MAS MONEDAS", C.amarillo, 2.2)
+            sonar(SFX.dorada)
+        end
+    end
+    if V3.hd > 0 then V3.hd = max(0, V3.hd - dt) end
+    if V3.pend then
+        V3.pend = V3.pend - dt
+        if V3.pend <= 0 then V3.empezar() end
+        return
+    end
+    local d = V3.doom
+    if not d then return end
+    d.t = d.t + dt
+    for k = 1, #V3.polvo do
+        local p = V3.polvo[k]
+        p.x = p.x + p.v * dt; p.f = p.f + dt
+        if p.x > W - T then p.x = T; p.y = OY + rnd() * (PISO - OY) end
+    end
+    local mt = V3.mt
+    if d.fase == "aviso" then
+        if floor(d.t * 10) % 3 == 0 then G.temblor = max(G.temblor, 0.05) end
+        d.sirena = d.sirena + dt
+        if d.sirena > 1.25 then d.sirena = 0; sonar(SFX.sirena) end
+        if d.t > 3 then d.fase = "pelea"; d.t = 0; avisar("ASPIRA LA MONTANA DE BASURA!", C.naranja, 2.5) end
+        return
+    end
+    if d.fase == "fin" then   -- salida: explota (ganaste) o se va volando (se acabo el tiempo)
+        mt.t = mt.t + dt
+        if mt.est == "huye" then mt.y = mt.y - 70 * dt
+        elseif rnd() < 0.5 then explosion(mt.x + rnd() * mt.w, mt.y + rnd() * mt.h, 5, (rnd() < 0.5) and C.naranja or C.gris, 70) end
+        if mt.t > 1.6 then V3.doom = nil end
+        return
+    end
+    -- pelea con cuenta regresiva
+    d.cuenta = d.cuenta - dt
+    if d.cuenta <= 10 then
+        d.beep = d.beep - dt
+        if d.beep <= 0 then d.beep = 1; sonar(SFX.menu) end
+    end
+    mt.t = mt.t + dt
+    mt.inv = max(0, mt.inv - dt)
+    if mt.est == "baja" then
+        mt.y = mt.y + 90 * dt
+        if mt.y >= PISO - mt.h then
+            mt.y = PISO - mt.h; mt.est = "camina"
+            G.temblor = 0.4; sonar(SFX.boom)
+            explosion(mt.x + mt.w / 2, PISO - 1, 16, C.gris, 70)
+        end
+    else
+        local vel = (d.cuenta < 15) and 22 or 14
+        if j.reloj > 0 then vel = vel * 0.5 end
+        mt.x = mt.x + mt.dir * vel * dt
+        if mt.x < T then mt.x = T; mt.dir = 1 end
+        if mt.x + mt.w > W - T then mt.x = W - T - mt.w; mt.dir = -1 end
+        -- avienta latas que ruedan
+        mt.tDisp = mt.tDisp - dt
+        if mt.tDisp <= 0 then
+            mt.tDisp = (d.cuenta < 15) and 2.4 or 3.4
+            local hj = (j.x > mt.x + mt.w / 2) and 1 or -1
+            bala("lata", mt.x + mt.w / 2 - 3, PISO - 8, hj * 70, -60, 0, true)
+            sonar(SFX.disparo)
+        end
+        -- suelta PELUSAS (asi siempre tienes que aspirar para hacer bolas)
+        mt.tMin = mt.tMin - dt
+        if mt.tMin <= 0 then
+            mt.tMin = 3.5
+            local vivos = 0
+            for k = 1, #enemigos do if not enemigos[k].muerto then vivos = vivos + 1 end end
+            if vivos < 4 then nuevoEnemigo("pelusa", mt.x + mt.w / 2 - 5, mt.y - 12) end
+        end
+        -- aspirar la montana tambien la hace chiquita
+        if j.aspirando and enHaz(mt.x + mt.w / 2, mt.y + mt.h / 2, mt.h / 2) then
+            mt.chupa = mt.chupa + dt * (1 + 0.25 * (save.motor - 1)) * ((j.mega > 0) and 2.2 or 1) * ((j.turbo > 0) and 1.5 or 1)
+            if rnd() < 0.5 then
+                local p = particula(mt.x + rnd() * mt.w, mt.y + rnd() * mt.h, 0, 0, 0.35, C.gris, 0, 1)
+                if p then local nx, ny = boquilla(); p.haciaX, p.haciaY = nx, ny end
+            end
+            if mt.chupa >= 0.6 then mt.chupa = 0; V3.danar(1) end
+        end
+        if toca(mt, j) then
+            if j.estrella > 0 then if mt.inv <= 0 then V3.danar(1) end else herir() end
+        end
+    end
+    if d.fase == "pelea" and d.cuenta <= 0 then
+        d.fase = "fin"; mt.est = "huye"; mt.t = 0
+        avisar("LA SUPER MUGRE SE ESCAPO!", C.gris, 2.5)
+    end
+end
+
+]]
+-- (3.0) DOOMSDAY con EL REY DEL FIN:
+--  escena de cine (el rey habla) -> 50 s contra la montana de basura -> la basura se
+--  transforma en EL REY DEL FIN (jefe final, se le gana aspirandolo) -> escena de cine del final.
+V3.INTRO, V3.FINAL, V3.TREY = 4.5, 3.5, 30
+V3.cris = {}            -- cristales de DOOMSITA que suben (con tope)
+for k = 1, 6 do V3.cris[k] = {on = false, x = 0, y = 0, t = 0} end
+
+function V3.cine() local d = V3.doom; return d ~= nil and (d.fase == "aviso" or d.fase == "final") end
+
+function V3.empezar()
+    V3.pend = nil
+    V3.doom = {fase = "aviso", t = 0, cuenta = V3.CUENTA, sirena = 0, beep = 0}
+    G.aviso = nil
+    local mt = V3.mt
+    mt.hpMax = max(12, floor((26 + 2 * (N.mundo - 1)) * dif().jefeHp + 0.5))
+    mt.hp = mt.hpMax
+    mt.w, mt.h = 46, 32   -- montana GIGANTE (el robot mide 12)
+    -- cae del lado contrario a donde estas (es justo)
+    mt.x = (j.x + j.w / 2 < W / 2) and (W - T - mt.w - 6) or (T + 6)
+    mt.y = OY + 2
+    mt.dir = (mt.x > W / 2) and -1 or 1
+    mt.est, mt.t, mt.inv, mt.chupa, mt.tDisp, mt.tMin = "baja", 0, 0, 0, 2.5, 1.5
+    G.temblor = 0.6
+    sonar(SFX.sirena)
+end
+
+-- DOOMSITA: cristal rojo y morado del evento
+function V3.darDoomsita(n, x, y)
+    save.doomsita = (save.doomsita or 0) + n
+    for _, c in ipairs(V3.cris) do if not c.on then c.on, c.x, c.y, c.t = true, x, y, 1.2; break end end
+    if V3.banner <= 0 then flotar(V3.cad("ds" .. n, n, "+", n, " DOOMSITA"), x - 14, y - 8, C.morado) end   -- (3.0) no tapa el letrero grande
+    sonar(SFX.moneda or SFX.compra)
+end
+
+function V3.danar(n)
+    local d, mt = V3.doom, V3.mt
+    if not d or (d.fase ~= "pelea" and d.fase ~= "rey") or mt.est == "baja" or n <= 0 then return end
+    mt.hp = mt.hp - n
+    mt.inv = 0.3
+    explosion(mt.x + mt.w / 2, mt.y + mt.h / 2, 6 + n * 2, (d.fase == "rey") and C.azul or C.gris, 70)
+    flotar(numTxt("dj" .. n, n, "-"), mt.x + mt.w / 2 - 4, mt.y - 6, C.rojo)
+    sonar(SFX.jefeGolpe)
+    puntos(100 * n, nil)
+    if rnd() < ((d.fase == "rey") and 0.3 or 0.2) then V3.darDoomsita(1, mt.x + mt.w / 2, mt.y) end
+    if mt.hp <= 0 then
+        if d.fase == "pelea" then V3.transformar() else V3.alFinal("rey") end
+    end
+end
+
+function V3.pegable()
+    local d, mt = V3.doom, V3.mt
+    return d and (d.fase == "pelea" or d.fase == "rey") and mt.est ~= "baja"
+end
+-- algo (bola, cohete...) toca la montana o al rey: le pega y regresa true
+function V3.golpe(o, n)
+    local mt = V3.mt
+    if not V3.pegable() then return false end
+    if not toca(o, mt) then return false end
+    if mt.inv <= 0 then V3.danar(n) end
+    return true
+end
+function V3.golpeArea(cx, cy, r, n)
+    local mt = V3.mt
+    if not V3.pegable() then return end
+    local dx, dy = mt.x + mt.w / 2 - cx, mt.y + mt.h / 2 - cy
+    if dx * dx + dy * dy < r * r then V3.danar(n) end
+end
+
+-- la basura se transforma en EL REY DEL FIN
+function V3.transformar()
+    local d, mt = V3.doom, V3.mt
+    d.fase, d.t = "trans", 0
+    mt.est, mt.t, mt.inv = "trans", 0, 0
+    G.temblor = 0.8
+    sonar(SFX.sirena)
+    explosion(mt.x + mt.w / 2, mt.y + mt.h / 2, 30, C.gris, 100)
+    avisar("LA BASURA SE TRANSFORMA... EN EL REY DEL FIN!", C.morado, 2.5)
+end
+
+function V3.alFinal(res)
+    local d = V3.doom
+    d.fase, d.res, d.t = "final", res, 0
+    G.temblor = 1
+    G.aviso = nil   -- que ningun letrero tape la escena de cine
+    sonar(SFX.boom)
+end
+
+function V3.ganar(rey)
+    G.temblor = 0.6; G.flash = 0.4
+    sonar(SFX.premioDoom)
+    -- PREMIO GRANDE: monedas, una vida, DOOMSITA y el gorro DOOMSDAY (si le ganas al rey: el doble)
+    local premio = 200 + 50 * N.mundo
+    if rey then premio = premio * 2 end
+    save.monedas = min(999999, save.monedas + premio)
+    G.monedasEtapa = (G.monedasEtapa or 0) + premio
+    if G.sinFin then G.vidasSF = (G.vidasSF or 0) + 1 else save.vidas = min(9, save.vidas + 1) end
+    save.doomsday = (save.doomsday or 0) + 1
+    local ds = rey and 5 or 3
+    save.doomsita = (save.doomsita or 0) + ds
+    if rey then save.reyes = (save.reyes or 0) + 1 end
+    V3.gorroNuevo = false
+    for i, g in ipairs(Arte.GORROS) do
+        if g.doom and not save.gorros[i] then save.gorros[i] = true; V3.gorroNuevo = true end
+    end
+    for k = 1, 14 do soltarItem("moneda", 1, W / 2 - 3, OY + 40, (rnd() - 0.5) * 170, -120 - rnd() * 90) end
+    puntos(rey and 20000 or 10000, W / 2 - 10, OY + 30)
+    V3.banner, V3.gano, V3.premio, V3.dsGanada = 4.5, rey and "rey" or true, premio, ds
+    V3.doom = nil
+    V3.tallerVer = (V3.tallerVer or 0) + 1
+    guardar()
+end
+
+function V3.actualizar(dt)
+    if V3.banner > 0 then V3.banner = V3.banner - dt end
+    for _, c in ipairs(V3.cris) do
+        if c.on then c.t = c.t - dt; c.y = c.y - 25 * dt; if c.t <= 0 then c.on = false end end
+    end
+    if G.fase ~= "jugando" then return end
+    -- HORA DORADA: un rato en que cada enemigo suelta monedas de mas
+    if V3.hdPend then
+        V3.hdPend = V3.hdPend - dt
+        if V3.hdPend <= 0 then
+            V3.hdPend = nil; V3.hd = 15
+            avisar("HORA DORADA! MAS MONEDAS", C.amarillo, 2.2)
+            sonar(SFX.dorada)
+        end
+    end
+    if V3.hd > 0 then V3.hd = max(0, V3.hd - dt) end
+    if V3.pend then
+        V3.pend = V3.pend - dt
+        if V3.pend <= 0 then V3.empezar() end
+        return
+    end
+    local d = V3.doom
+    if not d then return end
+    d.t = d.t + dt
+    for k = 1, #V3.polvo do
+        local p = V3.polvo[k]
+        p.x = p.x + p.v * dt; p.f = p.f + dt
+        if p.x > W - T then p.x = T; p.y = OY + rnd() * (PISO - OY) end
+    end
+    local mt = V3.mt
+    if d.fase == "aviso" then   -- escena de cine: el REY DEL FIN anuncia el DOOMSDAY
+        G.temblor = max(G.temblor, 0.05)
+        d.sirena = d.sirena + dt
+        if d.sirena > 1.25 then d.sirena = 0; sonar(SFX.sirena) end
+        if d.t > V3.INTRO then d.fase = "pelea"; d.t = 0; avisar("ASPIRA LA MONTANA DE BASURA!", C.naranja, 2.5) end
+        return
+    end
+    if d.fase == "final" then   -- escena de cine del final
+        G.temblor = max(G.temblor, 0.05)
+        if d.t > V3.FINAL then V3.ganar(d.res == "rey") end
+        return
+    end
+    mt.t = mt.t + dt
+    mt.inv = max(0, mt.inv - dt)
+    if d.fase == "trans" then
+        if rnd() < 0.5 then explosion(mt.x + rnd() * mt.w, mt.y + rnd() * mt.h, 3, (rnd() < 0.5) and C.azul or C.gris, 60) end
+        if d.t > 1.8 then
+            local cx = mt.x + mt.w / 2
+            mt.hpMax = max(10, floor((16 + 2 * (N.mundo - 1)) * dif().jefeHp + 0.5))
+            mt.hp = mt.hpMax
+            mt.w, mt.h = 30, 40
+            mt.x = max(T, min(W - T - mt.w, cx - mt.w / 2))
+            mt.y = PISO - mt.h - 8
+            mt.est, mt.t, mt.inv, mt.tDisp, mt.tMin, mt.chupa = "flota", 0, 0, 1.5, 2, 0
+            d.fase, d.t, d.cuenta = "rey", 0, V3.TREY
+            G.temblor = 0.5; sonar(SFX.boom)
+            avisar("EL REY DEL FIN! ASPIRALO!", C.azul, 2)
+        end
+        return
+    end
+    -- cuenta regresiva (montana o rey)
+    d.cuenta = d.cuenta - dt
+    if d.cuenta <= 10 then
+        d.beep = d.beep - dt
+        if d.beep <= 0 then d.beep = 1; sonar(SFX.menu) end
+    end
+    if mt.est == "baja" then
+        mt.y = mt.y + 90 * dt
+        if mt.y >= PISO - mt.h then
+            mt.y = PISO - mt.h; mt.est = "camina"
+            G.temblor = 0.4; sonar(SFX.boom)
+            explosion(mt.x + mt.w / 2, PISO - 1, 16, C.gris, 70)
+        end
+    else
+        local rey = d.fase == "rey"
+        local vel = rey and 24 or ((d.cuenta < 15) and 22 or 14)
+        if j.reloj > 0 then vel = vel * 0.5 end
+        mt.x = mt.x + mt.dir * vel * dt
+        if mt.x < T then mt.x = T; mt.dir = 1 end
+        if mt.x + mt.w > W - T then mt.x = W - T - mt.w; mt.dir = -1 end
+        if rey then mt.y = PISO - mt.h - 8 + floor(sin(mt.t * 3) * 4) end   -- el rey flota
+        -- avienta latas que ruedan
+        mt.tDisp = mt.tDisp - dt
+        if mt.tDisp <= 0 then
+            mt.tDisp = rey and 2 or ((d.cuenta < 15) and 2.4 or 3.4)
+            local hj = (j.x > mt.x + mt.w / 2) and 1 or -1
+            bala("lata", mt.x + mt.w / 2 - 3, PISO - 8, hj * (rey and 80 or 70), -60, 0, true)
+            sonar(SFX.disparo)
+        end
+        -- suelta PELUSAS (asi siempre tienes que aspirar para hacer bolas)
+        mt.tMin = mt.tMin - dt
+        if mt.tMin <= 0 then
+            mt.tMin = 3.5
+            local vivos = 0
+            for k = 1, #enemigos do if not enemigos[k].muerto then vivos = vivos + 1 end end
+            if vivos < 4 then nuevoEnemigo("pelusa", mt.x + mt.w / 2 - 5, mt.y - 12) end
+        end
+        -- aspirarlo le quita vida
+        if j.aspirando and enHaz(mt.x + mt.w / 2, mt.y + mt.h / 2, mt.h / 2) then
+            mt.chupa = mt.chupa + dt * (1 + 0.25 * (save.motor - 1)) * ((j.mega > 0) and 2.2 or 1) * ((j.turbo > 0) and 1.5 or 1)
+            if rnd() < 0.5 then
+                local p = particula(mt.x + rnd() * mt.w, mt.y + rnd() * mt.h, 0, 0, 0.35, rey and C.azul or C.gris, 0, 1)
+                if p then local nx, ny = boquilla(); p.haciaX, p.haciaY = nx, ny end
+            end
+            if mt.chupa >= 0.6 then mt.chupa = 0; V3.danar(1) end
+        end
+        if V3.doom and toca(mt, j) then
+            if j.estrella > 0 then if mt.inv <= 0 then V3.danar(1) end else herir() end
+        end
+    end
+    d = V3.doom
+    if d and d.fase == "pelea" and d.cuenta <= 0 then V3.transformar()
+    elseif d and d.fase == "rey" and d.cuenta <= 0 then V3.alFinal("huye") end
+end
+
+-- la MONTANA DE BASURA, hecha con rectangulos (se encoge cuando la aspiras)
+V3.CAPAS = {{0.45, 0.36, 0.25}, {0.56, 0.52, 0.46}, {0.4, 0.33, 0.24}, {0.5, 0.45, 0.38}, {0.42, 0.36, 0.3}, {0.52, 0.47, 0.4}}
+function V3.dibujarMontana()
+    local mt = V3.mt
+    local sz = 0.6 + 0.4 * max(0, mt.hp) / mt.hpMax
+    local w2, h2 = mt.w * sz, mt.h * sz
+    local cx, pie = mt.x + mt.w / 2, mt.y + mt.h
+    local br = (mt.inv > 0 and floor(mt.inv * 30) % 2 == 0) and 1.6 or 1
+    local bam = floor(sin(tiempo * 5) * 1.2)
+    if mt.est == "baja" then pixel(cx - 14, PISO - 2, 28, 2, 0, 0, 0, 0.35) end   -- sombra
+    local alto = h2 / 6
+    for i = 0, 5 do
+        local c = V3.CAPAS[i + 1]
+        local ww = w2 * (1 - i * 0.14)
+        pixel(cx - ww / 2 + ((i % 2 == 0) and 0 or bam), pie - (i + 1) * alto, ww, alto + 1, min(1, c[1] * br), min(1, c[2] * br), min(1, c[3] * br), 1)
+    end
+    -- basurita pegada: lata, platano, botella, caja
+    pixel(cx - w2 * 0.38, pie - alto * 1.6, 3, 4, 0.95, 0.27, 0.3, 1)
+    pixel(cx + w2 * 0.22, pie - alto * 1.3, 5, 2, 1, 0.9, 0.3, 1)
+    pixel(cx + w2 * 0.05, pie - alto * 4.6, 2, 5, 0.32, 0.58, 1, 1)
+    pixel(cx - w2 * 0.2, pie - alto * 3.2, 4, 3, 0.48, 0.9, 0.35, 1)
+    -- cara: ojos que te miran, cejas enojadas y boca
+    local ey = pie - alto * 3.6
+    local mira = (j.x + j.w / 2 > cx) and 1 or 0
+    for lado = -1, 1, 2 do
+        local ex = cx + lado * 5 - 2
+        pixel(ex, ey, 4, 3, 1, 1, 1, 1)
+        pixel(ex + 1 + mira, ey + 1, 2, 2, 0.08, 0.07, 0.12, 1)
+        pixel(ex + ((lado < 0) and 0 or 1), ey - 2 + ((lado < 0) and 0 or 0), 3, 1, 0.08, 0.07, 0.12, 1)
+    end
+    pixel(cx - 4, ey + 5, 8, 2, 0.2, 0.1, 0.1, 1)
+    -- moscas dando vueltas
+    for k = 0, 2 do
+        local a = tiempo * 4 + k * 2.1
+        pixel(cx + cos(a) * (w2 * 0.4), pie - h2 - 4 + sin(a * 1.7) * 3, 1, 1, 0.08, 0.07, 0.12, 1)
+    end
+end
+
+--[[ (antes) dibujo de la primera version 3.0
+function V3.dibujar()
+    local d = V3.doom
+    local hay = V3.hd > 0 or d ~= nil
+    if hay then
+        lote:clear()
+        if V3.hd > 0 then   -- marco dorado de la HORA DORADA
+            local a = 0.45 + sin(tiempo * 6) * 0.2
+            pixel(T, OY, W - 2 * T, 2, 1, 0.85, 0.2, a); pixel(T, PISO - 2, W - 2 * T, 2, 1, 0.85, 0.2, a)
+            pixel(T, OY, 2, PISO - OY, 1, 0.85, 0.2, a); pixel(W - T - 2, OY, 2, PISO - OY, 1, 0.85, 0.2, a)
+        end
+        if d then
+            -- tormenta de polvo: tinte cafe y motas que vuelan
+            pixel(T, OY, W - 2 * T, PISO - OY, 0.55, 0.42, 0.25, 0.2)
+            for k = 1, #V3.polvo do
+                local p = V3.polvo[k]
+                pixel(p.x, p.y + sin(p.f * 3) * 2, (k % 3 == 0) and 4 or 3, 1, 0.62, 0.47, 0.3, 0.9)
+            end
+            if d.fase ~= "aviso" then V3.dibujarMontana() end
+            if d.fase ~= "fin" then   -- marco rojo que late
+                local a = 0.35 + sin(tiempo * 8) * 0.25
+                pixel(T, OY, W - 2 * T, 2, 1, 0.15, 0.15, a); pixel(T, PISO - 2, W - 2 * T, 2, 1, 0.15, 0.15, a)
+                pixel(T, OY, 2, PISO - OY, 1, 0.15, 0.15, a); pixel(W - T - 2, OY, 2, PISO - OY, 1, 0.15, 0.15, a)
+            end
+            if d.fase == "pelea" and V3.mt.est ~= "baja" then   -- barra de vida de la montana
+                pixel(50, 18, 100, 4, 0.1, 0.05, 0.1, 0.9)
+                pixel(51, 19, floor(98 * max(0, V3.mt.hp) / V3.mt.hpMax), 2, 0.75, 0.55, 0.3, 1)
+            end
+        end
+        lg.setColor(1, 1, 1, 1)
+        lg.draw(lote)
+    end
+    if d then
+        if d.fase == "aviso" then
+            if floor(d.t * 6) % 2 == 0 then lg.setColor(1, 0, 0, 0.28); lg.rectangle("fill", 0, 0, W, H) end
+            textoCentroSombra("!! DOOMSDAY !!", 58, C.rojo, 2)
+            textoCentroSombra("LA SUPER MUGRE", 78, C.naranja, 1)
+            textoCentroSombra("TORMENTA DE POLVO Y BASURA!", 90, C.blanco, 1)
+            textoCentroSombra(V3.cad("doomA", V3.CUENTA, "ASPIRA TODO EN ", V3.CUENTA, " SEGUNDOS"), 100, C.amarillo, 1)
+        elseif d.fase == "pelea" then
+            textoCentro("LA SUPER MUGRE", 24, 1, C.naranja, 0.9)
+            local s = max(0, math.ceil(d.cuenta))
+            local col = (d.cuenta <= 10 and floor(tiempo * 4) % 2 == 0) and C.amarillo or C.rojo
+            textoSombra(numTxt("doomC", s), T + 2, 20, col, 2)
+        end
+    end
+    if V3.banner > 0 and V3.gano then
+        textoArcoiris("SOBREVIVISTE", 52, 2, true)
+        textoArcoiris("AL DOOMSDAY!", 68, 2, true)
+        textoCentroSombra(V3.cad("premD", V3.premio, "+", V3.premio, " MONEDAS  +1 VIDA"), 88, C.amarillo, 1)
+        if V3.gorroNuevo then textoCentroSombra("GORRO DOOMSDAY NUEVO! (TALLER)", 98, C.rojo, 1) end
+    end
+end
+
+]]
+-- (3.0) EL REY DEL FIN: robot rey con TRAJE AZUL (armadura), detalles de metal, corona dorada
+-- de picos y ojos rojos. Hecho con rectangulos (va al lote). x = centro, y = punta de la corona.
+function V3.dibujarRey(x, y, s, golpe)
+    local ar, ag, ab = 0.2, 0.38, 0.85
+    if golpe then ar, ag, ab = 1, 1, 1 end
+    local f = 2 + floor(abs(sin(tiempo * 20)) * 3)
+    pixel(x - 9 * s, y + 35 * s, 4 * s, f * s, 1, 0.6, 0.2, 0.85); pixel(x + 5 * s, y + 35 * s, 4 * s, f * s, 1, 0.6, 0.2, 0.85)
+    pixel(x - 8 * s, y + 35 * s, 2 * s, (f - 1) * s, 1, 0.9, 0.3, 1); pixel(x + 6 * s, y + 35 * s, 2 * s, (f - 1) * s, 1, 0.9, 0.3, 1)
+    -- cuerpo, brazos y hombreras
+    pixel(x - 15 * s, y + 17 * s, 30 * s, 18 * s, ar, ag, ab, 1)
+    pixel(x - 20 * s, y + 18 * s, 5 * s, 13 * s, 0.1, 0.17, 0.45, 1); pixel(x + 15 * s, y + 18 * s, 5 * s, 13 * s, 0.1, 0.17, 0.45, 1)
+    pixel(x - 21 * s, y + 16 * s, 7 * s, 4 * s, 0.72, 0.76, 0.86, 1); pixel(x + 14 * s, y + 16 * s, 7 * s, 4 * s, 0.72, 0.76, 0.86, 1)
+    -- pechera de metal con el escudo del rey
+    pixel(x - 11 * s, y + 20 * s, 22 * s, 11 * s, 0.72, 0.76, 0.86, 1)
+    pixel(x - 11 * s, y + 25 * s, 22 * s, s, 0.1, 0.17, 0.45, 1)
+    pixel(x - 3 * s, y + 22 * s, 6 * s, 6 * s, 1, 0.9, 0.3, 1)
+    pixel(x - s, y + 24 * s, 2 * s, 2 * s, 0.95, 0.27, 0.3, 1)
+    -- cabeza y visor
+    pixel(x - 11 * s, y + 3 * s, 22 * s, 14 * s, ar, ag, ab, 1)
+    pixel(x - 9 * s, y + 7 * s, 18 * s, 7 * s, 0.1, 0.17, 0.45, 1)
+    -- ojos rojos que brillan
+    local b = 0.35 + 0.3 * abs(sin(tiempo * 6))
+    pixel(x - 8 * s, y + 8 * s, 6 * s, 5 * s, 1, 0.2, 0.2, b); pixel(x + 2 * s, y + 8 * s, 6 * s, 5 * s, 1, 0.2, 0.2, b)
+    pixel(x - 7 * s, y + 9 * s, 4 * s, 3 * s, 0.95, 0.27, 0.3, 1); pixel(x + 3 * s, y + 9 * s, 4 * s, 3 * s, 0.95, 0.27, 0.3, 1)
+    pixel(x - 7 * s, y + 9 * s, s, s, 1, 1, 1, 1); pixel(x + 3 * s, y + 9 * s, s, s, 1, 1, 1, 1)
+    for k = -3, 3, 2 do pixel(x + k * 2 * s, y + 15 * s, s, s, 0.55, 0.55, 0.65, 1) end
+    -- corona dorada de picos
+    pixel(x - 11 * s, y, 22 * s, 4 * s, 1, 0.9, 0.3, 1)
+    for k = 0, 4 do
+        local h = (k % 2 == 0) and 5 or 3
+        pixel(x - 11 * s + k * 5 * s, y - h * s, 2 * s, h * s, 1, 0.9, 0.3, 1)
+    end
+    pixel(x - s, y + s, 2 * s, 2 * s, 0.95, 0.27, 0.3, 1)
+    pixel(x - 7 * s, y + s, s, s, 0.5, 0.95, 1, 1); pixel(x + 6 * s, y + s, s, s, 0.5, 0.95, 1, 1)
+end
+
+-- DOOMSITA (cristal rojo y morado que brilla)
+function V3.cristal(x, y)
+    local b = 0.75 + 0.25 * sin(tiempo * 6 + x)
+    pixel(x - 1, y - 3, 2, 1, 0.75 * b, 0.55 * b, 1 * b, 1)
+    pixel(x - 2, y - 2, 4, 1, 0.75 * b, 0.4 * b, 0.9 * b, 1)
+    pixel(x - 3, y - 1, 6, 2, 0.95 * b, 0.27 * b, 0.3 * b, 1)
+    pixel(x - 2, y + 1, 4, 1, 0.6 * b, 0.2 * b, 0.5 * b, 1)
+    pixel(x - 1, y + 2, 2, 1, 0.45 * b, 0.3 * b, 0.72 * b, 1)
+    pixel(x - 1, y - 1, 1, 1, 1, 1, 1, 1)
+end
+
+function V3.dibujar()
+    local d = V3.doom
+    local cris = false
+    for _, c in ipairs(V3.cris) do if c.on then cris = true end end
+    local hay = V3.hd > 0 or d ~= nil or cris
+    local mt = V3.mt
+    if hay then
+        lote:clear()
+        if V3.hd > 0 then   -- marco dorado de la HORA DORADA
+            local a = 0.45 + sin(tiempo * 6) * 0.2
+            pixel(T, OY, W - 2 * T, 2, 1, 0.85, 0.2, a); pixel(T, PISO - 2, W - 2 * T, 2, 1, 0.85, 0.2, a)
+            pixel(T, OY, 2, PISO - OY, 1, 0.85, 0.2, a); pixel(W - T - 2, OY, 2, PISO - OY, 1, 0.85, 0.2, a)
+        end
+        if d and not V3.cine() then
+            -- tormenta de polvo: tinte cafe y motas que vuelan
+            pixel(T, OY, W - 2 * T, PISO - OY, 0.55, 0.42, 0.25, 0.2)
+            for k = 1, #V3.polvo do
+                local p = V3.polvo[k]
+                pixel(p.x, p.y + sin(p.f * 3) * 2, (k % 3 == 0) and 4 or 3, 1, 0.62, 0.47, 0.3, 0.9)
+            end
+            local parpadeo = floor(d.t * 10) % 2 == 0
+            if d.fase == "pelea" or (d.fase == "trans" and parpadeo) then V3.dibujarMontana() end
+            if d.fase == "rey" then
+                V3.dibujarRey(mt.x + mt.w / 2, mt.y + 5, 1, mt.inv > 0 and floor(mt.inv * 30) % 2 == 0)
+            elseif d.fase == "trans" and not parpadeo then   -- se ve el rey (blanco) donde estaba la basura
+                V3.dibujarRey(mt.x + mt.w / 2, PISO - 43, 1, true)
+            end
+            -- marco rojo que late
+            local a = 0.35 + sin(tiempo * 8) * 0.25
+            pixel(T, OY, W - 2 * T, 2, 1, 0.15, 0.15, a); pixel(T, PISO - 2, W - 2 * T, 2, 1, 0.15, 0.15, a)
+            pixel(T, OY, 2, PISO - OY, 1, 0.15, 0.15, a); pixel(W - T - 2, OY, 2, PISO - OY, 1, 0.15, 0.15, a)
+            if d.fase == "pelea" and mt.est ~= "baja" then   -- barra de vida de la montana
+                pixel(50, 18, 100, 4, 0.1, 0.05, 0.1, 0.9)
+                pixel(51, 19, floor(98 * max(0, mt.hp) / mt.hpMax), 2, 0.75, 0.55, 0.3, 1)
+            elseif d.fase == "rey" then   -- barra de vida del REY DEL FIN
+                pixel(40, 18, 120, 5, 0.05, 0.05, 0.15, 0.95)
+                pixel(41, 19, 118, 3, 0.16, 0.3, 0.68, 1)
+                pixel(41, 19, floor(118 * max(0, mt.hp) / mt.hpMax), 3, 0.95, 0.27, 0.3, 1)
+            end
+        end
+        for _, c in ipairs(V3.cris) do if c.on then V3.cristal(c.x, c.y) end end
+        lg.setColor(1, 1, 1, 1)
+        lg.draw(lote)
+    end
+    if d then
+        if d.fase == "pelea" then
+            textoCentro("LA SUPER MUGRE", 24, 1, C.naranja, 0.9)
+            local s = max(0, math.ceil(d.cuenta))
+            local col = (d.cuenta <= 10 and floor(tiempo * 4) % 2 == 0) and C.amarillo or C.rojo
+            textoSombra(numTxt("doomC", s), T + 2, 20, col, 2)
+        elseif d.fase == "rey" then
+            textoCentro("REY DEL FIN", 25, 1, C.azul)
+            local s = max(0, math.ceil(d.cuenta))
+            textoSombra(numTxt("doomR", s), T + 2, 20, (floor(tiempo * 4) % 2 == 0) and C.amarillo or C.rojo, 2)
+        end
+        V3.dibujarCine()
+    end
+    if V3.banner > 0 and V3.gano then
+        if V3.gano == "rey" then
+            textoArcoiris("DERROTASTE", 52, 2, true)
+            textoArcoiris("AL REY DEL FIN!", 68, 2, true)
+        else
+            textoArcoiris("SOBREVIVISTE", 52, 2, true)
+            textoArcoiris("AL DOOMSDAY!", 68, 2, true)
+        end
+        textoCentroSombra(V3.cad("premD", V3.premio, "+", V3.premio, " MONEDAS  +1 VIDA"), 88, C.amarillo, 1)
+        textoCentroSombra(V3.cad("premS", V3.dsGanada, "+", V3.dsGanada, " DOOMSITAS"), 98, C.morado, 1)
+        if V3.gorroNuevo then textoCentroSombra("GORRO DOOMSDAY NUEVO! (TALLER)", 108, C.rojo, 1) end
+    end
+end
+
+-- ESCENAS DE CINE: barras negras arriba y abajo, el rey hablando con texto grande y la camara temblando
+V3.DIALOGO = {
+    aviso = {{"HA LLEGADO", "EL DOOMSDAY!"}, {"MI BASURA", "SERA TU FIN!"}},
+    rey = {{"NOOOO!", "VOLVERE..."}},
+    huye = {{"ME VOY...", "POR AHORA!"}},
+}
+function V3.dibujarCine()
+    local d = V3.doom
+    if not V3.cine() then return end
+    local total = (d.fase == "aviso") and V3.INTRO or V3.FINAL
+    local pasado = d.t
+    local fl = floor(tiempo * 6) % 2 == 0
+    lg.setColor(0, 0, 0, 0.85); lg.rectangle("fill", 0, 0, W, H)
+    if d.fase == "aviso" then lg.setColor(1, 0, 0, fl and 0.3 or 0.15); lg.rectangle("fill", 0, 0, W, H) end
+    local rx, ry, golpe = W / 2, 40, false
+    if d.fase == "aviso" then ry = 40 + floor(min(1, pasado * 2) * 6)
+    elseif d.res == "rey" then ry = 40 + floor(pasado * 16); golpe = floor(tiempo * 12) % 2 == 0; rx = rx + floor(sin(tiempo * 30) * 2)
+    else ry = 40 - floor(pasado * 14) end
+    lote:clear()
+    if d.res == "rey" and d.fase == "final" then   -- humo detras del rey
+        for k = 1, 4 do pixel(rx - 60 + k * 24, ry + 50 - (tiempo * 20 + k * 7) % 36, 8, 8, 0.55, 0.55, 0.65, 0.5) end
+    end
+    V3.dibujarRey(rx, ry, 2, golpe)
+    lg.setColor(1, 1, 1, 1)
+    lg.draw(lote)
+    -- lo que dice el rey
+    local lista = V3.DIALOGO[(d.fase == "aviso") and "aviso" or d.res]
+    local n = min(#lista, floor(pasado / (total / #lista)) + 1)
+    local l = lista[n]
+    lg.setColor(0, 0, 0, 0.75); lg.rectangle("fill", 8, 136, W - 16, 36)
+    color(C.azul); lg.rectangle("line", 8.5, 136.5, W - 17, 35)
+    textoCentro(l[1], 141, 2, C.blanco)
+    textoCentro(l[2], 156, 2, (d.res == "rey") and C.amarillo or C.rojo)
+    -- barras de cine
+    local bh = floor(min(1, pasado * 3) * 24)
+    lg.setColor(0, 0, 0, 1); lg.rectangle("fill", 0, 0, W, bh); lg.rectangle("fill", 0, H - bh, W, bh)
+    if bh >= 24 then
+        if d.fase == "aviso" then
+            textoCentro("!! DOOMSDAY !!", 7, 2, fl and C.rojo or C.amarillo)
+            textoCentro(V3.cad("cineA", V3.CUENTA, "EL REY DEL FIN - AGUANTA ", V3.CUENTA, " SEGUNDOS"), H - 15, 1, C.amarillo)
+        else
+            textoCentro("- EL REY DEL FIN -", 10, 1, C.azul)
+            textoCentro((d.res == "rey") and "DERROTASTE AL REY DEL FIN!" or "SOBREVIVISTE AL DOOMSDAY!", H - 15, 1, C.amarillo)
+        end
+    end
+end
+
+-- ------------------------------------------------------------------ enganches con el juego
+V3.iniciarBase = E.iniciar
+function E.iniciar(m, e, sinFin)
+    V3.doom, V3.pend, V3.hd, V3.hdPend, V3.banner, V3.gano = nil, nil, 0, nil, 0, false
+    V3.iniciarBase(m, e, sinFin)
+    if G.sinFin then return end
+    if e >= 6 and e < ETAPAS then   -- una PELUSA de mas en las etapas 6 y 7
+        local x, y = lugarAparicion(G.nInicial + 3)
+        nuevoEnemigo("pelusa", x, y)
+        G.nInicial = G.nInicial + 1
+    end
+    if e >= 3 and e <= 5 then   -- (3.0) un RATON TRAVIESO en las etapas 3, 4 y 5
+        local x, y = lugarAparicion(G.nInicial + 3)
+        nuevoEnemigo("raton", x, y)
+        G.nInicial = G.nInicial + 1
+    end
+    if e >= 2 and e < ETAPAS then
+        -- DOOMSDAY: raro (10%) y solo despues de vencer al primer jefe; la prueba lo puede forzar
+        if V3.forzar or (save.jefes[1] and rnd() < 0.1) then
+            V3.forzar = nil
+            V3.pend = 4 + rnd() * 4
+        elseif rnd() < 0.15 then
+            V3.hdPend = 5 + rnd() * 8
+        end
+    end
+end
+
+V3.olaBase = E.olaEnemigos
+function E.olaEnemigos()
+    V3.olaBase()
+    if G.ola and G.ola % 8 == 0 and not V3.doom then V3.pend = 3 end   -- en SIN FIN: DOOMSDAY cada 8 olas
+end
+
+V3.actBase = E.actualizar
+function E.actualizar(dt)
+    -- (antes) V3.actBase(dt)
+    -- (antes) if G.estado == "juego" then V3.actualizar(dt) end
+    if V3.cine() and G.estado == "juego" then V3.actualizar(dt); return end   -- en la escena de cine el juego espera
+    V3.actBase(dt)
+    if G.estado == "juego" then V3.actualizar(dt) end
+end
+
+V3.terminarBase = E.terminar
+function E.terminar()
+    V3.terminarBase()
+    if G.res and V3.gano then G.res.doom = true end
+end
+V3.terminarSFBase = E.terminarSinFin
+function E.terminarSinFin()
+    V3.terminarSFBase()
+    if G.res and V3.gano then G.res.doom = true end
+end
+
+V3.juegoBase = Dib.juego
+function Dib.juego()
+    V3.juegoBase()
+    V3.dibujar()
+end
+
+V3.resultadoBase = Dib.resultado
+function Dib.resultado()
+    V3.resultadoBase()
+    if G.res and G.res.doom then
+        -- (antes) textoCentro("SOBREVIVISTE AL DOOMSDAY!", 171, 1, (floor(G.tFin * 4) % 2 == 0) and C.rojo or C.amarillo)
+        textoCentro((V3.gano == "rey") and "DERROTASTE AL REY DEL FIN!" or "SOBREVIVISTE AL DOOMSDAY!", 171, 1, (floor(G.tFin * 4) % 2 == 0) and C.rojo or C.amarillo)
+    end
+end
+end -- (3.0)
 
 local DIBUJAR = {titulo = Dib.titulo, ajustes = Dib.ajustes, mapa = Dib.mapa, taller = Dib.taller, juego = Dib.juego,
     resultado = Dib.resultado, gameover = Dib.gameover, fin = Dib.fin}
