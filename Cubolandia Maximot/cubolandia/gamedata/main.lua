@@ -212,7 +212,7 @@ end
 -- =====================================================================
 -- LOS BLOQUES
 -- =====================================================================
-local N, NZ = 48, 20            -- el mundo: 48 x 48 columnas, 20 de alto
+local N, NZ = 64, 20            -- el mundo: 64 x 64 columnas, 20 de alto (ACTUALIZACION 2: antes 48, caben 16 islas)
 local B = {
     {n = "PASTO", dur = 0.3, da = 2, top = {0.4, 0.82, 0.35}, lado = {0.55, 0.38, 0.22}, franja = {0.35, 0.72, 0.3}},
     {n = "TIERRA", dur = 0.3, top = {0.58, 0.4, 0.24}},
@@ -238,8 +238,10 @@ local B = {
     {n = "MAGMA", dur = 0.5, top = {1, 0.45, 0.12}, brilla = true},
     {n = "ARCOIRIS", dur = 0.3, top = {1, 1, 1}, arcoiris = true},
     {n = "TESORO", dur = 0.5, top = {1, 0.78, 0.2}, lado = {0.6, 0.35, 0.15}, tesoro = true},
+    -- (ACTUALIZACION 2) la cama: duermes en la noche y ahi apareces
+    {n = "CAMA", dur = 0.3, top = {0.92, 0.3, 0.38}, lado = {0.95, 0.93, 0.86}, franja = {0.92, 0.3, 0.38}},
 }
-local ORDEN = {9, 2, 3, 4, 5, 6, 10, 11, 12, 7, 8, 14, 15, 16, 17, 18, 19, 20, 21, 22}
+local ORDEN = {9, 2, 3, 4, 5, 6, 10, 11, 12, 24, 7, 8, 14, 15, 16, 17, 18, 19, 20, 21, 22}
 local RECETAS = {
     {da = 9, cant = 4, pide = {{4, 1}}},
     {da = 10, cant = 2, pide = {{3, 2}}},
@@ -251,6 +253,8 @@ local RECETAS = {
     {da = 12, cant = 4, pide = {{21, 1}, {11, 1}}},
     {da = 22, cant = 4, pide = {{15, 2}, {14, 2}}},
     {da = 10, cant = 4, pide = {{20, 2}}},
+    -- (ACTUALIZACION 2) la cama
+    {da = 24, cant = 1, pide = {{9, 4}, {15, 2}}},
 }
 local ISLAS = {
     {n = "ISLA PRADERA", cx = 24, cy = 24, r = 7.5, tipo = "pradera"},
@@ -263,6 +267,14 @@ local ISLAS = {
     {n = "ISLA VOLCAN", cx = 40, cy = 40, r = 5.8, tipo = "volcan"},
     {n = "ISLA ARCOIRIS", cx = 40, cy = 8, r = 5.4, tipo = "arcoiris"},
     {n = "ISLA DEL CASTILLO", cx = 8, cy = 40, r = 5.6, tipo = "castillo"},
+    -- (ACTUALIZACION 2) 7 ISLAS NUEVAS
+    {n = "ISLA DEL DESIERTO", cx = 56, cy = 24, r = 5.6, tipo = "desierto"},
+    {n = "ISLA DE LA SELVA", cx = 40, cy = 56, r = 5.8, tipo = "selva"},
+    {n = "ISLA DE NUBES", cx = 24, cy = 56, r = 5.4, tipo = "nubes"},
+    {n = "ISLA DE HIELO", cx = 8, cy = 56, r = 5.6, tipo = "hielo"},
+    {n = "ISLA DEL TESORO", cx = 56, cy = 8, r = 5.4, tipo = "tesoro"},
+    {n = "ISLA DE LAS CUEVAS", cx = 56, cy = 40, r = 5.8, tipo = "cuevas"},
+    {n = "ISLA GIGANTE", cx = 55, cy = 55, r = 6.6, tipo = "gigante"},
 }
 local COFRE = {
     {isla = 2, pide = {{4, 8}, {3, 10}}},
@@ -274,6 +286,14 @@ local COFRE = {
     {isla = 8, pide = {{20, 12}, {21, 4}}},
     {isla = 9, pide = {{22, 10}, {11, 6}}},
     {corona = true, pide = {{8, 10}, {10, 8}}},
+    -- (ACTUALIZACION 2) despues de la corona salen mas islas
+    {isla = 10, pide = {{6, 12}, {9, 20}}},
+    {isla = 11, pide = {{4, 16}, {5, 12}}},
+    {isla = 12, pide = {{14, 10}, {22, 6}}},
+    {isla = 13, pide = {{16, 14}, {17, 8}}},
+    {isla = 14, pide = {{6, 20}, {8, 8}}},
+    {isla = 15, pide = {{3, 30}, {12, 6}}},
+    {isla = 16, pide = {{7, 10}, {10, 20}}},
 }
 
 -- =====================================================================
@@ -354,6 +374,16 @@ function Mundo.isla(i, semilla)
                         id = prof == 0 and 22 or 14
                     elseif is.tipo == "hongos" then
                         id = prof == 0 and 1 or (prof <= 2 and 2 or 3)
+                    elseif is.tipo == "desierto" or is.tipo == "tesoro" then
+                        id = prof <= 2 and 6 or 3
+                        if is.tipo == "tesoro" and prof >= 3 and rng:random() < 0.06 then id = 8 end
+                    elseif is.tipo == "nubes" then
+                        id = 14
+                    elseif is.tipo == "hielo" then
+                        id = prof == 0 and 17 or (prof <= 1 and 16 or 3)
+                    elseif is.tipo == "cuevas" then
+                        id = prof == 0 and 1 or (prof <= 1 and 2 or (rng:random() < 0.4 and 20 or 3))
+                        if prof >= 2 and rng:random() < 0.06 then id = 7 end
                     else
                         id = prof == 0 and 1 or (prof <= 2 and 2 or 3)
                     end
@@ -514,6 +544,89 @@ function Mundo.isla(i, semilla)
             local x, y = alAzar()
             if libre(x, y, 2) then arbol(x, y); marcar(x, y) end
         end
+    -- ===== (ACTUALIZACION 2) las islas nuevas =====
+    elseif is.tipo == "selva" or is.tipo == "gigante" then
+        local n = is.tipo == "selva" and 11 or 6
+        for _ = 1, 120 do
+            if n <= 0 then break end
+            local x, y = alAzar()
+            if libre(x, y, is.tipo == "selva" and 1 or 2) then arbol(x, y); marcar(x, y); n = n - 1 end
+        end
+        for _ = 1, 16 do
+            local x, y = alAzar()
+            if libre(x, y, 0) then pon(x, y, alto(x, y) + 1, rng:random() < 0.3 and 18 or 15); marcar(x, y) end
+        end
+        if is.tipo == "gigante" then
+            -- unas ruinas de ladrillo con un tesoro
+            local h = alto(is.cx, is.cy)
+            if h then
+                for k = -2, 2 do
+                    for z = h + 1, h + (abs(k) == 2 and 3 or 1) do pon(is.cx + k, is.cy - 2, z, 10); pon(is.cx + k, is.cy + 2, z, 10) end
+                end
+                pon(is.cx, is.cy, h + 1, 23)
+            end
+        end
+    elseif is.tipo == "desierto" then
+        -- una piramide de arena con un tesoro adentro y columnas
+        local h = alto(is.cx, is.cy)
+        if h then
+            for k = 0, 3 do
+                for yy = is.cy - 3 + k, is.cy + 3 - k do for xx = is.cx - 3 + k, is.cx + 3 - k do pon(xx, yy, h + 1 + k, 6) end end
+            end
+            pon(is.cx, is.cy, h + 1, 23); pon(is.cx, is.cy + 3, h + 1, 0); pon(is.cx, is.cy + 2, h + 1, 0); pon(is.cx, is.cy + 1, h + 1, 0)
+            pon(is.cx, is.cy + 3, h + 2, 0); pon(is.cx, is.cy + 2, h + 2, 0)
+        end
+        for _ = 1, 5 do
+            local x, y = alAzar()
+            if libre(x, y, 1) then local hh = alto(x, y); for z = hh + 1, hh + rng:random(2, 3) do pon(x, y, z, 5) end; marcar(x, y) end
+        end
+    elseif is.tipo == "nubes" then
+        -- nubecitas que flotan arriba y flores
+        for _ = 1, 5 do
+            local x, y = alAzar()
+            local h = alto(x, y)
+            if h and h + 4 < NZ - 1 then
+                for yy = y - 1, y + 1 do for xx = x - 1, x + 1 do pon(xx, yy, h + 4, 14) end end
+                pon(x, y, h + 5, 14)
+            end
+        end
+        for _ = 1, 10 do
+            local x, y = alAzar()
+            if libre(x, y, 0) then pon(x, y, alto(x, y) + 1, 15); marcar(x, y) end
+        end
+        local h = alto(is.cx, is.cy)
+        if h then pon(is.cx, is.cy, h + 1, 22); pon(is.cx, is.cy, h + 2, 22) end
+    elseif is.tipo == "hielo" then
+        for _ = 1, 8 do
+            local x, y = alAzar()
+            if libre(x, y, 1) then local h = alto(x, y); for z = h + 1, h + rng:random(2, 5) do pon(x, y, z, 17) end; marcar(x, y) end
+        end
+    elseif is.tipo == "tesoro" then
+        -- palmeras y 3 tesoros escondidos
+        local n = 4
+        for _ = 1, 80 do
+            if n <= 0 then break end
+            local x, y = alAzar()
+            if libre(x, y, 2) then
+                local h = alto(x, y)
+                for z = h + 1, h + 4 do pon(x, y, z, 4) end
+                for k = -2, 2 do pon(x + k, y, h + 5, 5); pon(x, y + k, h + 5, 5) end
+                pon(x, y, h + 6, 5)
+                marcar(x, y); n = n - 1
+            end
+        end
+        for _ = 1, 3 do
+            local x, y = alAzar()
+            if libre(x, y, 0) then pon(x, y, alto(x, y) + 1, 23); marcar(x, y) end
+        end
+    elseif is.tipo == "cuevas" then
+        -- rocas de basalto con faroles viejos (la cueva grande se cava aparte)
+        for _ = 1, 6 do
+            local x, y = alAzar()
+            if libre(x, y, 1) then local h = alto(x, y); for z = h + 1, h + rng:random(1, 3) do pon(x, y, z, 20) end; marcar(x, y) end
+        end
+        local h = alto(is.cx, is.cy)
+        if h then pon(is.cx + 1, is.cy + 1, h + 1, 12) end
     end
     return L
 end
@@ -806,11 +919,23 @@ function Partida.cargar()
         if not ok2 then return false end
         datos = m
     end
-    if #datos ~= N * N * NZ then return false end
-    for i = 1, N * N * NZ do
-        local v = datos:byte(i) - 65
-        if not B[v] then v = 0 end
-        V[i] = v
+    if #datos == 48 * 48 * NZ and N ~= 48 then
+        -- (ACTUALIZACION 2) un mundo de antes era de 48 x 48: se acomoda igualito en el mundo grande
+        for i = 1, N * N * NZ do V[i] = 0 end
+        local k = 0
+        for z = 0, NZ - 1 do for y = 0, 47 do for x = 0, 47 do
+            k = k + 1
+            local v = datos:byte(k) - 65
+            if not B[v] then v = 0 end
+            V[(z * N + y) * N + x + 1] = v
+        end end end
+    else
+        if #datos ~= N * N * NZ then return false end
+        for i = 1, N * N * NZ do
+            local v = datos:byte(i) - 65
+            if not B[v] then v = 0 end
+            V[i] = v
+        end
     end
     local function n(v, a, b, def) v = tonumber(v); if not v or v ~= v then return def end; return max(a, min(b, floor(v))) end
     S = {inv = {}}
@@ -975,7 +1100,7 @@ function P.update(dt)
             if hay then tx, ty, tz = P.x, P.y, P.z - 1
             elseif IN.pres.y then Fx.avisar("NO ROMPAS EL FONDO DE LA ISLA!", 1.5, C.rojo); sonar("error") end
         end
-    elseif IN.act.b then
+    elseif IN.act.b or IN.act.r1 then
         tx, ty, tz = P.objetivoQuitar()
     end
     if tx and P.mov <= 0 then
@@ -997,13 +1122,13 @@ function P.update(dt)
     end
     -- poner bloque (A), se repite si lo dejas apretado
     P.poneT = max(0, (P.poneT or 0) - dt)
-    if IN.act.a and (IN.pres.a or P.poneT <= 0) and P.mov <= 0 then
+    if (IN.act.a or IN.act.l1) and (IN.pres.a or IN.pres.l1 or P.poneT <= 0) and P.mov <= 0 then
         if Inv.hay(S.sel) <= 0 then
             local l = Inv.lista()
             if #l > 0 then S.sel = l[1] end
         end
         if Inv.hay(S.sel) <= 0 then
-            if IN.pres.a then Fx.avisar("NO TIENES BLOQUES: QUITA ALGUNOS CON B", 2); sonar("error") end
+            if IN.pres.a or IN.pres.l1 then Fx.avisar("NO TIENES BLOQUES: QUITA ALGUNOS CON B O R1", 2); sonar("error") end
         else
             local x, y, z = P.objetivoPoner()
             if x then
@@ -1013,7 +1138,7 @@ function P.update(dt)
                 local sx, sy = proy(u, v, z)
                 Fx.chispas(sx + 8, sy + 4, C.blanco, 4, 25)
                 sonar("pone")
-            elseif IN.pres.a then sonar("error") end
+            elseif IN.pres.a or IN.pres.l1 then sonar("error") end
         end
         P.poneT = 0.22
     end
@@ -1225,7 +1350,8 @@ function Dib.hud()
     texto(s, W - w + 1, 6, 1, (m and Menu.puedeCofre()) and C.verde or C.amarillo)
     if m and Menu.puedeCofre() and floor(tiempo * 2) % 2 == 0 then texto("YA PUEDES ENTREGAR (START)", W - textoAncho("YA PUEDES ENTREGAR (START)") - 5, 17, 1, C.verde) end
     if S.jugado < 45 then
-        textoCentro("A: PONER  B: QUITAR  Y: CAVAR  L2/R2: CAMARA  START: COFRE", H - 10, 1, C.blanco, 0.85)
+        if V3.activo() then textoCentro("A: SALTAR  R1: ROMPER  L1: PONER  X: BLOQUE  L2/R2: CAMARA", H - 10, 1, C.blanco, 0.85)
+        else textoCentro("A/L1: PONER  B/R1: QUITAR  Y: CAVAR  L2/R2: CAMARA  START: COFRE", H - 10, 1, C.blanco, 0.85) end
     end
     if Fx.aviso then
         local a = Fx.aviso
@@ -1288,21 +1414,23 @@ function Dib.menuCaja()
             end
         end
         textoCentro("A: HACER", H - 30, 1, C.amarillo)
-    else
+    elseif Menu.tab == 3 then
         local l = {
-            "CRUCETA: CAMINAR (TOCALA RAPIDO PARA VOLTEAR)",
-            "A: PONER BLOQUE ENFRENTE (DEJALO APRETADO)",
-            "B: QUITAR EL BLOQUE DE ENFRENTE",
-            "Y: CAVAR ABAJO DE TUS PIES",
-            "X: CAMBIAR DE BLOQUE",
-            "L1/R1: GIRAR LA CAMARA",
+            "JOYSTICK IZQUIERDO: CAMINAR (Y DE LADO)",
+            "JOYSTICK DERECHO: MIRAR A TODOS LADOS",
+            "A: SALTAR (LOS ESCALONES SE SUBEN SOLOS)",
+            "R1 O B: ROMPER EL BLOQUE DE LA MIRITA",
+            "L1: PONER UN BLOQUE (DEJALO APRETADO)",
+            "X: CAMBIAR DE BLOQUE   Y: CAVAR ABAJO",
             "L2/R2: 3RA PERSONA, 1RA PERSONA O ARRIBA",
-            "JOYSTICK DERECHO: MOVER LA CAMARA",
-            "SUBES UN BLOQUE SOLITO; PARA MAS ALTO",
-            "HAZ ESCALONES. NO TE PUEDES CAER DE LA ISLA.",
+            "BAJO TIERRA SE VE TU MINA DESDE ARRIBA",
+            "ARRIBA: JOYSTICK DERECHO GIRA EL MAPA",
             "SELECT: MENU RAPIDO (GUARDAR Y SALIR)",
+            "Y JUNTO A TU CAMA: DORMIR (EN LA NOCHE)",
+            "START > ARMAS: ESPADAS Y ARMADURAS",
+            "LOS FAROLES ALEJAN A LOS ZOMBIS",
         }
-        for i, s in ipairs(l) do texto(s, 26, 42 + (i - 1) * 14, 1, C.crema) end
+        for i, s in ipairs(l) do texto(s, 26, 40 + (i - 1) * 12, 1, C.crema) end
     end
     textoCentro("B O START: CERRAR", H - 20, 1, C.gris)
 end
@@ -1415,10 +1543,11 @@ function love.update(dt)
         if IN.pres.start then S.estado = "menu"; Menu.sel = 1; sonar("menu")
         else
             if IN.pres.cam then V3.cambiar() end
-            if (IN.pres.l1 or IN.pres.r1) and V3.activo() then
-                V3.girar(IN.pres.l1 and 1 or -1)
-            elseif IN.pres.l1 or IN.pres.r1 then
-                Mundo.rot = (Mundo.rot + (IN.pres.l1 and 3 or 1)) % 4
+            local rxv = IN.rx or 0
+            local giraMapa = (not V3.activo()) and abs(rxv) > 0.5 and not V3.rxAnt
+            V3.rxAnt = abs(rxv) > 0.5
+            if giraMapa then
+                Mundo.rot = (Mundo.rot + (rxv < 0 and 3 or 1)) % 4
                 Mundo.sucio = true
                 sonar("gira")
                 local px, py = P.pantalla()
@@ -1464,6 +1593,7 @@ function love.draw()
                 if x then Dib.marco(x, y, z, 1, 1, 0.6, 0.4 + sin(tiempo * 8) * 0.25) end
             end
         end
+        if Superv then Superv.dibujar2d() end
         Dib.jugador(false)
         Dib.tapan()
         Dib.efectos()
@@ -1568,15 +1698,20 @@ function V3.crearArte()
     V3.blanco = nB * 2
     V3.sh = lg.newShader([[
         varying float lejos;
+        varying float alto;
         #ifdef VERTEX
         uniform mat4 pv;
         uniform vec3 ojo;
-        vec4 position(mat4 tp, vec4 v) { lejos = distance(v.xyz, ojo); return pv * v; }
+        vec4 position(mat4 tp, vec4 v) { lejos = distance(v.xyz, ojo); alto = v.y; return pv * v; }
         #endif
         #ifdef PIXEL
         uniform vec3 niebla;
+        uniform float corte;
+        uniform float luz;
         vec4 effect(vec4 c, Image t, vec2 uv, vec2 sc) {
+            if (alto > corte) discard;
             vec4 p = Texel(t, uv) * c;
+            p.rgb *= luz;
             if (p.a < 0.1) discard;
             float f = clamp((lejos - 26.0) / 34.0, 0.0, 1.0);
             return vec4(mix(p.rgb, niebla, f), p.a);
@@ -1596,6 +1731,11 @@ local CARAS = {
     {0, -1, 0, {{0, 1, 0}, {1, 1, 0}, {1, 0, 0}, {0, 0, 0}}, 0.66, 1},     -- -y del mundo
 }
 local UV = {{0, 0}, {1, 0}, {1, 1}, {0, 1}}
+-- las dos laminas cruzadas de la florecita (hechas una sola vez)
+local FLOR = {}
+for li, l in ipairs({{{0.15, 0.85}, {0.85, 0.15}}, {{0.15, 0.15}, {0.85, 0.85}}}) do
+    FLOR[li] = {{l[1][1], 1, l[1][2]}, {l[2][1], 1, l[2][2]}, {l[2][1], 0, l[2][2]}, {l[1][1], 0, l[1][2]}}
+end
 local TRI = {1, 2, 3, 1, 3, 4}
 local buf, bufN = nil, 0
 local function asegurar(n)
@@ -1619,14 +1759,18 @@ end
 function V3.armarTrozo(ti, tj)
     local x0, y0 = ti * TROZO, tj * TROZO
     local tw, inset = V3.tw, 0.02
-    local pasadas = {}
+    local pasadas = {0, 0}
+    local hayVidrio = false
     for pasada = 1, 2 do   -- 1: bloques normales, 2: vidrio (se dibuja despues, transparente)
+      if pasada == 1 or hayVidrio then
         local n = 0
         asegurar(TROZO * TROZO * NZ * 6)
         for y = y0, min(N, y0 + TROZO) - 1 do
             for x = x0, min(N, x0 + TROZO) - 1 do
+                local base = y * N + x + 1
                 for z = 0, NZ - 1 do
-                    local id = vox(x, y, z)
+                    local id = V[z * N * N + base]
+                    if id ~= 0 and pasada == 1 and B[id].vidrio then hayVidrio = true end
                     if id ~= 0 and ((pasada == 2) == (B[id].vidrio == true)) then
                         local b = B[id]
                         if b.flor then
@@ -1634,10 +1778,10 @@ function V3.armarTrozo(ti, tj)
                             asegurar(n + 12 + 64)
                             local u0 = (((id - 1) * 2) * 16 + inset) / tw
                             local u1 = (((id - 1) * 2 + 1) * 16 - inset) / tw
-                            local L = {{{0.15, 0.85}, {0.85, 0.15}}, {{0.15, 0.15}, {0.85, 0.85}}}
-                            for _, l in ipairs(L) do
-                                local p = {{l[1][1], 1, l[1][2]}, {l[2][1], 1, l[2][2]}, {l[2][1], 0, l[2][2]}, {l[1][1], 0, l[1][2]}}
-                                for _, k in ipairs(TRI) do
+                            for li = 1, 2 do
+                                local p = FLOR[li]
+                                for ti = 1, 6 do
+                                    local k = TRI[ti]
                                     local q = buf[n]
                                     q.x, q.y, q.z = x + p[k][1], z + p[k][2], y + p[k][3]
                                     q.u, q.v = UV[k][1] == 0 and u0 or u1, UV[k][2] == 0 and 0.01 or 0.99
@@ -1659,7 +1803,8 @@ function V3.armarTrozo(ti, tj)
                                     local u1 = ((t + 1) * 16 - inset) / tw
                                     local s = floor(cf[5] * 255)
                                     local e = cf[4]
-                                    for _, k in ipairs(TRI) do
+                                    for ti = 1, 6 do
+                                        local k = TRI[ti]
                                         local q = buf[n]
                                         q.x, q.y, q.z = x + e[k][1], z + e[k][2], y + e[k][3]
                                         q.u, q.v = UV[k][1] == 0 and u0 or u1, UV[k][2] == 0 and 0.01 or 0.99
@@ -1677,12 +1822,17 @@ function V3.armarTrozo(ti, tj)
         V3.trozos[tj * NT + ti] = tr
         tr[pasada] = hacerMesh(tr[pasada], n)
         pasadas[pasada] = n
+      else
+        local tr = V3.trozos[tj * NT + ti]
+        if tr then tr[2] = nil end
+      end
     end
     return pasadas[1] + pasadas[2]
 end
 V3.sucios = {}
 function V3.marcar(x, y)
-    for dx = -1, 1 do for dy = -1, 1 do
+    for dx = -1, 1, 2 do for dy = -1, 1, 2 do
+        -- las 4 esquinas de alrededor: casi siempre caen en el mismo pedazo
         local ti, tj = floor((x + dx) / TROZO), floor((y + dy) / TROZO)
         if ti >= 0 and tj >= 0 and ti < NT and tj < NT then V3.sucios[tj * NT + ti] = true end
     end end
@@ -1706,33 +1856,34 @@ end
 -- ---------- matematicas de la camara ----------
 local function norm(x, y, z) local l = sqrt(x * x + y * y + z * z); return x / l, y / l, z / l end
 local function cruz(ax, ay, az, bx, by, bz) return ay * bz - az * by, az * bx - ax * bz, ax * by - ay * bx end
-local function mult(a, b)
-    local r = {}
-    for i = 1, 4 do r[i] = {} for j = 1, 4 do
+local function mult(a, b, r)
+    r = r or {}
+    for i = 1, 4 do r[i] = r[i] or {} for j = 1, 4 do
         r[i][j] = a[i][1] * b[1][j] + a[i][2] * b[2][j] + a[i][3] * b[3][j] + a[i][4] * b[4][j]
     end end
     return r
 end
+local MV = {{0, 0, 0, 0}, {0, 0, 0, 0}, {0, 0, 0, 0}, {0, 0, 0, 1}}
+local MP = {{0, 0, 0, 0}, {0, 0, 0, 0}, {0, 0, 0, 0}, {0, 0, -1, 0}}
 function V3.matriz(ox, oy, oz, tx, ty, tz)
     local fx, fy, fz = norm(tx - ox, ty - oy, tz - oz)
     local sx, sy, sz = norm(cruz(fx, fy, fz, 0, 1, 0))
     local ux, uy, uz = cruz(sx, sy, sz, fx, fy, fz)
-    local vista = {
-        {sx, sy, sz, -(sx * ox + sy * oy + sz * oz)},
-        {ux, uy, uz, -(ux * ox + uy * oy + uz * oz)},
-        {-fx, -fy, -fz, (fx * ox + fy * oy + fz * oz)},
-        {0, 0, 0, 1}}
+    local vista = MV
+    vista[1][1], vista[1][2], vista[1][3], vista[1][4] = sx, sy, sz, -(sx * ox + sy * oy + sz * oz)
+    vista[2][1], vista[2][2], vista[2][3], vista[2][4] = ux, uy, uz, -(ux * ox + uy * oy + uz * oz)
+    vista[3][1], vista[3][2], vista[3][3], vista[3][4] = -fx, -fy, -fz, (fx * ox + fy * oy + fz * oz)
     local cerca, lejos = 0.08, 90
     local f = 1 / math.tan(math.rad(V3.modo == 2 and 74 or 64) / 2)
     -- y al reves: en LOVE el Canvas se guarda de cabeza
-    local proy = {
-        {f / (W / H), 0, 0, 0},
-        {0, -f, 0, 0},
-        {0, 0, (lejos + cerca) / (cerca - lejos), 2 * lejos * cerca / (cerca - lejos)},
-        {0, 0, -1, 0}}
-    V3.pv = mult(proy, vista)
-    V3.ojo = {ox, oy, oz}
-    V3.adelante = {fx, fy, fz}
+    local proy = MP
+    proy[1][1], proy[2][2] = f / (W / H), -f
+    proy[3][3], proy[3][4] = (lejos + cerca) / (cerca - lejos), 2 * lejos * cerca / (cerca - lejos)
+    V3.pv = mult(proy, vista, V3.pv)
+    V3.ojo = V3.ojo or {}
+    V3.ojo[1], V3.ojo[2], V3.ojo[3] = ox, oy, oz
+    V3.adelante = V3.adelante or {}
+    V3.adelante[1], V3.adelante[2], V3.adelante[3] = fx, fy, fz
 end
 -- de un punto 3D a la pantalla (para las pruebas y los efectos)
 function V3.aPantalla(x, y, z)
@@ -1775,8 +1926,14 @@ function V3.update(dt)
     else
         -- en 1ra persona la camara son los ojos de Maximot
         if V3.modo == 2 then V3.yawObj = V3.derecha(math.atan2(P.dy, P.dx)) end
+        -- (Maximo: "se siente raro, la camara no gira") en 3ra persona, cuando CAMINAS la camara se pone
+        -- detras de ti poquito a poco, como en los juegos de carros. Abajo (regresar) no la voltea.
+        local sigue = false
+        if V3.modo == 1 and P.mov > 0 and not IN.act.abajo then
+            V3.yawObj = V3.derecha(math.atan2(P.dy, P.dx)); sigue = true
+        end
         local dif = angulo(V3.yawObj - V3.yaw)
-        V3.yaw = V3.yaw + dif * min(1, dt * ((V3.modo == 2) and 12 or 8))
+        V3.yaw = V3.yaw + dif * min(1, dt * ((V3.modo == 2) and 12 or (sigue and 4 or 8)))
     end
     if V3.modo == 2 and V3.pitch > 0.9 then V3.pitch = 0.9 end
 end
@@ -1804,10 +1961,12 @@ local caja3 = {}
 local function cubo(n, cx, cy, cz, sx, sy, sz, col, rot, px, py, pz, giraPierna)
     local c, s = cos(rot), sin(rot)
     local u = (V3.blanco * 16 + 8) / V3.tw
-    for _, cf in ipairs(CARAS) do
+    for ci = 1, 6 do
+        local cf = CARAS[ci]
         local e = cf[4]
         local sh = cf[5]
-        for _, k in ipairs(TRI) do
+        for ti = 1, 6 do
+            local k = TRI[ti]
             local lx, ly, lz = (e[k][1] - 0.5) * sx, (e[k][2] - 0.5) * sy, (e[k][3] - 0.5) * sz
             if giraPierna then   -- la pierna o el brazo se balancea desde arriba
                 local a = giraPierna
@@ -1825,14 +1984,18 @@ local function cubo(n, cx, cy, cz, sx, sy, sz, col, rot, px, py, pz, giraPierna)
     end
     return n
 end
+local JUG = {}
+local COLJ = {piel = {0.95, 0.78, 0.62}, playera = {1, 0.55, 0.2}, pantalon = {0.25, 0.3, 0.6}, pelo = {0.35, 0.22, 0.12}, gorra = {0.3, 0.55, 0.95}, ojo = {0.1, 0.1, 0.15}}
 function V3.meshJugador()
-    asegurar(2000)
     local px, py, pz = V3.posJugador()
     -- mira hacia (dx, dy): el "frente" del cuerpo es +x local
-    local rot = math.atan2(P.dy, P.dx)
-    local paso = (P.mov > 0) and sin(P.mov / 0.15 * math.pi * 2) * 0.5 or 0
+    local rot = (P.fx and P.ang) or math.atan2(P.dy, P.dx)
+    local paso = (P.fx and P.anda) and sin((P.pasoT or 0) * 11) * 0.5 or ((P.mov > 0) and sin(P.mov / 0.15 * math.pi * 2) * 0.5 or 0)
+    if V3.mJug and JUG[1] == px and JUG[2] == py and JUG[3] == pz and JUG[4] == rot and JUG[5] == paso and JUG[6] == S.corona then return end
+    JUG[1], JUG[2], JUG[3], JUG[4], JUG[5], JUG[6] = px, py, pz, rot, paso, S.corona
+    asegurar(2000)
     local n = 0
-    local piel, playera, pantalon, pelo, gorra = {0.95, 0.78, 0.62}, {1, 0.55, 0.2}, {0.25, 0.3, 0.6}, {0.35, 0.22, 0.12}, {0.3, 0.55, 0.95}
+    local piel, playera, pantalon, pelo, gorra = COLJ.piel, COLJ.playera, COLJ.pantalon, COLJ.pelo, COLJ.gorra
     n = cubo(n, 0, 0.3, -0.12, 0.2, 0.6, 0.18, pantalon, rot, px, py, pz, paso)
     n = cubo(n, 0, 0.3, 0.12, 0.2, 0.6, 0.18, pantalon, rot, px, py, pz, -paso)
     n = cubo(n, 0, 0.88, 0, 0.3, 0.58, 0.5, playera, rot, px, py, pz)
@@ -1840,8 +2003,8 @@ function V3.meshJugador()
     n = cubo(n, 0, 0.9, 0.32, 0.16, 0.5, 0.14, piel, rot, px, py, pz, paso)
     n = cubo(n, 0, 1.4, 0, 0.44, 0.44, 0.44, piel, rot, px, py, pz)
     n = cubo(n, -0.04, 1.6, 0, 0.42, 0.1, 0.46, pelo, rot, px, py, pz)
-    n = cubo(n, 0.23, 1.44, -0.1, 0.02, 0.08, 0.06, {0.1, 0.1, 0.15}, rot, px, py, pz)
-    n = cubo(n, 0.23, 1.44, 0.1, 0.02, 0.08, 0.06, {0.1, 0.1, 0.15}, rot, px, py, pz)
+    n = cubo(n, 0.23, 1.44, -0.1, 0.02, 0.08, 0.06, COLJ.ojo, rot, px, py, pz)
+    n = cubo(n, 0.23, 1.44, 0.1, 0.02, 0.08, 0.06, COLJ.ojo, rot, px, py, pz)
     if S.corona then
         n = cubo(n, 0, 1.7, 0, 0.46, 0.14, 0.46, {1, 0.85, 0.25}, rot, px, py, pz)
         n = cubo(n, 0, 1.8, 0, 0.12, 0.14, 0.12, {1, 0.3, 0.4}, rot, px, py, pz)
@@ -1852,7 +2015,10 @@ function V3.meshJugador()
     V3.mJug = hacerMesh(V3.mJug, n)
 end
 -- el marco del cubo que vas a quitar (rojo) o donde vas a poner (amarillo)
+local MARCO = {}
 function V3.meshMarco(x, y, z, col, p)
+    if V3.mMarco and MARCO[1] == x and MARCO[2] == y and MARCO[3] == z and MARCO[4] == col[1] and MARCO[5] == col[2] and MARCO[6] == p and MARCO[7] == V3.modo then return end
+    MARCO[1], MARCO[2], MARCO[3], MARCO[4], MARCO[5], MARCO[6], MARCO[7] = x, y, z, col[1], col[2], p, V3.modo
     asegurar(800)
     local n = 0
     local g = (V3.modo == 2) and 0.015 or 0.05
@@ -1872,6 +2038,8 @@ function V3.meshMarco(x, y, z, col, p)
 end
 
 -- ---------- dibujar ----------
+-- los 6 puntitos alrededor de la camara que no deben tocar un bloque (una sola tabla, no una nueva cada vez)
+local OJOS = {{0, 0, 0}, {0.25, 0, 0}, {-0.25, 0, 0}, {0, 0, 0.25}, {0, 0, -0.25}, {0, -0.2, 0}}
 function V3.camara()
     local px, py, pz = V3.posJugador()
     local cy, sy, cp, sp = cos(V3.yaw), sin(V3.yaw), cos(V3.pitch), sin(V3.pitch)
@@ -1886,16 +2054,21 @@ function V3.camara()
             local d = 0.3
             while d < 5.2 do
                 local x, y, z = tx - cy * c2 * d, ty + s2 * d, tz - sy * c2 * d
-                for _, o in ipairs({{0, 0, 0}, {0.25, 0, 0}, {-0.25, 0, 0}, {0, 0, 0.25}, {0, 0, -0.25}, {0, -0.2, 0}}) do
-                    local id = vox(floor(x + o[1]), floor(z + o[3]), floor(y + o[2]))
-                    if id ~= 0 and not B[id].flor then return max(0.3, d - 0.3) end
+                for k = 1, 6 do
+                    local o = OJOS[k]
+                    local h = floor(y + o[2])
+                    local id = vox(floor(x + o[1]), floor(z + o[3]), h)
+                    if id ~= 0 and not B[id].flor and not (V3.corte and h >= V3.corte) then return max(0.3, d - 0.3) end
                 end
-                d = d + 0.15
+                d = d + 0.2
             end
             return 5.2
         end
-        local pitch, d = V3.pitch, libre(V3.pitch)
-        while d < 2.6 and pitch < 1.35 do
+        -- (mirar para arriba: la camara se queda detras de ti y solo voltea hacia arriba)
+        local pitch = V3.corte and max(V3.pitch, 0.85) or max(V3.pitch, 0.12)
+        local d = libre(pitch)
+        -- (mirando hacia arriba la camara baja y se acerca, no se sube)
+        while d < 2.6 and pitch < 1.35 and V3.pitch > 0.15 do
             pitch = pitch + 0.15
             local d2 = libre(pitch)
             if d2 > d then d = d2 end
@@ -1907,7 +2080,12 @@ function V3.camara()
         local cp2, sp2 = cos(V3.pitchVer), sin(V3.pitchVer)
         local dd = min(V3.dist, libre(V3.pitchVer))
         local ox, oy, oz = tx - cy * cp2 * dd, ty + sp2 * dd, tz - sy * cp2 * dd
-        V3.matriz(ox, oy, oz, tx, ty, tz)
+        if V3.pitch < 0.12 and not V3.corte then
+            local cpp, spp = cos(V3.pitch), sin(V3.pitch)
+            V3.matriz(ox, oy, oz, ox + cy * cpp, oy - spp, oz + sy * cpp)
+        else
+            V3.matriz(ox, oy, oz, tx, ty, tz)
+        end
     end
     -- el cielo de fondo se mueve con la camara
     Cam.x, Cam.y = V3.yaw * 140, -V3.pitch * 120
@@ -1921,24 +2099,34 @@ function V3.dibujar()
         Fx.avisar("ESTA CONSOLA USA LA VISTA DE ARRIBA", 3)
     end
 end
+local NIEBLA = {0.78, 0.89, 0.97}
+local NIEBLA_CUEVA = {0.05, 0.04, 0.06}
 function V3.dibujar3d()
     if next(V3.sucios) then V3.armar() end
     V3.camara()
-    Dib.cielo()
+    -- bajo tierra: fondo oscuro de cueva (y se ve tu mina cortada)
+    if V3.corte then lg.setColor(0.05, 0.04, 0.06); lg.rectangle("fill", 0, 0, W, H) else Dib.cielo() end
     lg.setCanvas({canvas, depth = true})
     lg.clear(false, false, true)
     lg.setDepthMode("lequal", true)
     lg.setShader(V3.sh)
     V3.sh:send("pv", "row", V3.pv)
     V3.sh:send("ojo", V3.ojo)
-    V3.sh:send("niebla", {0.78, 0.89, 0.97})
+    V3.sh:send("niebla", V3.corte and NIEBLA_CUEVA or (Noche and Noche.niebla(NIEBLA) or NIEBLA))
+    V3.sh:send("luz", Noche and Noche.luz() or 1)
+    V3.sh:send("corte", V3.corte and (V3.corte - 0.01) or 999)
     lg.setColor(1, 1, 1, 1)
     for _, tr in pairs(V3.trozos) do if tr[1] then lg.draw(tr[1]) end end
     if V3.modo == 1 then V3.meshJugador(); if V3.mJug then lg.draw(V3.mJug) end end
+    if Superv then Superv.dibujar3d() end
+    if Armas then Armas.dibujar3d() end
     -- el cubo que vas a quitar o donde vas a poner
     if S.estado == "juego" and P.mov <= 0 then
         local q = P.quitar
         if q then V3.meshMarco(q.x, q.y, q.z, {1, 0.3, 0.3}); lg.draw(V3.mMarco)
+        elseif P.fx then
+            local x, y, z = P.objetivoQuitar()
+            if x then V3.meshMarco(x, y, z, {1, 1, 0.6}); lg.draw(V3.mMarco) end
         elseif Inv.hay(S.sel) > 0 then
             local x, y, z = P.objetivoPoner()
             if x then V3.meshMarco(x, y, z, {1, 1, 0.6}); lg.draw(V3.mMarco) end
@@ -1960,7 +2148,7 @@ function V3.dibujar3d()
         end
     end
     -- la miritita de la 1ra persona
-    if V3.modo == 2 then
+    if V3.modo == 2 or P.fx then
         lg.setColor(1, 1, 1, 0.8)
         lg.rectangle("fill", floor(W / 2) - 3, floor(H / 2), 7, 1); lg.rectangle("fill", floor(W / 2), floor(H / 2) - 3, 1, 7)
     end
@@ -1982,4 +2170,1043 @@ function V3.cambiar()
     V3.yaw = math.atan2(P.dy, P.dx); V3.mirar(V3.yaw)
     Mundo.sucio = true
     sonar("gira")
+end
+
+-- =====================================================================
+-- (Maximo: "que la camara y los controles sean como los juegos de construir") CONTROLES LIBRES EN 3D
+--   joystick izquierdo / cruceta: caminar libre (adelante, atras y de lado, segun la camara)
+--   joystick derecho: mirar a todos lados          A: saltar (los escalones de 1 se suben solitos)
+--   R1 (o B): romper el bloque de la mirita         L1: poner un bloque ahi
+--   X: cambiar de bloque   Y: cavar abajo   L2/R2: 3ra persona, 1ra persona o arriba
+-- (la vista de arriba sigue caminando de cuadrito en cuadrito)
+-- Bajo tierra, en 3ra persona, se quitan los bloques de arriba para que veas tu mina.
+-- =====================================================================
+Libre = {r = 0.3, alto = 1.75, vel = 4.2, alcance = 6}
+local function duro(x, y, z)
+    if x < 0 or y < 0 or x >= N or y >= N or z < 0 then return true end
+    if z >= NZ then return false end
+    local id = V[(z * N + y) * N + x + 1]
+    if id == 0 or caminable(id) then return false end
+    return not B[id].flor
+end
+Libre.duro = duro
+local function choca(fx, fy, fz)
+    local r = Libre.r
+    for x = floor(fx - r), floor(fx + r - 1e-4) do
+        for y = floor(fy - r), floor(fy + r - 1e-4) do
+            for z = floor(fz), floor(fz + Libre.alto - 1e-4) do
+                if duro(x, y, z) then return true end
+            end
+        end
+    end
+    return false
+end
+Libre.choca = choca
+-- si alguien (las pruebas, una isla, cargar) movio a Maximot de cuadrito, la posicion libre se pone ahi
+function Libre.sincronizar()
+    if not P.fx or P.x ~= P.lx or P.y ~= P.ly or P.z ~= P.lz then
+        P.fx, P.fy, P.fz, P.vz = P.x + 0.5, P.y + 0.5, P.z, 0
+        P.ojoZ = P.fz
+        P.ang = math.atan2(P.dy, P.dx)
+        P.seguro = {P.fx, P.fy, P.fz}
+        Libre.fijar()
+    end
+end
+function Libre.fijar()
+    P.x, P.y, P.z = floor(P.fx), floor(P.fy), floor(P.fz + 1e-3)
+    P.lx, P.ly, P.lz = P.x, P.y, P.z
+end
+-- hay piso en algun lado debajo? (no te caes de la isla)
+local function hayPiso(fx, fy, fz) return pararse(floor(fx), floor(fy), floor(fz + 1e-3) + 1) ~= nil end
+function Libre.mover(dx, dy)
+    local nx, ny = P.fx + dx, P.fy + dy
+    local r = Libre.r
+    if nx < r or ny < r or nx > N - r or ny > N - r then return false end
+    if not choca(nx, ny, P.fz) then
+        if not hayPiso(nx, ny, P.fz) then return false end
+        P.fx, P.fy = nx, ny
+        return true
+    end
+    -- un escaloncito de 1 bloque: lo sube solito
+    local arriba = floor(P.fz + 1e-3) + 1
+    if (P.suelo or P.vz <= 0) and not choca(nx, ny, arriba) and not choca(P.fx, P.fy, arriba) then
+        P.fz = arriba; P.vz = 0
+        P.fx, P.fy = nx, ny
+        return true
+    end
+    return false
+end
+function Libre.update(dt)
+    Libre.sincronizar()
+    P.mov, P.de = 0, nil
+    local f = (IN.act.arriba and 1 or 0) - (IN.act.abajo and 1 or 0)
+    local s = (IN.act.der and 1 or 0) - (IN.act.izq and 1 or 0)
+    local a = V3.yaw
+    local cx, cy = cos(a), sin(a)
+    local mx, my = cx * f - cy * s, cy * f + cx * s
+    local l = sqrt(mx * mx + my * my)
+    P.anda = l > 0
+    if l > 0 then
+        mx, my = mx / l, my / l
+        -- el cuerpo voltea poquito a poco hacia donde caminas
+        local obj = math.atan2(my, mx)
+        local dif = (obj - (P.ang or obj) + math.pi) % (2 * math.pi) - math.pi
+        P.ang = (P.ang or obj) + dif * min(1, dt * 12)
+        if abs(mx) >= abs(my) then P.dx, P.dy = (mx > 0) and 1 or -1, 0 else P.dx, P.dy = 0, (my > 0) and 1 or -1 end
+        local v = Libre.vel * dt
+        Libre.mover(mx * v, 0)
+        Libre.mover(0, my * v)
+        P.pasoT = (P.pasoT or 0) + dt
+        P.pasoSon = (P.pasoSon or 0) - dt
+        if P.pasoSon <= 0 and P.suelo then P.pasoSon = 0.34; sonar("paso") end
+    end
+    -- saltar y caer
+    if IN.pres.a and P.suelo then P.vz = 8.4; P.suelo = false end
+    P.vz = max(-22, (P.vz or 0) - 28 * dt)
+    local nz = P.fz + P.vz * dt
+    if choca(P.fx, P.fy, nz) then
+        if P.vz < 0 then P.fz = floor(nz) + 1 end
+        P.vz = 0
+    else
+        P.fz = nz
+    end
+    P.suelo = P.vz <= 0 and choca(P.fx, P.fy, P.fz - 0.06)
+    if P.suelo then P.seguro = P.seguro or {}; P.seguro[1], P.seguro[2], P.seguro[3] = P.fx, P.fy, P.fz end
+    -- si te caes al vacio, regresas a donde estabas
+    if P.fz < -4 then
+        P.fx, P.fy, P.fz, P.vz = P.seguro[1], P.seguro[2], P.seguro[3], 0
+        Fx.avisar("UPS! TE CAISTE. REGRESASTE A LA ISLA", 2, C.amarillo)
+    end
+    -- los ojos suben suave en los escalones
+    P.ojoZ = (P.ojoZ or P.fz) + (P.fz - (P.ojoZ or P.fz)) * min(1, dt * 14)
+    if abs(P.ojoZ - P.fz) > 1.5 then P.ojoZ = P.fz end
+    Libre.fijar()
+    -- bajo tierra (en 3ra persona): hay techo encima de Maximot?
+    local techo = false
+    if V3.modo == 1 then
+        for z = floor(P.fz + 1e-3) + 2, NZ - 1 do
+            local id = vox(P.x, P.y, z)
+            if id ~= 0 and not B[id].trans then techo = true; break end
+        end
+    end
+    Libre.techoT = techo and min(0.3, (Libre.techoT or 0) + dt) or max(0, (Libre.techoT or 0) - dt)
+    if Libre.techoT >= 0.3 then V3.corte = floor(P.fz + 1e-3) + 2
+    elseif Libre.techoT <= 0 then V3.corte = nil end
+end
+
+-- la mirita: el bloque al que apuntas (y el hueco de antes, para poner)
+function Libre.rayo()
+    local d = V3.adelante
+    if not d then return nil end
+    local wx, wy, wz = d[1], d[3], d[2]
+    local ox, oy, oz, t0
+    if V3.modo == 1 and V3.ojo then
+        -- 3ra persona: desde la camara, por en medio de la pantalla (empieza en Maximot)
+        ox, oy, oz = V3.ojo[1], V3.ojo[3], V3.ojo[2]
+        local ex, ey, ez = P.fx - ox, P.fy - oy, P.ojoZ + 1.5 - oz
+        t0 = max(0, sqrt(ex * ex + ey * ey + ez * ez) - 0.6)
+    else
+        ox, oy, oz, t0 = P.fx, P.fy, P.ojoZ + 1.55, 0
+    end
+    local tmax = t0 + Libre.alcance
+    local x, y, z = floor(ox), floor(oy), floor(oz)
+    local sx, sy, sz = wx > 0 and 1 or -1, wy > 0 and 1 or -1, wz > 0 and 1 or -1
+    local function primero(o, w, c) if w == 0 then return math.huge end; return ((w > 0) and (c + 1 - o) or (o - c)) / abs(w) end
+    local tx, ty, tz = primero(ox, wx, x), primero(oy, wy, y), primero(oz, wz, z)
+    local dx, dy, dz = (wx ~= 0) and 1 / abs(wx) or math.huge, (wy ~= 0) and 1 / abs(wy) or math.huge, (wz ~= 0) and 1 / abs(wz) or math.huge
+    local t, px, py, pz = 0, nil, nil, nil
+    for _ = 1, 64 do
+        if t > tmax then break end
+        if t >= t0 then
+            local id = vox(x, y, z)
+            local cortado = V3.corte and z >= V3.corte
+            if id ~= 0 and not cortado then return x, y, z, px, py, pz end
+            px, py, pz = x, y, z
+        end
+        if tx < ty and tx < tz then x = x + sx; t = tx; tx = tx + dx
+        elseif ty < tz then y = y + sy; t = ty; ty = ty + dy
+        else z = z + sz; t = tz; tz = tz + dz end
+    end
+    return nil
+end
+local quitarGrid, ponerGrid, caerGrid, updGrid = P.objetivoQuitar, P.objetivoPoner, P.caer, P.update
+function P.objetivoQuitar()
+    if not (V3.activo() and P.fx) then return quitarGrid() end
+    local x, y, z = Libre.rayo()
+    return x, y, z
+end
+function P.objetivoPoner()
+    if not (V3.activo() and P.fx) then return ponerGrid() end
+    local x, y, z, px, py, pz = Libre.rayo()
+    if not x or not px then return nil end
+    if px < 0 or py < 0 or px >= N or py >= N or pz < 0 or pz >= NZ then return nil end
+    if not caminable(vox(px, py, pz)) then return nil end
+    -- no lo pongas encima de Maximot
+    local r = Libre.r
+    if px < P.fx + r and px + 1 > P.fx - r and py < P.fy + r and py + 1 > P.fy - r and pz < P.fz + Libre.alto and pz + 1 > P.fz then return nil end
+    return px, py, pz
+end
+function P.caer() if V3.activo() and P.fx then return end; return caerGrid() end
+function P.update(dt)
+    if not V3.activo() then P.fx = nil; V3.corte = nil; return updGrid(dt) end
+    Libre.update(dt)
+    -- romper: R1 o B (dejalo apretado). Y: cavar abajo de tus pies
+    local tx, ty, tz
+    if IN.act.y then
+        if vox(P.x, P.y, P.z - 1) ~= 0 then
+            local hay = false
+            for z = P.z - 2, 0, -1 do if vox(P.x, P.y, z) ~= 0 then hay = true; break end end
+            if hay then tx, ty, tz = P.x, P.y, P.z - 1
+            elseif IN.pres.y then Fx.avisar("NO ROMPAS EL FONDO DE LA ISLA!", 1.5, C.rojo); sonar("error") end
+        end
+    elseif IN.act.r1 or IN.act.b then
+        tx, ty, tz = P.objetivoQuitar()
+    end
+    if tx then
+        local id = vox(tx, ty, tz)
+        if B[id].cofre then
+            if IN.pres.b or IN.pres.r1 then Fx.avisar("EL COFRE MAGICO NO SE QUITA: ABRELO CON START", 2) end
+        else
+            if not P.quitar or P.quitar.x ~= tx or P.quitar.y ~= ty or P.quitar.z ~= tz then
+                P.quitar = {x = tx, y = ty, z = tz, p = 0, s = 0}
+            end
+            local q = P.quitar
+            q.p = q.p + dt / B[id].dur
+            q.s = q.s - dt
+            if q.s <= 0 then q.s = 0.15; sonar("pica") end
+            if q.p >= 1 then P.romper(tx, ty, tz) end
+        end
+    else
+        P.quitar = nil
+    end
+    -- poner: L1 (se repite si lo dejas apretado)
+    P.poneT = max(0, (P.poneT or 0) - dt)
+    if IN.act.l1 and (IN.pres.l1 or P.poneT <= 0) then
+        if Inv.hay(S.sel) <= 0 then
+            local l = Inv.lista()
+            if #l > 0 then S.sel = l[1] end
+        end
+        if Inv.hay(S.sel) <= 0 then
+            if IN.pres.l1 then Fx.avisar("NO TIENES BLOQUES: ROMPE ALGUNOS CON R1", 2); sonar("error") end
+        else
+            local x, y, z = P.objetivoPoner()
+            if x then
+                Mundo.poner(x, y, z, S.sel)
+                Inv.quitar(S.sel, 1)
+                sonar("pone")
+            elseif IN.pres.l1 then sonar("error") end
+        end
+        P.poneT = 0.25
+    end
+    if IN.pres.x then Inv.cambiar(1) end
+end
+-- donde esta Maximot en 3D (x, arriba, y)
+local posGrid = V3.posJugador
+function V3.posJugador()
+    if P.fx and V3.activo() then return P.fx, P.ojoZ or P.fz, P.fy end
+    return posGrid()
+end
+-- la camara: el joystick derecho mira libre (sin acomodarse en angulos)
+function V3.update(dt)
+    if not V3.activo() then return end
+    local rx, ry = IN.rx or 0, IN.ry or 0
+    if abs(rx) > 0.2 then V3.yaw = V3.yaw + rx * dt * 2.8; V3.yawObj = nil end
+    if abs(ry) > 0.2 then V3.pitch = V3.pitch + ry * dt * 1.9 end
+    if V3.modo == 2 then V3.pitch = max(-1.35, min(1.35, V3.pitch)) else V3.pitch = max(-0.95, min(1.3, V3.pitch)) end   -- (Maximo) 3ra persona: ya puedes ver para arriba
+    -- (cuando sale una isla nueva) la camara voltea a verla
+    if V3.yawObj then
+        local dif = (V3.yawObj - V3.yaw + math.pi) % (2 * math.pi) - math.pi
+        V3.yaw = V3.yaw + dif * min(1, dt * 5)
+        if abs(dif) < 0.02 then V3.yawObj = nil end
+    end
+end
+
+-- =====================================================================
+-- (idea de Maximo) MODO SUPERVIVENCIA: zombis, islas con cuevas llenas de zombis y corazones
+--   Se escoge en el titulo al hacer un mundo nuevo (IZQ/DER), o en la pausa con Y.
+--   Los zombis de Cubolandia son "musgosos": piel verde de musgo, ojos amarillos y un hongito en la cabeza.
+--   R1 o B les pega (3 golpes). Te quitan 1 corazon; los corazones se llenan solitos si descansas.
+-- =====================================================================
+Superv = {lista = {}, VMAX = 10, tCueva = 0, tSup = 8, rojo = 0, quieto = 0, inv = 0, cura = 0}
+Superv._NATURAL = {[2] = true, [3] = true, [20] = true}   -- solo se cava tierra, piedra y basalto
+Superv._COL_Z = {piel = {0.42, 0.68, 0.46}, ropa = {0.48, 0.28, 0.6}, pant = {0.25, 0.25, 0.3}, ojo = {1, 0.9, 0.2},
+    hongo = {0.95, 0.4, 0.15}, casco = {1, 0.8, 0.2}, punto = {1, 0.95, 0.85}, golpe = {1, 0.35, 0.35}}
+
+-- ---------- las cuevas adentro de las islas ----------
+function Superv.cavar(x, y, z)
+    if x < 1 or y < 1 or x >= N - 1 or y >= N - 1 or z < 1 or z >= NZ then return end
+    if Superv._NATURAL[vox(x, y, z)] then Mundo.poner(x, y, z, 0) end
+end
+-- cada isla tiene un cuarto escondido abajo y una escalera de tierra que sube hasta afuera
+function Superv.cueva(i)
+    local is = ISLAS[i]
+    if not is then return end
+    local cx, cy = floor(is.cx), floor(is.cy)
+    -- solo si la isla ya esta ahi
+    if not pararse(cx, cy, NZ) then return end
+    local rng = love.math.newRandomGenerator((S.semilla or 1) + i * 313)
+    local rc = max(2, floor(is.r * 0.55))
+    local z0 = 2
+    for x = cx - rc, cx + rc do
+        for y = cy - rc, cy + rc do
+            local d = ((x - cx) ^ 2 + (y - cy) ^ 2) / (rc * rc)
+            if d <= 1 then
+                for z = z0, z0 + 2 do Superv.cavar(x, y, z) end
+            end
+        end
+    end
+    -- la escalera: sale del cuarto y sube un escalon por bloque hasta llegar a la superficie
+    local a = rng:random() * math.pi * 2
+    local ca, sa = cos(a), sin(a)
+    local z = z0
+    for k = 0, 14 do
+        local x, y = floor(cx + ca * (rc + k) + 0.5), floor(cy + sa * (rc + k) + 0.5)
+        for zz = z, z + 3 do Superv.cavar(x, y, zz) end
+        local top = pararse(x, y, NZ)
+        if not top or z >= top - 1 then break end
+        if k > 0 then z = z + 1 end
+    end
+    -- un tunelito al otro lado (mas lugar para los zombis)
+    local b = a + math.pi * (0.7 + rng:random() * 0.6)
+    for k = 0, rc + 2 do
+        local x, y = floor(cx + cos(b) * k + 0.5), floor(cy + sin(b) * k + 0.5)
+        for zz = z0, z0 + 1 do Superv.cavar(x, y, zz) end
+    end
+    S.cuevas = S.cuevas or {}
+    S.cuevas[i] = true
+    Mundo.sucio = true
+    if V3 and V3.todo then V3.todo() end
+end
+function Superv.todasLasCuevas()
+    for i = 1, #ISLAS do if not (S.cuevas and S.cuevas[i]) then Superv.cueva(i) end end
+end
+Superv._meterViejo = Mundo.meterIsla
+function Mundo.meterIsla(i, semilla)
+    Superv._meterViejo(i, semilla)
+    if S and S.superv then Superv.cueva(i) end
+end
+
+-- ---------- donde estas tu (en 3D libre o en la vista de arriba) ----------
+function Superv.yo()
+    if V3.activo() and P.fx then return P.fx, P.fy, P.fz end
+    return P.x + 0.5, P.y + 0.5, P.z
+end
+-- un lugar para que salga un zombi: en una cueva cercana, o arriba de una isla lejos de ti
+function Superv.lugar(enCueva)
+    local yx, yy = Superv.yo()
+    for _ = 1, 30 do
+        local x, y, z
+        if enCueva then
+            local i = rnd(1, #ISLAS)
+            local is = ISLAS[i]
+            if S.cuevas and S.cuevas[i] and abs(is.cx - yx) < 16 and abs(is.cy - yy) < 16 then
+                x, y = floor(is.cx) + rnd(-2, 2), floor(is.cy) + rnd(-2, 2)
+                z = 2
+                if not (vox(x, y, z) == 0 and vox(x, y, z + 1) == 0 and Libre.duro(x, y, z - 1)) then x = nil end
+            end
+        else
+            x, y = rnd(2, N - 3), rnd(2, N - 3)
+            z = pararse(x, y, NZ)
+            if not z or z >= NZ - 1 then x = nil end
+        end
+        if x then
+            local d = sqrt((x + 0.5 - yx) ^ 2 + (y + 0.5 - yy) ^ 2)
+            if d > (enCueva and 3 or 9) and d < 22 and not Libre.choca(x + 0.5, y + 0.5, z) and not Superv.cercaDeFarol(x, y, z) then return x + 0.5, y + 0.5, z end
+        end
+    end
+end
+-- (ACTUALIZACION 2) cerca de un farol no salen zombis: haz tu base con faroles
+function Superv.cercaDeFarol(x, y, z)
+    for zz = max(0, z - 2), min(NZ - 1, z + 3) do
+        for yy = max(0, y - 5), min(N - 1, y + 5) do
+            for xx = max(0, x - 5), min(N - 1, x + 5) do
+                if V[(zz * N + yy) * N + xx + 1] == 12 then return true end
+            end
+        end
+    end
+    return false
+end
+function Superv.nuevo(x, y, z, tipo)
+    -- (ACTUALIZACION 2) zombis normales, MINEROS (con casco, en las cuevas) y GRANDOTES (en la noche)
+    if not tipo then
+        if z < 5 then tipo = rnd() < 0.35 and "minero" or "normal"
+        elseif Noche and Noche.esNoche() and rnd() < 0.25 then tipo = "grandote" else tipo = "normal" end
+    end
+    local vida = ({normal = 5, minero = 7, grandote = 14})[tipo] or 5
+    local zb = {x = x, y = y, z = z, vz = 0, ang = rnd() * 6.28, vida = vida, golpe = 0, pega = 0, t = 0, paso = 0, vx = 0, vy = 0,
+        tipo = tipo, k = tipo == "grandote" and 1.3 or 1, dano = tipo == "grandote" and 2 or 1, vel = tipo == "grandote" and 1.35 or 1.7}
+    Superv.lista[#Superv.lista + 1] = zb
+    return zb
+end
+-- los zombis chocan igual que tu (un poquito mas flacos)
+function Superv.zchoca(x, y, z) return Libre.choca(x, y, z) end
+function Superv.zmover(zb, dx, dy)
+    local nx, ny = zb.x + dx, zb.y + dy
+    if nx < 0.4 or ny < 0.4 or nx > N - 0.4 or ny > N - 0.4 then return false end
+    if not Superv.zchoca(nx, ny, zb.z) then
+        -- no se avientan de la isla
+        if not pararse(floor(nx), floor(ny), floor(zb.z + 1e-3) + 1) then return false end
+        zb.x, zb.y = nx, ny; return true
+    end
+    local arriba = floor(zb.z + 1e-3) + 1
+    if zb.suelo and not Superv.zchoca(nx, ny, arriba) and not Superv.zchoca(zb.x, zb.y, arriba) then
+        zb.z = arriba; zb.x, zb.y = nx, ny; return true
+    end
+    return false
+end
+-- ---------- te pegan / les pegas ----------
+function Superv.dano(n, dx, dy)
+    if Superv.inv > 0 or S.estado ~= "juego" then return end
+    -- (ACTUALIZACION 2) la armadura a veces para el golpe
+    if (S.armadura or 0) > 0 and rnd() < S.armadura * 0.15 then
+        Superv.inv = 0.6; sonar("pone"); Fx.avisar("TU ARMADURA TE CUIDO!", 1, C.cian); return
+    end
+    S.vida = max(0, (S.vida or Superv.VMAX) - n)
+    Superv.rojo, Superv.quieto, Superv.inv = 0.35, 0, 0.9
+    sonar("error")
+    -- te empuja poquito
+    if V3.activo() and P.fx and dx then
+        for _ = 1, 4 do Libre.mover(dx * 0.12, dy * 0.12) end
+        Libre.fijar()
+    end
+    if S.vida <= 0 then Superv.perder() end
+end
+function Superv.perder()
+    S.vida = Superv.VMAX
+    Superv.lista = {}
+    Superv.inv = 3
+    local c = S.cama
+    if c and vox(c[1], c[2], c[3] - 1) == 24 then
+        Fx.avisar("TE ATRAPARON LOS ZOMBIS! REGRESAS A TU CAMA", 4, C.rojo)
+        P.x, P.y, P.z = c[1], c[2], c[3]
+    else
+        Fx.avisar("TE ATRAPARON LOS ZOMBIS! REGRESAS A LA PRADERA", 4, C.rojo)
+        P.x, P.y = 24, 26
+        P.z = pararse(P.x, P.y, NZ) or 9
+    end
+    P.fx = nil
+    P.mov, P.de = 0, nil
+    sonar("isla")
+end
+Superv._PREMIOS = {{3, 3}, {4, 2}, {7, 1}, {8, 1}, {9, 3}, {12, 1}}
+function Superv.pegar()
+    local yx, yy, yz = Superv.yo()
+    local fx, fy
+    if V3.activo() and P.fx then fx, fy = cos(V3.yaw), sin(V3.yaw) else fx, fy = P.dx, P.dy end
+    local mejor, md
+    for _, zb in ipairs(Superv.lista) do
+        local dx, dy = zb.x - yx, zb.y - yy
+        local d = sqrt(dx * dx + dy * dy)
+        if d < 2.7 + (S.espada or 0) * 0.15 and abs(zb.z - yz) < 2 and (d < 0.9 or (dx * fx + dy * fy) / d > 0.35) and (not md or d < md) then mejor, md = zb, d end
+    end
+    if not mejor then return false end
+    mejor.vida = mejor.vida - (Armas and Armas.dano() or 1)
+    mejor.golpe = 0.25
+    local l = max(0.01, md)
+    mejor.vx, mejor.vy = (mejor.x - yx) / l * 6, (mejor.y - yy) / l * 6
+    mejor.vz = 4
+    sonar("pica")
+    if mejor.vida <= 0 then
+        local p = Superv._PREMIOS[rnd(1, #Superv._PREMIOS)]
+        if mejor.tipo == "grandote" then p = {8, 4} elseif mejor.tipo == "minero" and rnd() < 0.5 then p = {7, 2} end
+        Inv.dar(p[1], p[2])
+        S.zombis = (S.zombis or 0) + 1
+        Fx.avisar("VENCISTE A UN ZOMBI! +" .. p[2] .. " " .. B[p[1]].n .. "  (" .. S.zombis .. " EN TOTAL)", 2.5, C.verde)
+        sonar("quita")
+        for k, zb in ipairs(Superv.lista) do if zb == mejor then table.remove(Superv.lista, k); break end end
+    end
+    return true
+end
+
+-- ---------- cada cuadro ----------
+function Superv.update(dt)
+    if not (S and S.superv) or S.estado ~= "juego" then return end
+    S.vida = S.vida or Superv.VMAX
+    Superv.rojo = max(0, Superv.rojo - dt)
+    Superv.inv = max(0, Superv.inv - dt)
+    -- descansas y se llenan los corazones
+    Superv.quieto = Superv.quieto + dt
+    if Superv.quieto > 4 and S.vida < Superv.VMAX then
+        Superv.cura = Superv.cura + dt
+        if Superv.cura >= 3 then Superv.cura = 0; S.vida = S.vida + 1 end
+    end
+    -- pegarle a un zombi con R1 o B
+    if IN.pres.r1 or IN.pres.b then Superv.golpeo = Superv.pegar() end
+    -- salen zombis: muchos en las cuevas, poquitos afuera
+    local yx, yy, yz = Superv.yo()
+    local enCuevas = 0
+    for _, zb in ipairs(Superv.lista) do if zb.z < 5 then enCuevas = enCuevas + 1 end end
+    Superv.tCueva = Superv.tCueva - dt
+    if Superv.tCueva <= 0 then
+        Superv.tCueva = 2.5
+        local cuevaGrande = abs(ISLAS[15].cx - yx) < 12 and abs(ISLAS[15].cy - yy) < 12 and S.cuevas and S.cuevas[15]
+        if enCuevas < (cuevaGrande and 10 or 6) and #Superv.lista < (cuevaGrande and 13 or 9) then
+            local x, y, z = Superv.lugar(true)
+            if x then Superv.nuevo(x, y, z) end
+        end
+    end
+    Superv.tSup = Superv.tSup - dt
+    if Superv.tSup <= 0 then
+        -- (ACTUALIZACION 2) en la noche salen MUCHOS zombis afuera; de dia casi nada
+        local noche = Noche and Noche.esNoche()
+        Superv.tSup = noche and 3 or 20
+        if #Superv.lista - enCuevas < (noche and 7 or 1) and #Superv.lista < 12 then
+            local x, y, z = Superv.lugar(false)
+            if x then Superv.nuevo(x, y, z) end
+        end
+    end
+    for k = #Superv.lista, 1, -1 do
+        local zb = Superv.lista[k]
+        -- (si te atraparon, la lista se vacio a media vuelta)
+        if not zb then break end
+        local dx, dy = yx - zb.x, yy - zb.y
+        local d = sqrt(dx * dx + dy * dy)
+        if d > 30 then table.remove(Superv.lista, k)
+        else
+            zb.golpe = max(0, zb.golpe - dt)
+            zb.pega = max(0, zb.pega - dt)
+            -- empujon de cuando le pegas
+            if abs(zb.vx) + abs(zb.vy) > 0.1 then
+                Superv.zmover(zb, zb.vx * dt, 0); Superv.zmover(zb, 0, zb.vy * dt)
+                zb.vx, zb.vy = zb.vx * (1 - min(1, dt * 8)), zb.vy * (1 - min(1, dt * 8))
+            end
+            local mx, my = 0, 0
+            if d < 11 and abs(yz - zb.z) < 4 then
+                -- te persigue
+                if d > 0.7 * (zb.k or 1) then mx, my = dx / d, dy / d end
+                zb.ang = math.atan2(dy, dx)
+                if d < 0.95 * (zb.k or 1) and abs(yz - zb.z) < 1.3 and zb.pega <= 0 then
+                    zb.pega = 1.1
+                    Superv.dano(zb.dano or 1, dx / max(d, 0.01), dy / max(d, 0.01))
+                end
+            else
+                -- camina por ahi
+                zb.t = zb.t - dt
+                if zb.t <= 0 then zb.t = 1.5 + rnd() * 2.5; zb.anda = rnd() < 0.6; zb.ang = rnd() * 6.28 end
+                if zb.anda then mx, my = cos(zb.ang), sin(zb.ang) end
+            end
+            zb.mueve = (mx ~= 0 or my ~= 0)
+            if zb.mueve then
+                local v = (zb.vel or 1.7) * dt
+                local okx = Superv.zmover(zb, mx * v, 0)
+                local oky = Superv.zmover(zb, 0, my * v)
+                if not okx and not oky then zb.t = 0 end
+                zb.paso = zb.paso + dt
+            end
+            zb.vz = max(-20, zb.vz - 28 * dt)
+            local nz = zb.z + zb.vz * dt
+            if Superv.zchoca(zb.x, zb.y, nz) then
+                if zb.vz < 0 then zb.z = floor(nz) + 1 end
+                zb.vz = 0
+            else zb.z = nz end
+            zb.suelo = zb.vz <= 0 and Superv.zchoca(zb.x, zb.y, zb.z - 0.06)
+            if zb.z < -3 then table.remove(Superv.lista, k) end
+        end
+    end
+end
+
+-- ---------- dibujar ----------
+Superv._ZM = {}
+function Superv.cuboK(n, k, cx, cy, cz, sx, sy, sz, col, rot, px, py, pz, g)
+    return cubo(n, cx * k, cy * k, cz * k, sx * k, sy * k, sz * k, col, rot, px, py, pz, g)
+end
+function Superv.dibujar3d()
+    if not (S and S.superv) or #Superv.lista == 0 then return end
+    asegurar(500 * #Superv.lista + 100)
+    local n = 0
+    local yx, yy = Superv.yo()
+    for _, zb in ipairs(Superv.lista) do
+        if abs(zb.x - yx) < 22 and abs(zb.y - yy) < 22 then
+            local px, py, pz = zb.x, zb.z, zb.y
+            local rot = zb.ang
+            local paso = zb.mueve and sin(zb.paso * 9) * 0.5 or 0
+            local g = zb.golpe > 0
+            local k = zb.k or 1
+            local piel, ropa = g and Superv._COL_Z.golpe or Superv._COL_Z.piel, g and Superv._COL_Z.golpe or Superv._COL_Z.ropa
+            n = Superv.cuboK(n, k, 0, 0.3, -0.12, 0.2, 0.6, 0.18, Superv._COL_Z.pant, rot, px, py, pz, paso)
+            n = Superv.cuboK(n, k, 0, 0.3, 0.12, 0.2, 0.6, 0.18, Superv._COL_Z.pant, rot, px, py, pz, -paso)
+            n = Superv.cuboK(n, k, 0, 0.88, 0, 0.3, 0.58, 0.5, ropa, rot, px, py, pz)
+            -- los brazos para adelante
+            n = Superv.cuboK(n, k, 0.25, 1.05, -0.32, 0.55, 0.14, 0.14, piel, rot, px, py, pz)
+            n = Superv.cuboK(n, k, 0.25, 1.05, 0.32, 0.55, 0.14, 0.14, piel, rot, px, py, pz)
+            n = Superv.cuboK(n, k, 0, 1.4, 0, 0.44, 0.44, 0.44, piel, rot, px, py, pz)
+            n = Superv.cuboK(n, k, 0.23, 1.46, -0.1, 0.02, 0.07, 0.08, Superv._COL_Z.ojo, rot, px, py, pz)
+            n = Superv.cuboK(n, k, 0.23, 1.46, 0.1, 0.02, 0.07, 0.08, Superv._COL_Z.ojo, rot, px, py, pz)
+            if zb.tipo == "minero" then
+                -- casco de minero con lucecita
+                n = Superv.cuboK(n, k, 0, 1.66, 0, 0.5, 0.1, 0.5, Superv._COL_Z.casco, rot, px, py, pz)
+                n = Superv.cuboK(n, k, 0.26, 1.6, 0, 0.04, 0.08, 0.1, Superv._COL_Z.ojo, rot, px, py, pz)
+            else
+                -- el hongito que le salio en la cabeza
+                n = Superv.cuboK(n, k, -0.05, 1.66, 0.1, 0.06, 0.1, 0.06, Superv._COL_Z.punto, rot, px, py, pz)
+                n = Superv.cuboK(n, k, -0.05, 1.74, 0.1, 0.24, 0.08, 0.24, Superv._COL_Z.hongo, rot, px, py, pz)
+            end
+        end
+    end
+    V3.mZomb = hacerMesh(V3.mZomb, n)
+    if V3.mZomb and n > 0 then lg.draw(V3.mZomb) end
+end
+-- en la vista de arriba
+function Superv.dibujar2d()
+    if not (S and S.superv) then return end
+    for _, zb in ipairs(Superv.lista) do
+        local u, v = vista(zb.x - 0.5, zb.y - 0.5)
+        local sx, sy = proy(u, v, zb.z)
+        local x, y = floor(sx + 8 - Cam.x), floor(sy + 4 - Cam.y)
+        if x > -20 and x < W + 20 and y > -30 and y < H + 20 then
+            local g = zb.golpe > 0
+            local paso = zb.mueve and (floor(zb.paso * 8) % 2) or 0
+            lg.setColor(0, 0, 0, 0.25); lg.ellipse("fill", x, y, 5, 2)
+            color(Superv._COL_Z.pant)
+            lg.rectangle("fill", x - 3, y - 4 - paso, 2, 4 + paso); lg.rectangle("fill", x + 1, y - 4 - (1 - paso), 2, 4 + (1 - paso))
+            color(g and Superv._COL_Z.golpe or Superv._COL_Z.ropa); lg.rectangle("fill", x - 4, y - 10, 8, 7)
+            color(g and Superv._COL_Z.golpe or Superv._COL_Z.piel); lg.rectangle("fill", x - 6, y - 9, 2, 2); lg.rectangle("fill", x + 4, y - 9, 2, 2)
+            lg.rectangle("fill", x - 4, y - 17, 8, 7)
+            color(Superv._COL_Z.ojo); lg.rectangle("fill", x - 2, y - 14, 1, 1); lg.rectangle("fill", x + 1, y - 14, 1, 1)
+            color(Superv._COL_Z.hongo); lg.rectangle("fill", x - 1, y - 20, 4, 2)
+            color(Superv._COL_Z.punto); lg.rectangle("fill", x, y - 18, 1, 1)
+        end
+    end
+end
+-- los corazones (con borde, uno junto al otro)
+Superv._CORA = {".##.##.", "#rr#rr#", "#rrrrr#", ".#rrr#.", "..#r#..", "...#..."}
+function Superv.corazon(x, y, lleno)
+    for j, fila in ipairs(Superv._CORA) do
+        for i = 1, #fila do
+            local ch = fila:sub(i, i)
+            if ch == "#" then lg.setColor(0.15, 0.05, 0.08)
+            elseif ch == "r" then if lleno then lg.setColor(0.95, 0.2, 0.3) else lg.setColor(0.3, 0.25, 0.28) end end
+            if ch ~= "." then lg.rectangle("fill", x + i - 1, y + j - 1, 1, 1) end
+        end
+    end
+    if lleno then lg.setColor(1, 0.7, 0.75); lg.rectangle("fill", x + 1, y + 1, 1, 1) end
+end
+Superv._hudViejo = Dib.hud
+function Dib.hud()
+    Superv._hudViejo()
+    if not (S and S.superv) then return end
+    if Superv.rojo > 0 then lg.setColor(1, 0, 0, Superv.rojo); lg.rectangle("fill", 0, 0, W, H) end
+    lg.setColor(0, 0, 0, 0.45); lg.rectangle("fill", 3, 27, Superv.VMAX * 8 + 4, 10)
+    local tiembla = (S.vida <= 3 and floor(tiempo * 6) % 2 == 0) and 1 or 0
+    for i = 1, Superv.VMAX do Superv.corazon(5 + (i - 1) * 8, 29 - ((i <= S.vida) and tiembla or 0), i <= (S.vida or 0)) end
+end
+
+-- ---------- escoger el modo ----------
+Titulo.modo = 1
+Superv._MODOS_J = {"MODO TRANQUILO", "MODO SUPERVIVENCIA"}
+Superv._tUpd, Superv._tDib = Titulo.update, Titulo.dibujarCaja
+function Titulo.update(dt)
+    -- el modo se escoge cuando vas a hacer un mundo nuevo
+    if (not Titulo.hay or Titulo.confirmar > 0) and (IN.pres.izq or IN.pres.der) then
+        Titulo.modo = 3 - Titulo.modo; sonar("menu")
+    end
+    Superv._tUpd(dt)
+end
+function Titulo.dibujarCaja()
+    Superv._tDib()
+    if not Titulo.hay or Titulo.confirmar > 0 then
+        local s = "<  " .. Superv._MODOS_J[Titulo.modo] .. "  >"
+        lg.setColor(0, 0, 0, 0.55); lg.rectangle("fill", floor(W / 2 - textoAncho(s) / 2) - 5, 171, textoAncho(s) + 10, 12)
+        textoCentro(s, 174, 1, Titulo.modo == 2 and C.rojo or C.verde)
+    end
+end
+Superv._nuevaVieja = Partida.nueva
+function Partida.nueva()
+    Superv._nuevaVieja()
+    S.superv = Titulo.modo == 2
+    S.vida = Superv.VMAX
+    S.cuevas = {}
+    Superv.lista = {}
+    if S.superv then Superv.cueva(1) end
+end
+-- en la pausa: Y prende o apaga la supervivencia
+Superv._menuUpd, Superv._menuDib = Menu.update, Dib.menuCaja
+function Menu.update()
+    if IN.pres.y then
+        S.superv = not S.superv
+        Superv.lista = {}
+        S.vida = S.vida or Superv.VMAX
+        if S.superv then Superv.todasLasCuevas(); Fx.avisar("MODO SUPERVIVENCIA: CUIDADO CON LOS ZOMBIS!", 3, C.rojo)
+        else Fx.avisar("MODO TRANQUILO: SIN ZOMBIS", 2.5, C.verde) end
+        sonar("menu")
+        return
+    end
+    Superv._menuUpd()
+end
+function Dib.menuCaja()
+    Superv._menuDib()
+    local s = "Y: " .. (S.superv and "MODO SUPERVIVENCIA (CON ZOMBIS)" or "MODO TRANQUILO (SIN ZOMBIS)")
+    lg.setColor(0, 0, 0, 0.75); lg.rectangle("fill", 14, H - 13, textoAncho(s) + 12, 11)
+    texto(s, 20, H - 10, 1, S.superv and C.rojo or C.verde)
+end
+-- ---------- guardar ----------
+Superv._guardarViejo, Superv._cargarViejo = Partida.guardar, Partida.cargar
+function Partida.guardar()
+    Superv._guardarViejo()
+    if not S then return end
+    local c = {}
+    for i in pairs(S.cuevas or {}) do c[#c + 1] = i end
+    love.filesystem.write("superv.txt", (S.superv and "1" or "0") .. ";" .. (S.vida or Superv.VMAX) .. ";" .. table.concat(c, ",") .. ";" .. (S.zombis or 0))
+end
+function Partida.cargar()
+    local ok = Superv._cargarViejo()
+    if not ok then return ok end
+    S.superv, S.vida, S.cuevas, S.zombis = false, Superv.VMAX, {}, 0
+    Superv.lista = {}
+    local t = love.filesystem.read("superv.txt")
+    if t then
+        local a, v, c, zz = t:match("^(%d);(%d+);([%d,]*);?(%d*)")
+        S.superv = a == "1"
+        S.vida = max(1, min(Superv.VMAX, tonumber(v) or Superv.VMAX))
+        for i in tostring(c or ""):gmatch("%d+") do S.cuevas[tonumber(i)] = true end
+        S.zombis = tonumber(zz) or 0
+    end
+    return ok
+end
+-- conectar al juego
+Superv._updViejo = P.update
+function P.update(dt)
+    -- si le pegaste a un zombi, ese boton no rompe el bloque
+    Superv.update(dt)
+    if Superv.golpeo then
+        Superv.golpeo = false
+        if P.quitar then P.quitar = nil end
+    end
+    if IN.act.izq or IN.act.der or IN.act.arriba or IN.act.abajo or IN.act.r1 or IN.act.b then Superv.quieto = min(Superv.quieto, 2) end
+    Superv._updViejo(dt)
+end
+
+-- =====================================================================
+-- (ideas de Maximo) ACTUALIZACION 2: EL DIA Y LA NOCHE, LA CAMA, ESPADAS Y ARMADURAS
+--   * El dia dura 4 minutos y la noche 2. En la noche todo se pone oscuro y salen MUCHOS zombis.
+--   * Los faroles alejan a los zombis y los zombis no rompen bloques: haz tu BASE.
+--   * La CAMA (TALLER): parate junto a ella y aprieta Y. En la noche duermes y se hace de dia;
+--     y si los zombis te atrapan, apareces en tu cama.
+--   * START > ARMAS: 5 espadas y 4 armaduras.
+-- =====================================================================
+Noche = {DURA = 360, dormir = 0, avisoNoche = false}
+-- hora: 0 = amanece, 0.62 = anochece, 0.97 = ya va a amanecer
+function Noche.factor()
+    local h = (S and S.hora) or 0.2
+    if h < 0.6 then return 0
+    elseif h < 0.67 then return (h - 0.6) / 0.07
+    elseif h < 0.94 then return 1
+    else return max(0, 1 - (h - 0.94) / 0.06) end
+end
+function Noche.esNoche() local h = (S and S.hora) or 0.2; return h >= 0.64 and h < 0.97 end
+function Noche.luz() return 1 - 0.58 * Noche.factor() end
+Noche.NIE = {0.78, 0.89, 0.97}
+function Noche.niebla(dia)
+    local f = Noche.factor()
+    local t = Noche.NIE
+    t[1], t[2], t[3] = dia[1] + (0.04 - dia[1]) * f, dia[2] + (0.06 - dia[2]) * f, dia[3] + (0.16 - dia[3]) * f
+    return t
+end
+-- la cama mas cerca (a 2 bloques)
+function Noche.camaCerca()
+    local fx, fy, fz = Superv.yo()
+    local x0, y0, z0 = floor(fx), floor(fy), floor(fz + 1e-3)
+    for z = max(0, z0 - 1), min(NZ - 1, z0 + 1) do
+        for y = max(0, y0 - 2), min(N - 1, y0 + 2) do
+            for x = max(0, x0 - 2), min(N - 1, x0 + 2) do
+                if V[(z * N + y) * N + x + 1] == 24 then return x, y, z end
+            end
+        end
+    end
+end
+function Noche.usarCama(x, y, z)
+    -- el lugar donde apareces: arriba de la cama
+    S.cama = {x, y, z + 1}
+    if Noche.esNoche() then
+        Noche.dormir = 2.2
+        sonar("menu")
+    else
+        Fx.avisar("AQUI ES TU CASA! (SOLO PUEDES DORMIR EN LA NOCHE)", 3, C.verde)
+        sonar("pone")
+    end
+end
+function Noche.update(dt)
+    if not S or S.estado ~= "juego" then return end
+    -- durmiendo: la pantalla se pone negra y amanece
+    if Noche.dormir > 0 then
+        Noche.dormir = Noche.dormir - dt
+        if Noche.dormir <= 0 then
+            S.hora = 0.02
+            S.noches = (S.noches or 0) + 1
+            S.vida = Superv.VMAX
+            -- los zombis de afuera se van
+            for k = #Superv.lista, 1, -1 do if Superv.lista[k].z >= 5 then table.remove(Superv.lista, k) end end
+            Fx.avisar("BUENOS DIAS! YA AMANECIO (DIA " .. (S.noches + 1) .. ")", 3, C.amarillo)
+            sonar("isla")
+        end
+        return
+    end
+    local antes = Noche.esNoche()
+    S.hora = ((S.hora or 0.1) + dt / Noche.DURA) % 1
+    local ahora = Noche.esNoche()
+    if ahora and not antes then
+        if S.superv then Fx.avisar("LLEGO LA NOCHE! SALEN ZOMBIS: HAZ TU BASE CON FAROLES Y UNA CAMA", 5, C.rojo)
+        else Fx.avisar("LLEGO LA NOCHE... HAZ UNA CAMA PARA DORMIR", 4, C.cian) end
+        sonar("gira")
+    elseif antes and not ahora then
+        S.noches = (S.noches or 0) + 1
+        Fx.avisar("YA AMANECIO! LOS ZOMBIS DE AFUERA SE ESCONDEN", 3, C.amarillo)
+    end
+    -- de dia los zombis de afuera se van escondiendo
+    if not ahora then
+        for k = #Superv.lista, 1, -1 do
+            local zb = Superv.lista[k]
+            if zb.z >= 5 and rnd() < dt * 0.12 then table.remove(Superv.lista, k) end
+        end
+    end
+end
+
+-- ---------- las armas ----------
+Armas = {swing = 0, sel = 1}
+Armas.L = {
+    {n = "ESPADA DE MADERA", espada = 1, pide = {{9, 6}, {4, 1}}, col = {0.78, 0.58, 0.32}},
+    {n = "ESPADA DE PIEDRA", espada = 2, pide = {{3, 10}, {9, 2}}, col = {0.66, 0.68, 0.74}},
+    {n = "ESPADA DE CRISTAL", espada = 3, pide = {{7, 6}, {9, 2}}, col = {0.45, 0.95, 1}},
+    {n = "ESPADA DE ORO", espada = 4, pide = {{8, 8}, {7, 2}}, col = {1, 0.82, 0.25}},
+    {n = "ESPADA ARCOIRIS", espada = 5, pide = {{22, 8}, {8, 4}}, col = {1, 0.4, 0.8}, arcoiris = true},
+    {n = "ARMADURA DE MADERA", arm = 1, pide = {{9, 14}}, col = {0.78, 0.58, 0.32}},
+    {n = "ARMADURA DE PIEDRA", arm = 2, pide = {{3, 20}, {10, 4}}, col = {0.66, 0.68, 0.74}},
+    {n = "ARMADURA DE CRISTAL", arm = 3, pide = {{7, 10}, {17, 4}}, col = {0.45, 0.95, 1}},
+    {n = "ARMADURA DE ORO", arm = 4, pide = {{8, 12}, {21, 2}}, col = {1, 0.82, 0.25}},
+}
+Armas.DANO = {[0] = 1, 2, 3, 4, 6, 9}
+function Armas.dano() return Armas.DANO[S.espada or 0] or 1 end
+function Armas.espada() return Armas.L[S.espada or 0] end
+function Armas.colEspada()
+    local a = Armas.espada()
+    if not a then return nil end
+    if a.arcoiris then return ARCOIRIS[floor(tiempo * 6) % #ARCOIRIS + 1] end
+    return a.col
+end
+function Armas.tiene(a) if a.espada then return (S.espada or 0) >= a.espada else return (S.armadura or 0) >= a.arm end end
+function Armas.puede(a)
+    if Armas.tiene(a) then return false end
+    for _, p in ipairs(a.pide) do if Inv.hay(p[1]) < p[2] then return false end end
+    return true
+end
+function Armas.hacer(a)
+    if Armas.tiene(a) then Fx.avisar("YA TIENES ESA (O UNA MEJOR)", 1.5, C.gris); sonar("error"); return end
+    if not Armas.puede(a) then Fx.avisar("TE FALTAN MATERIALES", 1.5, C.rojo); sonar("error"); return end
+    for _, p in ipairs(a.pide) do Inv.quitar(p[1], p[2]) end
+    if a.espada then S.espada = a.espada else S.armadura = a.arm end
+    sonar("fabrica")
+    Fx.avisar("HICISTE: " .. a.n .. "!", 2.5, C.verde)
+end
+-- la pestana ARMAS del menu
+TABS[#TABS + 1] = "ARMAS"
+Armas.TAB = #TABS
+-- un dibujito de espada o de armadura
+function Armas.icono(a, x, y)
+    local c = a.arcoiris and ARCOIRIS[floor(tiempo * 6) % #ARCOIRIS + 1] or a.col
+    if a.espada then
+        lg.setColor(0.4, 0.25, 0.12); lg.rectangle("fill", x + 2, y + 12, 3, 3); lg.rectangle("fill", x + 1, y + 11, 5, 1)
+        color(c); lg.rectangle("fill", x + 3, y + 1, 2, 10)
+        lg.setColor(1, 1, 1, 0.6); lg.rectangle("fill", x + 3, y + 2, 1, 7)
+    else
+        color(c); lg.rectangle("fill", x + 1, y + 3, 12, 8); lg.rectangle("fill", x - 1, y + 3, 3, 4); lg.rectangle("fill", x + 12, y + 3, 3, 4)
+        lg.setColor(0, 0, 0, 0.3); lg.rectangle("fill", x + 6, y + 3, 2, 8)
+    end
+end
+Armas.menuUpd, Armas.menuDib = Menu.update, Dib.menuCaja
+function Menu.update()
+    if Menu.tab == Armas.TAB and not IN.pres.y then
+        if IN.rep("arriba") then Armas.sel = (Armas.sel - 2) % #Armas.L + 1; sonar("menu") end
+        if IN.rep("abajo") then Armas.sel = Armas.sel % #Armas.L + 1; sonar("menu") end
+        if IN.pres.a then Armas.hacer(Armas.L[Armas.sel]); return end
+    end
+    Armas.menuUpd()
+end
+function Dib.menuCaja()
+    Armas.menuDib()
+    if Menu.tab ~= Armas.TAB then return end
+    local ini = max(0, Armas.sel - 6)
+    for k = 1, min(6, #Armas.L) do
+        local i = k + ini
+        local a = Armas.L[i]
+        local y = 40 + (k - 1) * 26
+        if i == Armas.sel then lg.setColor(0.3, 0.45, 0.8, 0.6); lg.rectangle("fill", 20, y - 3, W - 40, 24) end
+        Armas.icono(a, 28, y + 1)
+        local tiene = Armas.tiene(a)
+        local extra = a.espada and ("  GOLPE " .. Armas.DANO[a.espada]) or ("  CUIDA " .. a.arm * 15 .. "%")
+        texto(a.n .. extra, 48, y + 2, 1, tiene and C.gris or (Armas.puede(a) and C.verde or C.crema))
+        if tiene then texto("YA LA TIENES", 48, y + 11, 1, C.gris)
+        else
+            local xx = 48
+            for _, p in ipairs(a.pide) do
+                local tengo = Inv.hay(p[1])
+                local s = p[2] .. " " .. B[p[1]].n .. " (" .. tengo .. ")"
+                texto(s, xx, y + 11, 1, tengo >= p[2] and C.crema or C.rojo)
+                xx = xx + textoAncho(s) + 12
+            end
+        end
+    end
+    if ini + 6 < #Armas.L then textoCentro("MAS ABAJO", 196, 1, C.gris) end
+    textoCentro("A: HACER", H - 30, 1, C.amarillo)
+end
+-- la espada en la mano (3ra persona)
+function Armas.dibujar3d()
+    if not (S and (S.espada or 0) > 0 and V3.modo == 1 and P.fx) then return end
+    asegurar(200)
+    local px, py, pz = V3.posJugador()
+    local rot = P.ang or 0
+    local giro = -sin(min(1, Armas.swing / 0.3) * math.pi) * 1.6
+    local c = Armas.colEspada()
+    local n = 0
+    n = cubo(n, 0.1, 0.78, 0.36, 0.08, 0.1, 0.08, {0.4, 0.25, 0.12}, rot, px, py, pz, giro)
+    n = cubo(n, 0.1, 0.86, 0.36, 0.2, 0.04, 0.06, {0.4, 0.25, 0.12}, rot, px, py, pz, giro)
+    n = cubo(n, 0.1, 1.2, 0.36, 0.07, 0.62, 0.1, c, rot, px, py, pz, giro)
+    V3.mEsp = hacerMesh(V3.mEsp, n)
+    if V3.mEsp then lg.draw(V3.mEsp) end
+end
+
+-- ---------- conectar al juego ----------
+Noche.pUpd = P.update
+function P.update(dt)
+    Armas.swing = max(0, Armas.swing - dt)
+    if IN.pres.r1 or IN.pres.b then Armas.swing = 0.3 end
+    Noche.update(dt)
+    if Noche.dormir > 0 then return end
+    -- Y junto a tu cama: dormir (en vez de cavar)
+    if IN.pres.y then
+        local x, y, z = Noche.camaCerca()
+        if x then Noche.usarCama(x, y, z); Noche.yBloq = true end
+    end
+    if Noche.yBloq then
+        if IN.act.y then IN.pres.y = false; IN.act.y = false else Noche.yBloq = false end
+    end
+    Noche.pUpd(dt)
+end
+-- el cielo de noche: oscuro, con estrellas y luna
+Noche.cieloViejo = Dib.cielo
+function Dib.cielo()
+    Noche.cieloViejo()
+    if not (S and S.estado) then return end
+    local f = Noche.factor()
+    if f <= 0 then return end
+    lg.setColor(0.02, 0.03, 0.12, f * 0.88); lg.rectangle("fill", 0, 0, W, H)
+    for i = 1, 40 do
+        local x = (i * 97 - Cam.x * 0.1) % W
+        local y = (i * 53 - Cam.y * 0.1) % (H * 0.7)
+        lg.setColor(1, 1, 0.9, f * (0.4 + (i % 3) * 0.2)); lg.rectangle("fill", floor(x), floor(y), 1, 1)
+    end
+    local mx, my = floor((W * 0.75 - Cam.x * 0.05) % W), floor(30 - Cam.y * 0.05) % H
+    lg.setColor(0.95, 0.95, 0.85, f); lg.circle("fill", mx, my, 9)
+    lg.setColor(0.02, 0.03, 0.12, f); lg.circle("fill", mx + 4, my - 2, 8)
+end
+Noche.hudViejo = Dib.hud
+function Dib.hud()
+    -- la vista de arriba tambien se pone oscura
+    if not V3.activo() and Noche.factor() > 0 then lg.setColor(0.02, 0.03, 0.12, Noche.factor() * 0.5); lg.rectangle("fill", 0, 0, W, H) end
+    -- la espada en la 1ra persona
+    if V3.activo() and V3.modo == 2 and (S.espada or 0) > 0 then
+        local c = Armas.colEspada()
+        local a = 0.5 - sin(min(1, Armas.swing / 0.3) * math.pi) * 0.9
+        lg.push(); lg.translate(W - 70, H - 20); lg.rotate(a)
+        lg.setColor(0.4, 0.25, 0.12); lg.rectangle("fill", -4, -4, 8, 22); lg.rectangle("fill", -14, -8, 28, 6)
+        color(c); lg.rectangle("fill", -6, -78, 12, 72)
+        lg.setColor(1, 1, 1, 0.5); lg.rectangle("fill", -4, -74, 3, 60)
+        lg.pop()
+    end
+    Noche.hudViejo()
+    -- el sol o la luna y que hora es
+    local y = (S.superv and 39 or 27)
+    local noche = Noche.esNoche()
+    lg.setColor(0, 0, 0, 0.45); lg.rectangle("fill", 3, y, 60, 10)
+    if noche then lg.setColor(0.95, 0.95, 0.85); lg.circle("fill", 9, y + 5, 3); lg.setColor(0, 0, 0); lg.circle("fill", 10, y + 4, 2.5)
+    else lg.setColor(1, 0.85, 0.3); lg.circle("fill", 9, y + 5, 3) end
+    texto(noche and "NOCHE" or "DIA", 15, y + 2, 1, noche and C.cian or C.amarillo)
+    -- la barrita: cuanto falta para que cambie
+    local h = S.hora or 0
+    lg.setColor(0.2, 0.2, 0.25); lg.rectangle("fill", 40, y + 4, 20, 2)
+    lg.setColor(1, 1, 1); lg.rectangle("fill", 40 + floor(h * 19), y + 3, 1, 4)
+    if (S.espada or 0) > 0 or (S.armadura or 0) > 0 then
+        local s = ""
+        if (S.espada or 0) > 0 then s = Armas.L[S.espada].n end
+        if (S.armadura or 0) > 0 then s = s .. ((s ~= "") and " + " or "") .. "ARMADURA " .. S.armadura end
+        lg.setColor(0, 0, 0, 0.45); lg.rectangle("fill", 3, y + 11, textoAncho(s) + 6, 10)
+        texto(s, 6, y + 13, 1, C.crema)
+    end
+    -- junto a tu cama
+    if S.estado == "juego" and Noche.dormir <= 0 and Noche.camaCerca() then
+        local s = noche and "Y: DORMIR HASTA LA MANANA" or "Y: AQUI ES TU CASA (APARECES AQUI)"
+        lg.setColor(0, 0, 0, 0.6); lg.rectangle("fill", floor(W / 2 - textoAncho(s) / 2) - 4, H - 34, textoAncho(s) + 8, 11)
+        textoCentro(s, H - 32, 1, C.amarillo)
+    end
+    -- durmiendo
+    if Noche.dormir > 0 then
+        local a = min(1, (2.2 - Noche.dormir) / 0.6) * min(1, Noche.dormir / 0.4 + 0.3)
+        lg.setColor(0, 0, 0.03, a); lg.rectangle("fill", 0, 0, W, H)
+        textoCentro("Z Z Z", floor(H / 2 - 10 + sin(tiempo * 3) * 3), 2, C.cian)
+        textoCentro("DURMIENDO...", floor(H / 2 + 14), 1, C.crema)
+    end
+end
+-- la isla de las cuevas siempre trae su cueva grande (con muchos zombis en supervivencia)
+Noche.meterViejo = Mundo.meterIsla
+function Mundo.meterIsla(i, semilla)
+    Noche.meterViejo(i, semilla)
+    local is = ISLAS[i]
+    if is and is.tipo == "cuevas" and S then
+        if not (S.cuevas and S.cuevas[i]) then Superv.cueva(i) end
+        -- tuneles de mas para todos lados
+        local rng = love.math.newRandomGenerator((S.semilla or 1) + 4242)
+        for t = 1, 4 do
+            local a = t * 1.57 + rng:random() * 0.6
+            local x, y, z = is.cx, is.cy, 2
+            for k = 1, 9 do
+                x, y = x + cos(a), y + sin(a)
+                a = a + (rng:random() - 0.5) * 0.7
+                for dx = 0, 1 do for zz = z, z + 1 do Superv.cavar(floor(x) + dx, floor(y), zz) end end
+            end
+        end
+        Mundo.sucio = true
+        if V3 and V3.todo then V3.todo() end
+    end
+end
+-- ---------- el titulo: ACTUALIZACION 2 ----------
+Noche.titDib = Titulo.dibujarCaja
+function Titulo.dibujarCaja()
+    Noche.titDib()
+    local s = "ACTUALIZACION 2!"
+    local w = textoAncho(s) * 1 + 12
+    local x = floor(W / 2 - w / 2)
+    local y = 90 + floor(sin(tiempo * 3) * 2)
+    lg.setColor(0.95, 0.35, 0.2); lg.rectangle("fill", x, y, w, 12)
+    texto(s, x + 6, y + 3, 1, C.amarillo)
+    textoCentro("NOCHE, ZOMBIS, ESPADAS, CAMA Y 7 ISLAS NUEVAS", H - 22, 1, C.cian)
+end
+-- ---------- guardar ----------
+Noche.guardarViejo, Noche.cargarViejo, Noche.nuevaVieja = Partida.guardar, Partida.cargar, Partida.nueva
+function Partida.guardar()
+    Noche.guardarViejo()
+    if not S then return end
+    local c = S.cama and (S.cama[1] .. "," .. S.cama[2] .. "," .. S.cama[3]) or ""
+    love.filesystem.write("act2.txt", string.format("%.4f;%d;%d;%s;%d", S.hora or 0.1, S.espada or 0, S.armadura or 0, c, S.noches or 0))
+end
+function Partida.cargar()
+    local ok = Noche.cargarViejo()
+    if not ok then return ok end
+    S.hora, S.espada, S.armadura, S.cama, S.noches = 0.1, 0, 0, nil, 0
+    local t = love.filesystem.read("act2.txt")
+    if t then
+        local h, e, a, c, nn = t:match("^([%d%.]+);(%d+);(%d+);([%d,]*);?(%d*)")
+        S.hora = (tonumber(h) or 0.1) % 1
+        S.espada = max(0, min(#Armas.DANO, tonumber(e) or 0))
+        S.armadura = max(0, min(4, tonumber(a) or 0))
+        local x, y, z = tostring(c or ""):match("(%d+),(%d+),(%d+)")
+        if x then S.cama = {tonumber(x), tonumber(y), tonumber(z)} end
+        S.noches = tonumber(nn) or 0
+    else
+        Partida.aviso2 = true
+    end
+    -- un mundo de antes: la isla de las cuevas tambien trae su cueva si ya salio
+    return ok
+end
+function Partida.nueva()
+    Noche.nuevaVieja()
+    S.hora, S.espada, S.armadura, S.cama, S.noches = 0.08, 0, 0, nil, 0
 end

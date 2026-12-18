@@ -17,7 +17,7 @@ Ideas de Maximoto100 y su papá.
 | Nevabot | 2.0 | Bolas de nieve por pisos; botas resorte, enemigo dorado y monedas x2 |
 | Robofábrica Estelar | 2.0 | Tycoon de robots: 10 zonas, encargos, inventos y eventos |
 | Raíz Profunda | 1.5 | Excava y construye alrededor de un árbol gigante; aldea con encargos, casas con albañiles, martillo, mapa del mundo, 4 jefes, mascotas y armas |
-| Cubolandia Maximot | 1.3 | Islas de cubos entre nubes en 3D (3ra persona, 1ra persona o de arriba); 9 islas, tesoros, corona y movimiento claro |
+| Cubolandia Maximot | 1.4 | Islas de cubos entre nubes en 3D; controles libres, modo supervivencia con zombis, día y noche, cama, espadas y 16 islas |
 | Princesa Aurora | 0.9 | En desarrollo |
 
 Cada juego tiene su archivo `VERSION`. Cada versión queda marcada en GitHub con una etiqueta, por ejemplo `minerogalactico-v2.0`.
