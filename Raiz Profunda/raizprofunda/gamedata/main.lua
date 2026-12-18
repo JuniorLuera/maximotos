@@ -1168,7 +1168,7 @@ function Partida.cargar()
     end
     local function n(v, a, b, def) v = tonumber(v); if not v or v ~= v then return def end; return max(a, min(b, v)) end
     S = {inv = {}, stats = {}}
-    S.pico = floor(n(d.pico, 1, 4, 1)); S.espada = floor(n(d.espada, 1, 5, 1))
+    S.pico = floor(n(d.pico, 1, 4, 1)); S.espada = floor(n(d.espada, 1, #GOLPE, 1))
     S.botas = d.botas == true; S.jefe = d.jefe == true; S.gano = d.gano == true
     S.vidaMax = floor(n(d.vidaMax, 5, VIDA_MAX, 5)); S.vida = floor(n(d.vida, 1, S.vidaMax, S.vidaMax))
     S.mision = floor(n(d.mision, 1, #MISIONES, 1)); S.maxProf = n(d.maxProf, 0, 999, 0)
@@ -1184,7 +1184,7 @@ function Partida.cargar()
     Mapa.camara = {x1 = JX - 17, x2 = JX + 17, y1 = JY - 7, y2 = JY + 5}
     Mapa.corazon = {x = JX - 1, y = JY + 2}
     -- (pedido de Maximo) un mundo de antes: le pone las escaleras en las cuevas y te regala 10
-    S.armadura = floor(n(d.armadura, 0, 4, 0)); S.baston = floor(n(d.baston, 0, 3, 0)); S.magia = 10
+    S.armadura = floor(n(d.armadura, 0, #BLOQUEA, 0)); S.baston = floor(n(d.baston, 0, 3, 0)); S.magia = 10
     -- (version 3)
     S.arco = d.arco == true; S.bumeran = d.bumeran == true; S.jefe3 = d.jefe3 == true; S.jefe4 = d.jefe4 == true
     S.mascotas = tostring(d.mascotas or ""):gsub("[^%a,]", "")
@@ -3760,3 +3760,383 @@ end
 
 -- MaximotOS: MENU RAPIDO (SELECT en la consola, F1 en la PC): seguir, guardar, cargar, brillo, volumen, salir, apagar
 require("menurapido").poner({nombre = "RAIZ PROFUNDA", guardar = function() if S and S.estado then Partida.guardar() end end})
+
+-- =====================================================================
+-- (idea de Maximo) EL DOOMSDAY: un evento raro y epico
+-- cielo rojo, alarma, cuenta regresiva y LLUVIA DE METEORITOS.
+-- si aguantas: premio grande y la DOOMSITA (el mineral del evento)
+-- =====================================================================
+Doom = {estado = nil, t = 0, lista = {}, sale = 0, bichos = 0, espera = 900, finT = 0}
+Doom.DURA = 50
+-- (idea de Maximo) EL REY DEL FIN: un rey robot gigante de metal oscuro, corona dorada de picos y ojos rojos
+TIPOS.rey = {w = 33, h = 45, vida = 90, dano = 2, vel = 32, cae = true, jefe = true, col = {0.3, 0.5, 0.95}, nombre = "REY DEL FIN"}
+Doom.reyFin = 0
+Doom.CINE = 7.5   -- la pelicula del principio dura 7.5 segundos
+Doom.bajaT = 0
+ITEM.doomsita = {n = "DOOMSITA"}   -- el mineral nuevo que cae con los meteoritos
+ORDEN[#ORDEN + 1] = "doomsita"
+-- (cosas exclusivas del DOOMSDAY) espada y armadura de doomsita, y la CORONA DEL REY (solo si lo vences)
+ESPADAS[6] = "ESPADA DOOMSITA"; GOLPE[6] = 10; COL_HERR[6] = {0.35, 0.65, 1}
+BLOQUEA[5] = 0.75
+RECETAS[#RECETAS + 1] = {n = "ESPADA DOOMSITA", d = "DOOMSDAY: LA MAS FUERTE, 10 DE DANO", espada = 6, en = "horno", pide = {{"doomsita", 5}, {"luzita", 4}}}
+RECETAS[#RECETAS + 1] = {n = "ARMADURA DOOMSITA", d = "DOOMSDAY: 3 DE CADA 4 GOLPES NO TE DUELEN", armadura = 5, en = "horno", pide = {{"doomsita", 6}, {"hierro", 6}}}
+-- (Maximo) el REY DEL FIN es el JEFE FINAL de Raiz Profunda: la ultima mision
+table.insert(MISIONES, #MISIONES, {t = "SOBREVIVE EL DOOMSDAY Y VENCE AL REY DEL FIN", ok = function() return (S.reyes or 0) >= 1 end})
+RECETAS[#RECETAS + 1] = {n = "CORAZON DE DOOMSITA", d = "DOOMSDAY: UN CORAZON MAS DE VIDA", vida = true, pide = {{"doomsita", 1}}}
+RECETAS[#RECETAS + 1] = {n = "FAROL X12", d = "DOOMSDAY: 12 FAROLES CON UNA DOOMSITA", da = "farol", cant = 12, pide = {{"doomsita", 1}, {"tablas", 1}}}
+
+do
+    local cargarSon = Son.cargar
+    function Son.cargar()
+        cargarSon()
+        Son.sfx.alarma = generar(0.9, function(t) return cuadrada((floor(t / 0.15) % 2 == 0) and 660 or 440, t) end, 0.12)
+        Son.sfx.boom = generar(0.35, function(t, p) return ruido() * (1 - p) * 0.8 + cuadrada(70 - p * 30, t) * 0.3 end, 0.2)
+    end
+end
+
+function Doom.empezar()
+    if Doom.estado then return end
+    Doom.estado = "aviso"; Doom.t = Doom.CINE; Doom.lista = {}; Doom.sale = 1; Doom.bichos = 8
+    sonar("alarma")
+    Fx.avisar("EL REY DEL FIN MANDA METEORITOS: ESCONDETE BAJO UN TECHO!", 4, C.rojo)
+end
+
+function Doom.terminar(gano, rey)
+    Doom.estado = nil; Doom.lista = {}
+    Doom.quitarRey = true   -- (se quita despues: aqui podemos estar a media vuelta de la lista de bichos)
+    Doom.espera = rnd(900, 1500)
+    if gano then
+        S.dooms = (S.dooms or 0) + 1
+        Inv.dar("doomsita", 1); Inv.dar("oro", 8); Inv.dar("rubi", 4); Inv.dar("luzita", 4); Inv.dar("polvo", 6)
+        S.vida = S.vidaMax
+        Doom.finT = 5
+        sonar("gana")
+        Fx.avisar("PREMIO: DOOMSITA (MINERAL DEL DOOMSDAY) + ORO, RUBIS Y LUZITA!", 5, C.amarillo)
+        if rey then
+            -- premio GRANDE por vencer al Rey del Fin
+            S.reyes = (S.reyes or 0) + 1
+            S.corona = true
+            Inv.dar("doomsita", 2); Inv.dar("oro", 10); Inv.dar("esmeralda", 6); Inv.dar("rubi", 6)
+            if S.vidaMax < VIDA_MAX then S.vidaMax = S.vidaMax + 1 end
+            S.vida = S.vidaMax
+            Doom.finT = 0; Doom.reyFin = 6
+            Fx.temblor = 0.8
+            Fx.avisar("PREMIO GIGANTE: 3 DOOMSITAS, +1 CORAZON, ORO Y JOYAS!", 6, C.amarillo)
+        end
+        for _ = 1, 6 do Fx.chispas(J.x + rnd(-40, 40), J.y - rnd(0, 30), ARCOIRIS[rnd(1, 6)], 8, 70) end
+    else
+        Fx.avisar("EL DOOMSDAY SE CALMO. LA PROXIMA LO LOGRAS!", 4, C.crema)
+    end
+end
+
+local function solido(px, py)
+    local id = tile(floor(px / TS), floor(py / TS))
+    return T[id] and T[id].solido
+end
+
+function Doom.explota(m)
+    Fx.chispas(m.x, m.y, C.naranja, 12, 90)
+    Fx.chispas(m.x, m.y, C.rojo, 6, 60)
+    Fx.chispas(m.x, m.y, C.amarillo, 5, 40)
+    Fx.temblor = max(Fx.temblor, 0.12)
+    sonar("boom")
+    local dx, dy = (J.x + J.w / 2) - m.x, (J.y + J.h / 2) - m.y
+    local r = m.g and 30 or 20
+    if m.g then Fx.chispas(m.x, m.y, C.naranja, 14, 130); Fx.temblor = max(Fx.temblor, 0.25) end
+    if dx * dx + dy * dy < r * r then J.danar(m.g and 2 or 1, m.x)
+    elseif dx * dx + dy * dy < 90 * 90 and rnd() < 0.35 then
+        Inv.dar("doomsita", 1)
+        Fx.texto("+1 DOOMSITA", m.x - 20, m.y - 12, C.cian)
+    end
+end
+
+function Doom.update(dt)
+    if Doom.quitarRey then
+        Doom.quitarRey = false
+        for k = #Ene.lista, 1, -1 do if Ene.lista[k].tipo == "rey" then table.remove(Ene.lista, k) end end
+    end
+    if not Doom.estado then
+        if S.jugado < 120 then return end
+        local m = MISIONES[S.mision]
+        if S.gano and S.mision == #MISIONES - 1 and (S.reyes or 0) == 0 and Doom.espera > 90 then Doom.espera = 90 end
+        for _, e in ipairs(Ene.lista) do if e.tp.jefe then return end end
+        Doom.espera = Doom.espera - dt
+        if Doom.espera <= 0 then Doom.empezar() end
+        return
+    end
+    Doom.t = Doom.t - dt
+    if Doom.estado == "jefe" then
+        local hay = false
+        for _, e in ipairs(Ene.lista) do if e.tipo == "rey" then hay = true end end
+        if not hay then Doom.terminar(true)
+        elseif Doom.t <= 0 then Fx.avisar("EL REY DEL FIN SE CANSO Y SE FUE...", 3); Doom.terminar(true) end
+        return
+    end
+    if Doom.bajaT > 0 then Doom.bajaT = Doom.bajaT - dt end
+    if Doom.estado == "aviso" then
+        J.inv = max(J.inv, 0.3)
+        if Doom.t <= 0 then Doom.estado = "activo"; Doom.t = Doom.DURA end
+        return
+    end
+    -- llueven meteoritos cerca de Rami (cada vez mas seguido)
+    Doom.sale = Doom.sale - dt
+    if Doom.sale <= 0 then
+        local fuerza = 1 - Doom.t / Doom.DURA
+        Doom.sale = 0.55 - fuerza * 0.3 + rnd() * 0.25
+        for _ = 1, rnd() < fuerza and 2 or 1 do
+            Doom.lista[#Doom.lista + 1] = {x = J.x + rnd(-170, 170), y = Cam.y - 20, vx = rnd(-35, 35), vy = 120 + rnd(0, 60), g = rnd() < 0.25}
+        end
+    end
+    for i = #Doom.lista, 1, -1 do
+        local m = Doom.lista[i]
+        m.vy = m.vy + 60 * dt
+        m.x = m.x + m.vx * dt; m.y = m.y + m.vy * dt
+        if m.y > Cam.y - 10 and (solido(m.x, m.y) or m.y > MH * TS) then
+            Doom.explota(m); table.remove(Doom.lista, i)
+        elseif m.y > Cam.y - 10 then
+            local dx, dy = (J.x + J.w / 2) - m.x, (J.y + J.h / 2) - m.y
+            if dx * dx + dy * dy < 7 * 7 then Doom.explota(m); table.remove(Doom.lista, i) end
+        end
+    end
+    -- unos bichos de mas
+    Doom.bichos = Doom.bichos - dt
+    if Doom.bichos <= 0 then Doom.bichos = 8; Ene.aparecer() end
+    -- sacudida suave
+    if rnd() < dt * 2 then Fx.temblor = max(Fx.temblor, 0.08) end
+    if Doom.t <= 0 then Doom.llamarRey() end
+end
+-- se acaba la cuenta: baja el REY DEL FIN como jefe final
+function Doom.llamarRey()
+    Doom.lista = {}
+    local cx, _, pie = J.celdas()
+    for _, d in ipairs({8, -8, 11, -11, 5, -6, 14, -14}) do
+        local x = cx + d
+        for y = pie - 12, pie + 2 do
+            local libre = x > 2 and x < MW - 5 and y > 4
+            for yy = y - 4, y do for xx = x, x + 3 do
+                local id = tile(xx, yy)
+                if libre and T[id] and T[id].solido then libre = false end
+            end end
+            if libre then
+                local e = Ene.nuevo("rey", x * TS + 1, (y - 4) * TS + 4)
+                e.tiro = 2.5
+                Doom.estado = "jefe"; Doom.t = 120; Doom.bajaT = 2.5
+                sonar("jefe"); Fx.temblor = 0.7
+                Fx.chispas(e.x + 13, e.y + 18, C.azul, 20, 90)
+                Fx.avisar("EL REY DEL FIN BAJO! VENCELO!", 3.5, C.rojo)
+                return
+            end
+        end
+    end
+    Doom.terminar(true)   -- no cupo: ganaste igual
+end
+
+-- engancharse al juego sin tocar lo de antes
+do
+    local aldeaUpdate = Aldea.update
+    function Aldea.update(dt)
+        aldeaUpdate(dt)
+        Doom.update(dt)
+    end
+    local danar = J.danar
+    function J.danar(n, desdeX)
+        danar(n, desdeX)
+        if Doom.estado and S.estado == "muerto" then Doom.terminar(false) end
+    end
+    local efectos = Dib.efectos
+    function Dib.efectos()
+        for _, m in ipairs(Doom.lista) do
+            local x, y = floor(m.x - Cam.x), floor(m.y - Cam.y)
+            local nx, ny = -m.vx * 0.03, -m.vy * 0.03
+            local q = m.g and 2 or 1
+            for k = 6, 1, -1 do
+                lg.setColor(1, 0.3 + k * 0.08, 0.1, 0.7 - k * 0.1)
+                local z = (7 - k) * q
+                lg.rectangle("fill", floor(x + nx * k * q) - z / 2, floor(y + ny * k * q) - z / 2, z, z)
+            end
+            lg.setColor(1, 0.55, 0.1); lg.rectangle("fill", x - 5 * q, y - 5 * q, 10 * q, 10 * q)
+            lg.setColor(0.35, 0.18, 0.12); lg.rectangle("fill", x - 4 * q, y - 4 * q, 8 * q, 8 * q)
+            lg.setColor(0.55, 0.3, 0.2); lg.rectangle("fill", x - 3 * q, y - 3 * q, 3 * q, 3 * q)
+            lg.setColor(1, 0.9, 0.4); lg.rectangle("fill", x - 2 * q, y - 4 * q, 3 * q, q)
+        end
+        efectos()
+    end
+    local hud = Dib.hud
+    function Dib.hud()
+        if Doom.estado then
+            lg.setColor(0.95, 0.08, 0.02, 0.22 + 0.1 * sin(tiempo * 6)); lg.rectangle("fill", 0, 0, W, H)
+        end
+        hud()
+        if Doom.estado then
+            if Doom.estado == "aviso" then Doom.pelicula(Doom.CINE - Doom.t) end
+            if Doom.bajaT > 0 then Doom.barras(min(1, Doom.bajaT * 2)); textoCentro("EL REY DEL FIN BAJA DEL CIELO...", H - 24, 1, C.rojo) end
+            if Doom.estado == "activo" and floor(tiempo * 3) % 2 == 0 then
+                local s = "!! DOOMSDAY !!"
+                local w = textoAncho(s, 2) + 10
+                lg.setColor(0.2, 0, 0, 0.75); lg.rectangle("fill", (W - w) / 2, 25, w, 16)
+                textoCentro(s, 27, 2, C.rojo)
+            end
+            local s = Doom.estado == "aviso" and ""  or (Doom.estado == "jefe" and "VENCE AL REY DEL FIN! (PEGALE CON LA ESPADA O MAGIA)" or ("AGUANTA: " .. max(0, math.ceil(Doom.t)) .. "   ESCONDETE BAJO UN TECHO"))
+            if s ~= "" then
+                local w = textoAncho(s) + 8
+                lg.setColor(0, 0, 0, 0.6); lg.rectangle("fill", (W - w) / 2, 43, w, 9)
+                textoCentro(s, 45, 1, C.amarillo)
+            end
+        elseif Doom.reyFin > 0 then
+            Doom.barras(min(1, Doom.reyFin))
+            lg.setColor(0, 0, 0, 0.6); lg.rectangle("fill", 0, 26, W, 44)
+            textoArcoiris("DERROTASTE AL", 30, 2, true)
+            textoArcoiris("REY DEL FIN!", 46, 2, true)
+            textoCentro("REYES VENCIDOS: " .. (S.reyes or 0) .. "   DOOMSDAY: " .. (S.dooms or 0), 62, 1, C.crema)
+            textoCentro("GANASTE LA CORONA DEL REY! (RAMI YA LA TRAE PUESTA)", H - 24, 1, C.amarillo)
+        elseif Doom.finT > 0 then
+            lg.setColor(0, 0, 0, 0.55); lg.rectangle("fill", 0, 26, W, 30)
+            textoArcoiris("SOBREVIVISTE AL DOOMSDAY", 30, 2, true)
+            textoCentro("DOOMSDAY SOBREVIVIDOS: " .. (S.dooms or 0), 46, 1, C.crema)
+        end
+    end
+    local fxUpdate = Fx.update
+    function Fx.update(dt)
+        fxUpdate(dt)
+        if Doom.finT > 0 then Doom.finT = Doom.finT - dt end
+        if Doom.reyFin > 0 then Doom.reyFin = Doom.reyFin - dt end
+    end
+    -- se guarda aparte: cuantos Doomsday sobreviviste y cuanto falta para el siguiente
+    local guardar = Partida.guardar
+    function Partida.guardar()
+        guardar()
+        if S then love.filesystem.write("doomsday.txt", (S.dooms or 0) .. ";" .. floor(Doom.espera) .. ";" .. (S.reyes or 0) .. ";" .. (S.corona and 1 or 0)) end
+    end
+    local function leer()
+        Doom.estado = nil; Doom.lista = {}; Doom.finT = 0; Doom.reyFin = 0; Doom.bajaT = 0
+        local d = love.filesystem.read("doomsday.txt") or ""
+        local a, b, c, co = d:match("^(%d+);(%-?%d+);?(%d*);?(%d*)")
+        S.corona = co == "1"
+        S.dooms = min(9999, tonumber(a) or 0)
+        S.reyes = min(9999, tonumber(c) or 0)
+        Doom.espera = max(60, min(3000, tonumber(b) or rnd(900, 1500)))
+    end
+    local cargar = Partida.cargar
+    function Partida.cargar()
+        local r = cargar()
+        if r and S then leer() end
+        return r
+    end
+    local nueva = Partida.nueva
+    function Partida.nueva()
+        nueva()
+        S.dooms = 0; S.reyes = 0; Doom.reyFin = 0; Doom.estado = nil; Doom.lista = {}; Doom.finT = 0
+        Doom.espera = rnd(900, 1500)
+    end
+end
+-- el dibujo del Rey del Fin (x, y = arriba a la izquierda; s = tamano del pixel)
+function Doom.reyDibujo(x, y, s, blanco, t)
+    local function r(c, a, b, w, h) if blanco then lg.setColor(1, 1, 1) else lg.setColor(c[1], c[2], c[3]) end; lg.rectangle("fill", x + a * s, y + b * s, w * s, h * s) end
+    local met, met2, mor, oro, ojo = {0.08, 0.11, 0.26}, {0.16, 0.24, 0.48}, {0.3, 0.52, 0.95}, {1, 0.8, 0.2}, {1, 0.15, 0.1}
+    local p = floor((t or tiempo) * 6) % 2
+    -- piernas
+    r(met, 5, 26, 6, 9 + p); r(met, 15, 26, 6, 10 - p); r(met2, 4, 34 + p, 8, 2); r(met2, 14, 35 - p, 8, 2)
+    -- brazos con punos
+    r(met2, -3, 13, 5, 11); r(met2, 24, 13, 5, 11); r(mor, -4, 23, 7, 5); r(mor, 23, 23, 7, 5)
+    -- cuerpo de metal con placas moradas y el nucleo rojo
+    r(met, 2, 12, 22, 15); r(mor, 3, 13, 20, 2); r(mor, 3, 24, 20, 2); r(met2, 4, 16, 4, 6); r(met2, 18, 16, 4, 6)
+    local br = 0.6 + 0.4 * sin(tiempo * 5)
+    if not blanco then lg.setColor(1, 0.2, 0.1, 0.35 * br); lg.rectangle("fill", x + 9 * s, y + 15 * s, 8 * s, 8 * s) end
+    r({1, 0.25 * br, 0.1}, 11, 17, 4, 4)
+    -- la cabeza
+    r(met2, 6, 3, 14, 10); r(met, 7, 11, 12, 2); r(met, 8, 9, 10, 1)
+    -- ojos rojos que brillan
+    if not blanco then lg.setColor(1, 0.1, 0.05, 0.4 * br); lg.rectangle("fill", x + 7 * s, y + 5 * s, 12 * s, 5 * s) end
+    r(ojo, 8, 6, 3, 2); r(ojo, 15, 6, 3, 2)
+    -- la corona dorada de picos
+    r(oro, 5, 1, 16, 3)
+    for i = 0, 4 do r(oro, 5 + i * 3.5, -2 - (i % 2) * 2, 2, 3 + (i % 2) * 2) end
+    r({0.9, 0.1, 0.2}, 12, 1.5, 2, 2)
+end
+do
+    local enemigos = Dib.enemigos
+    function Dib.enemigos()
+        enemigos()
+        for _, e in ipairs(Ene.lista) do
+            if e.tipo == "rey" then Doom.reyDibujo(floor(e.x - Cam.x) + 4, floor(e.y - Cam.y) + 3, 1.25, e.flash > 0, e.t) end
+        end
+    end
+    local premio = Ene.premioJefe
+    function Ene.premioJefe(e)
+        if e.tipo == "rey" then
+            sonar("gana")
+            Doom.terminar(true, true)
+            return true
+        end
+        return premio(e)
+    end
+end
+-- las barras negras de cine
+function Doom.barras(k)
+    local h = floor(22 * k)
+    lg.setColor(0, 0, 0, 1); lg.rectangle("fill", 0, 0, W, h); lg.rectangle("fill", 0, H - h, W, h)
+end
+-- (Maximo) la PELICULA del Doomsday: historia original en 3 escenas
+Doom._ESTRELLAS = {}
+for i = 1, 70 do Doom._ESTRELLAS[i] = {rnd(), rnd(), rnd()} end
+function Doom.pelicula(t)
+    lg.setColor(0, 0, 0.04, min(1, t * 3)); lg.rectangle("fill", 0, 0, W, H)
+    for _, e in ipairs(Doom._ESTRELLAS) do
+        lg.setColor(1, 1, 1, 0.3 + e[3] * 0.6); lg.rectangle("fill", floor(e[1] * W - t * 8 * e[3]) % W, floor(e[2] * H), 1, 1)
+    end
+    local cx, cy = floor(W / 2), floor(H / 2)
+    if t < 2.5 then
+        -- escena 1: el planeta de doomsita
+        local r = 30 + t * 6
+        lg.setColor(0.12, 0.2, 0.5); lg.circle("fill", cx, cy - 10, r)
+        lg.setColor(0.3, 0.6, 1, 0.7)
+        for i = 0, 5 do lg.rectangle("fill", floor(cx - r * 0.6 + i * r * 0.22), floor(cy - 10 - r * 0.3 + (i % 3) * r * 0.25), 4, 3) end
+        lg.setColor(0.4, 0.7, 1, 0.25); lg.circle("line", cx, cy - 10, r + 3)
+        textoCentro("MUY LEJOS, EN EL PLANETA DE DOOMSITA...", cy + r + 4, 1, C.cian, min(1, t * 2))
+    elseif t < 5 then
+        -- escena 2: despierta el Rey del Fin (se ven sus ojos rojos)
+        local k = t - 2.5
+        local y = floor(cy + 40 - k * 18)
+        Doom.reyDibujo(cx - 39, y - 54, 3, false)
+        lg.setColor(0, 0, 0.04, max(0, 0.85 - k * 0.35)); lg.rectangle("fill", cx - 60, y - 70, 120, 130)
+        lg.setColor(1, 0.1, 0.05, min(1, k)); lg.rectangle("fill", cx - 39 + 24, y - 54 + 18, 9, 6); lg.rectangle("fill", cx - 39 + 45, y - 54 + 18, 9, 6)
+        textoCentro("...DESPERTO EL REY DEL FIN", H - 40, 1, C.rojo, min(1, k * 2))
+    else
+        -- escena 3: HA LLEGADO EL DOOMSDAY
+        local k = t - 5
+        if k < 0.15 then lg.setColor(1, 0.3, 0.2, 0.8); lg.rectangle("fill", 0, 0, W, H) end
+        lg.setColor(0.8, 0.08, 0.03, 0.35 + 0.15 * sin(tiempo * 8)); lg.rectangle("fill", 0, 0, W, H)
+        Doom.reyDibujo(cx - 39, cy - 80 + floor(sin(tiempo * 3) * 2), 3, false)
+        textoCentro("HA LLEGADO EL", cy + 36, 2, C.crema)
+        textoCentro("DOOMSDAY", cy + 54, 3, C.rojo)
+    end
+    Doom.barras(1)
+end
+do
+    -- la CORONA DEL REY en la cabeza de Rami
+    local jugador = Dib.jugador
+    function Dib.jugador()
+        jugador()
+        if S.corona and not (J.inv > 0 and floor(J.inv * 12) % 2 == 0) then
+            local x, y = floor(J.x - Cam.x), floor(J.y - Cam.y)
+            lg.setColor(1, 0.8, 0.2); lg.rectangle("fill", x, y - 2, 7, 2)
+            lg.rectangle("fill", x, y - 4, 1, 2); lg.rectangle("fill", x + 3, y - 5, 1, 3); lg.rectangle("fill", x + 6, y - 4, 1, 2)
+            lg.setColor(0.3, 0.6, 1); lg.rectangle("fill", x + 3, y - 2, 1, 1)
+        end
+    end
+end
+-- el titulo: VERSION 5 DOOMSDAY
+do
+    local caja = Titulo.dibujarCaja
+    function Titulo.dibujarCaja()
+        caja()
+        local s = "VERSION 5: DOOMSDAY!"
+        local w = textoAncho(s) + 12
+        local y = 81 + floor(sin(tiempo * 3) * 2)
+        lg.setColor(0.75, 0.1, 0.06); lg.rectangle("fill", floor(W / 2 - w / 2), y, w, 12)
+        lg.setColor(0.3, 0.55, 1); lg.rectangle("line", floor(W / 2 - w / 2) + 0.5, y + 0.5, w - 1, 11)
+        textoCentro(s, y + 3, 1, C.amarillo)
+        textoCentro("EL REY DEL FIN, METEORITOS Y DOOMSITA", 170, 1, C.cian)
+    end
+end
+if rawget(_G, "MAXIMOT_PRUEBA") and MAXIMOT_PRUEBA.juego then MAXIMOT_PRUEBA.juego.Doom = Doom end

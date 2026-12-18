@@ -16,7 +16,7 @@ Ideas de Maximoto100 y su papá.
 | Maxitron | 3.0 | Plataformas; sobrecarga del sistema con virus gigante y Rey del Fin, robo-ladrón y estrella Maxi |
 | Nevabot | 3.0 | Bolas de nieve; gran ventisca con yeti robot y Rey del Fin, copo dorado, capa Doomsday y 7 skins |
 | Robofábrica Estelar | 3.0 | Tycoon de robots; lluvia de meteoritos con Rey del Fin, gato robot, cometa dorado y fiesta robot |
-| Raíz Profunda | 1.5 | Excava y construye alrededor de un árbol gigante; aldea con encargos, casas con albañiles, martillo, mapa del mundo, 4 jefes, mascotas y armas |
+| Raíz Profunda | 1.6 | Excava y construye alrededor de un árbol gigante; DOOMSDAY: meteoritos, el Rey del Fin (jefe final), Doomsita, aldea, albañiles, mascotas y armas |
 | Cubolandia Maximot | 1.4 | Islas de cubos entre nubes en 3D; controles libres, modo supervivencia con zombis, día y noche, cama, espadas y 16 islas |
 | Princesa Aurora | 0.9 | En desarrollo |
 
