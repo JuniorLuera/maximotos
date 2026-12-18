@@ -940,6 +940,17 @@ function P.update(dt)
     local d = nil
     for k, dd in pairs(DIRS) do if IN.act[k] then d = d or {k, dd} end end
     for k, dd in pairs(DIRS) do if IN.pres[k] then d = {k, dd} end end
+    -- 1RA PERSONA: arriba camina, izquierda/derecha voltean, abajo da la vuelta
+    if d and V3.activo() and V3.modo == 2 and d[1] ~= "arriba" then
+        if IN.pres[d[1]] then
+            if d[1] == "der" then P.dx, P.dy = -P.dy, P.dx
+            elseif d[1] == "izq" then P.dx, P.dy = P.dy, -P.dx
+            else P.dx, P.dy = -P.dx, -P.dy end
+            V3.teclaDir = {}
+            V3.mirar(math.atan2(P.dy, P.dx))
+        end
+        d = nil
+    end
     if d then
         local wx, wy = V3.dir(d[1], d[2][1], d[2][2])
         if IN.pres[d[1]] and (wx ~= P.dx or wy ~= P.dy) then
@@ -1046,7 +1057,7 @@ function Menu.entregar()
         Mundo.meterIsla(m.isla, S.semilla)
         local is = ISLAS[m.isla]
         Cam.foco = {x = is.cx, y = is.cy, t = 3}
-        if V3 and V3.activo() then V3.yaw = math.atan2(is.cy - P.y, is.cx - P.x); V3.libre = 3; V3.pitch = 0.55 end
+        if V3 and V3.activo() then V3.mirar(math.atan2(is.cy - P.y, is.cx - P.x)); V3.pitch = 0.55 end
         Fx.avisar("APARECIO LA " .. is.n .. "! HAZ UN PUENTE (A)", 5, C.verde)
         sonar("isla")
     elseif m.corona then
@@ -1344,7 +1355,7 @@ function Titulo.update(dt)
         Mundo.armar()
         local px, py = P.pantalla()
         Cam.x, Cam.y = px - W / 2, py - H / 2
-        V3.yaw = math.atan2(P.dy, P.dx); V3.dist = nil
+        V3.yaw = math.atan2(P.dy, P.dx); V3.mirar(V3.yaw); V3.dist = nil
     end
 end
 
@@ -1746,18 +1757,27 @@ function V3.posJugador()
     return x + 0.5, z, y + 0.5
 end
 local function angulo(a) return (a + math.pi) % (2 * math.pi) - math.pi end
+-- (Maximo: "cuando te mueves esta confuso") la camara YA NO se gira sola cuando volteas.
+-- Siempre queda derechita (de frente a un lado del mundo) y solo la giras tu: L1/R1 o el joystick derecho.
+-- Asi ARRIBA siempre es "hacia el fondo de la pantalla" e IZQUIERDA/DERECHA son los lados de la pantalla.
+local CUARTO = math.pi / 2
+function V3.derecha(a) return floor(a / CUARTO + 0.5) * CUARTO end
+function V3.mirar(a) V3.yawObj = V3.derecha(a) end
 function V3.update(dt)
     if not V3.activo() then return end
-    -- joystick derecho: mueve la camara
-    if abs(IN.rx or 0) > 0.25 then V3.yaw = V3.yaw + IN.rx * dt * 2.6; V3.libre = 1.5 end
+    V3.yawObj = V3.yawObj or V3.derecha(V3.yaw)
+    -- joystick derecho: mueve la camara libre; al soltarlo se acomoda derechita
+    if abs(IN.rx or 0) > 0.25 then V3.yaw = V3.yaw + IN.rx * dt * 2.6; V3.libre = 0.6; V3.yawObj = nil end
     if abs(IN.ry or 0) > 0.25 then V3.pitch = max(-0.9, min(1.2, V3.pitch + IN.ry * dt * 1.8)) end
     V3.libre = max(0, V3.libre - dt)
-    -- la camara se va sola detras de Maximot
-    local quiere = math.atan2(P.dy, P.dx)
-    local k = (V3.modo == 2) and min(1, dt * 12) or min(1, dt * 3.2)
-    local dif = angulo(quiere - V3.yaw)
-    -- (no se da la vuelta si caminas hacia la camara)
-    if V3.modo == 2 or (V3.libre <= 0 and abs(dif) < 2.2) then V3.yaw = V3.yaw + dif * k end
+    if not V3.yawObj then
+        if V3.libre <= 0 then V3.yawObj = V3.derecha(V3.yaw) end
+    else
+        -- en 1ra persona la camara son los ojos de Maximot
+        if V3.modo == 2 then V3.yawObj = V3.derecha(math.atan2(P.dy, P.dx)) end
+        local dif = angulo(V3.yawObj - V3.yaw)
+        V3.yaw = V3.yaw + dif * min(1, dt * ((V3.modo == 2) and 12 or 8))
+    end
     if V3.modo == 2 and V3.pitch > 0.9 then V3.pitch = 0.9 end
 end
 -- una flecha de la cruceta: hacia donde es en el mundo, segun para donde mira la camara.
@@ -1765,7 +1785,8 @@ end
 function V3.dir(k, du, dv)
     if not V3.activo() then return dirMundo(du, dv) end
     if IN.pres[k] or not V3.teclaDir[k] then
-        local fx, fy = cos(V3.yaw), sin(V3.yaw)
+        local a = V3.yawObj or V3.yaw
+        local fx, fy = cos(a), sin(a)
         local ax, ay
         if abs(fx) >= abs(fy) then ax, ay = (fx > 0 and 1 or -1), 0 else ax, ay = 0, (fy > 0 and 1 or -1) end
         local rx, ry = -ay, ax     -- a la derecha de la camara
@@ -1776,7 +1797,7 @@ function V3.dir(k, du, dv)
     end
     return V3.teclaDir[k][1], V3.teclaDir[k][2]
 end
-function V3.girar(d) V3.yaw = V3.yaw + d * math.pi / 2; V3.libre = 3 end
+function V3.girar(d) V3.yawObj = V3.derecha((V3.yawObj or V3.yaw) + d * CUARTO); V3.teclaDir = {} end
 
 -- ---------- Maximot en 3D: cajitas ----------
 local caja3 = {}
@@ -1958,7 +1979,7 @@ function V3.cambiar()
     V3.libre = 0
     V3.teclaDir = {}
     if V3.modo == 2 then V3.pitch = 0.15 elseif V3.modo == 1 then V3.pitch = 0.42 end
-    V3.yaw = math.atan2(P.dy, P.dx)
+    V3.yaw = math.atan2(P.dy, P.dx); V3.mirar(V3.yaw)
     Mundo.sucio = true
     sonar("gira")
 end
