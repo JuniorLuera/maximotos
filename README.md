@@ -16,8 +16,8 @@ Ideas de Maximoto100 y su papá.
 | Maxitron | 3.1 | Plataformas; sobrecarga del sistema con virus gigante y Rey del Fin, robo-ladrón y estrella Maxi; Logros (Puntos Maximot), texturas nuevas y música del Doomsday. |
 | Nevabot | 3.1 | Bolas de nieve; gran ventisca con yeti robot y Rey del Fin, copo dorado, capa Doomsday y 7 skins; Logros (Puntos Maximot), texturas nuevas y música del Doomsday. |
 | Robofábrica Estelar | 3.1 | Tycoon de robots; lluvia de meteoritos con Rey del Fin, gato robot, cometa dorado y fiesta robot; Logros (Puntos Maximot), texturas nuevas y música del Doomsday. |
-| Raíz Profunda | 1.6 | Excava y construye alrededor de un árbol gigante; DOOMSDAY: meteoritos, el Rey del Fin (jefe final), Doomsita, aldea, albañiles, mascotas y armas |
-| Cubolandia Maximot | 1.6 | Islas de cubos entre nubes en 3D; SUPER BLOQUES: texturas nuevas, grietas y pedacitos, 25 islas, 40 bloques, menu nuevo; DOOMSDAY con el Rey del Fin |
+| Raíz Profunda | 1.7 | Excava y construye alrededor de un árbol gigante; DOOMSDAY: meteoritos, el Rey del Fin (jefe final), Doomsita, aldea, albañiles, mascotas y armas, musica nueva del DOOMSDAY y menu nuevo |
+| Cubolandia Maximot | 1.7 | Islas de cubos entre nubes en 3D; SUPER BLOQUES: texturas nuevas, grietas y pedacitos, 25 islas, 40 bloques, menu nuevo; PICOS Y HACHAS; DOOMSDAY con el Rey del Fin y musica nueva |
 | Liga de Héroes | 1.1 | Equipo de héroes originales contra robots; logros y texturas |
 | Escuadrón Mutante | 1.1 | Escuadrón con poderes originales; logros, texturas y arreglo al entrar a zona |
 | Ninjas del Tiempo | 1.1 | Ninjas con nunchacos de madera que viajan en el tiempo; logros y texturas |

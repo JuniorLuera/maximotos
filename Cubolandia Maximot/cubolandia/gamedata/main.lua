@@ -1112,7 +1112,7 @@ function P.update(dt)
                 P.quitar = {x = tx, y = ty, z = tz, p = 0, s = 0}
             end
             local q = P.quitar
-            q.p = q.p + dt / B[id].dur
+            q.p = q.p + dt / B[id].dur * (Herr and Herr.vel(id) or 1)   -- (picos y hachas) mas rapido, o 0 si no se puede con la mano
             q.s = q.s - dt
             if q.s <= 0 then q.s = 0.15; sonar("pica") end
             if q.p >= 1 then P.romper(tx, ty, tz) end
@@ -2389,7 +2389,7 @@ function P.update(dt)
                 P.quitar = {x = tx, y = ty, z = tz, p = 0, s = 0}
             end
             local q = P.quitar
-            q.p = q.p + dt / B[id].dur
+            q.p = q.p + dt / B[id].dur * (Herr and Herr.vel(id) or 1)   -- (picos y hachas)
             q.s = q.s - dt
             if q.s <= 0 then q.s = 0.15; sonar("pica") end
             if q.p >= 1 then P.romper(tx, ty, tz) end
@@ -3052,7 +3052,7 @@ function Dib.menuCaja()
         if i == Armas.sel then lg.setColor(0.3, 0.45, 0.8, 0.6); lg.rectangle("fill", 20, y - 3, W - 40, 24) end
         Armas.icono(a, 28, y + 1)
         local tiene = Armas.tiene(a)
-        local extra = a.espada and ("  GOLPE " .. Armas.DANO[a.espada]) or ("  CUIDA " .. a.arm * 15 .. "%")
+        local extra = a.extra or a.espada and ("  GOLPE " .. Armas.DANO[a.espada]) or ("  CUIDA " .. a.arm * 15 .. "%")
         texto(a.n .. extra, 48, y + 2, 1, tiene and C.gris or (Armas.puede(a) and C.verde or C.crema))
         if tiene then texto("YA LA TIENES", 48, y + 11, 1, C.gris)
         else
@@ -4407,7 +4407,7 @@ do
                 lg.rectangle("fill", (i * 97) % W, (i * 53 + floor(tiempo * 40 * (1 + i % 3))) % H, 1 + i % 2, 1 + i % 2)
             end
         end
-        if V3.modo == 2 and S and S.estado == "juego" and Inv.hay(S.sel) > 0 then
+        if V3.modo == 2 and S and S.estado == "juego" and Inv.hay(S.sel) > 0 and not (Herr and Herr.enMano()) then
             local golpe = P.quitar and sin(tiempo * 22) * 6 or 0
             local camina = (P.anda or P.mov > 0) and sin(tiempo * 10) * 2 or 0
             lg.setColor(1, 1, 1, 1)
@@ -4952,7 +4952,7 @@ function Titulo.dibujarCaja()
     textoCentro(MENU3.barra, 198, 1, C.amarillo)
     MENU3.ayuda(Titulo.confirmar > 0 and MENU3.AY_BORRAR or (Titulo.hay and MENU3.AY_HAY or MENU3.AY_MODO), 211)
     lg.setColor(0, 0, 0, 0.35); lg.rectangle("fill", 0, 223, W, 17)
-    textoCentro("TEXTURAS NUEVAS, 14 BLOQUES, 9 ISLAS Y EL DOOMSDAY", 225, 1, C.cian)
+    textoCentro(MENU3.TXT_ABAJO or "TEXTURAS NUEVAS, 14 BLOQUES, 9 ISLAS Y EL DOOMSDAY", 225, 1, C.cian)
     textoCentro("UN JUEGO DE MAXIMOTO100", 233, 1, C.crema)
 end
 
@@ -4967,4 +4967,332 @@ function MENU3.pausaModo()
     texto(s, x + 14, y + 4, 1, m.borde)
     if S.superv then Superv.corazon(x + w - 11, y + 4, true)
     else lg.setColor(0.3, 0.7, 0.32); lg.rectangle("fill", x + w - 11, y + 3, 7, 5); lg.setColor(0.5, 0.33, 0.18); lg.rectangle("fill", x + w - 8, y + 8, 2, 3) end
+end
+
+-- =====================================================================
+-- (idea de Maximo) MUSICA NUEVA DEL DOOMSDAY
+--   Cuando llega el Doomsday la musica de siempre se apaga despacito y entra
+--   una cancion epica (rapida, con tambores). Si baja el REY DEL FIN suena
+--   otra mas fuerte, la del jefe. Al terminar regresa la musica de siempre.
+--   Las dos canciones son originales y se arman aqui mismo con ondas:
+--   se van armando poquito a poco en cada cuadro para no trabar el juego.
+-- =====================================================================
+DMus = {listas = false, base = nil, vol = 0, pistas = {}, SR = 22050, VOL = 0.8, POR_CUADRO = 2000}
+-- notas MIDI; 0 = silencio, -1 = la nota de antes sigue sonando
+DMus.MEL_DOOM = {
+    74, 0, 74, 72, 70, 0, 69, 0,     70, 70, 69, 67, 69, -1, -1, 0,
+    74, 0, 74, 77, 76, 0, 74, 73,    74, -1, -1, -1, 0, 0, 69, 0,
+    77, 0, 77, 76, 74, 0, 72, 0,     70, 0, 72, 74, 73, -1, 69, 0,
+    74, 76, 77, 79, 81, -1, 79, 77,  76, -1, 73, -1, 74, -1, 0, 0,
+}
+DMus.BAJO_DOOM = {38, 34, 38, 33, 41, 31, 38, 33}
+DMus.MEL_JEFE = {
+    62, 0, 62, 65, 64, 0, 62, 0,     69, 0, 68, 0, 67, 0, 66, 65,
+    62, 0, 62, 65, 64, 0, 62, 0,     70, -1, 69, -1, 68, -1, 67, -1,
+    74, 0, 74, 77, 76, 0, 74, 0,     81, 0, 80, 0, 79, 0, 78, 77,
+    74, 77, 81, 77, 74, 77, 81, 77,  82, -1, 81, -1, 80, -1, 74, 0,
+}
+DMus.BAJO_JEFE = {38, 38, 38, 34, 38, 38, 38, 34}
+
+function DMus.hz(m) return 440 * 2 ^ ((m - 69) / 12) end
+function DMus.nueva(nombre, bpm, mel, bajos, fuerte)
+    local paso = 60 / bpm / 2
+    local n = floor(#mel * paso * DMus.SR)
+    -- se calcula una vez cual nota suena en cada paso y desde cuando
+    local nota, ini = {}, {}
+    local ult, desde = 0, 0
+    for k = 1, #mel do
+        local m = mel[k]
+        if m ~= -1 then ult = m; desde = k - 1 end
+        nota[k] = ult; ini[k] = desde
+    end
+    local p = {nombre = nombre, paso = paso, n = n, i = 0, sd = love.sound.newSoundData(n, DMus.SR, 16, 1),
+        nota = nota, ini = ini, bajos = bajos, fuerte = fuerte, largo = #mel}
+    DMus.pistas[#DMus.pistas + 1] = p
+    return p
+end
+function DMus.muestra(p, t)
+    local paso = p.paso
+    local k = floor(t / paso)
+    if k >= p.largo then k = p.largo - 1 end
+    local tt = t - k * paso
+    local v = 0
+    -- la melodia: onda de pulso + una voz mas grave para que suene gorda
+    local m = p.nota[k + 1]
+    if m > 0 then
+        local f = DMus.hz(m)
+        local dt = t - p.ini[k + 1] * paso
+        local env = max(0.35, 1 - dt / (paso * 3))
+        if dt < 0.01 then env = env * dt / 0.01 end
+        local ph = (t * f) % 1
+        v = v + ((ph < 0.3) and 1 or -1) * 0.055 * env
+        local ph2 = (t * f * 0.5) % 1
+        v = v + (abs(ph2 * 4 - 2) - 1) * 0.035 * env
+    end
+    -- el bajo: diente de sierra que salta de octava
+    local r = p.bajos[floor(k / 8) % #p.bajos + 1]
+    if k % 4 == 2 then r = r + 12 end
+    local tb = p.fuerte and (tt % (paso / 2)) or tt
+    local fb = DMus.hz(r)
+    v = v + (((t * fb) % 1) * 2 - 1) * 0.05 * max(0, 1 - tb / paso * 0.9)
+    -- tambores: bombo en cada tiempo, tarola en el 2 y el 4, platillito siempre
+    if k % 2 == 0 and tt < 0.13 then
+        v = v + sin(2 * math.pi * (150 * tt - 380 * tt * tt)) * (1 - tt / 0.13) * 0.13
+    end
+    if p.fuerte and k % 8 == 7 and tt < 0.1 then
+        v = v + sin(2 * math.pi * (140 * tt - 350 * tt * tt)) * (1 - tt / 0.1) * 0.1
+    end
+    if k % 4 == 2 and tt < 0.11 then v = v + ruido() * (1 - tt / 0.11) * 0.065 end
+    if tt < 0.025 then v = v + ruido() * (1 - tt / 0.025) * 0.022 end
+    -- al empezar la cancion: un golpe de aviso
+    if k == 0 and tt < 0.3 then v = v + ruido() * (1 - tt / 0.3) * 0.04 end
+    return max(-1, min(1, v))
+end
+-- arma un pedacito de las canciones (las que falten)
+function DMus.armar(cuantos)
+    for _, p in ipairs(DMus.pistas) do
+        if not p.src then
+            local hasta = min(p.n - 1, p.i + cuantos - 1)
+            local sd, sr = p.sd, DMus.SR
+            for i = p.i, hasta do sd:setSample(i, DMus.muestra(p, i / sr)) end
+            p.i = hasta + 1
+            if p.i >= p.n then
+                p.src = love.audio.newSource(p.sd, "static")
+                p.src:setLooping(true); p.src:setVolume(0); p.vol = 0
+            end
+            return
+        end
+    end
+    DMus.listas = true
+end
+DMus.doom = DMus.nueva("doom", 150, DMus.MEL_DOOM, DMus.BAJO_DOOM, false)
+DMus.jefe = DMus.nueva("jefe", 172, DMus.MEL_JEFE, DMus.BAJO_JEFE, true)
+
+-- cual cancion toca ahora
+function DMus.quiere()
+    if not Doom or not Doom.estado then return nil end
+    if Doom.estado == "jefe" then return DMus.jefe end
+    return DMus.doom
+end
+function DMus.update(dt)
+    if not DMus.listas then
+        -- si ya empezo el Doomsday, se arma mas rapido (sin congelar); mientras, sigue la musica normal
+        DMus.armar(DMus.quiere() and 12000 or DMus.POR_CUADRO)
+    end
+    local q = DMus.quiere()
+    if q and not q.src then q = nil end
+    local m = Son.musica
+    if m and not DMus.base then DMus.base = m:getVolume() end
+    -- la musica de siempre baja cuando hay Doomsday y sube al terminar
+    if m and DMus.base then
+        local obj = q and 0 or DMus.base
+        local vm = m:getVolume()
+        if vm ~= obj then
+            local d = dt * (q and 1.5 or 0.5)
+            vm = (vm < obj) and min(obj, vm + d) or max(obj, vm - d)
+            m:setVolume(vm)
+        end
+    end
+    for _, p in ipairs(DMus.pistas) do
+        if p.src then
+            local obj = (p == q) and DMus.VOL or 0
+            if p.vol ~= obj then
+                local d = dt * ((p == q) and 1.2 or 0.8)
+                p.vol = (p.vol < obj) and min(obj, p.vol + d) or max(obj, p.vol - d)
+                p.src:setVolume(p.vol)
+            end
+            if p.vol > 0 and not p.src:isPlaying() then p.src:play() end
+            if p.vol <= 0 and p.src:isPlaying() then p.src:stop() end
+        end
+    end
+end
+DMus._update = love.update
+function love.update(dt)
+    DMus._update(dt)
+    DMus.update(min(dt, 0.1))
+end
+
+-- =====================================================================
+-- (ideas de Maximo) PICOS Y HACHAS
+--   * START > ARMAS: 6 PICOS y 6 HACHAS (madera, piedra, cristal, oro, arcoiris y doomsita).
+--   * El PICO rompe mas rapido piedras, minerales y vidrio; el HACHA, madera.
+--   * ALGUNOS bloques no se rompen con la mano: necesitan pico o hacha (y a veces uno bueno).
+--     La piedra, la tierra y el tronco normal SI se rompen con la mano, para poder empezar.
+--   * Cuando rompes, el pico o el hacha aparece en tu mano y se mueve.
+-- =====================================================================
+Herr = {avisoT = 0, golpe = 0}
+Herr.NOMBRE = {"MADERA", "PIEDRA", "CRISTAL", "ORO", "ARCOIRIS", "DOOMSITA"}
+Herr.COL = {{0.78, 0.58, 0.32}, {0.66, 0.68, 0.74}, {0.45, 0.95, 1}, {1, 0.82, 0.25}, {1, 0.4, 0.8}, {0.3, 0.55, 1}}
+-- que herramienta sirve para cada bloque (los demas: la mano sirve igual)
+Herr.USA = {}
+for _, id in ipairs({3, 7, 8, 10, 11, 17, 20, 21, 25, 29, 30, 37, 39, 40}) do Herr.USA[id] = "pico" end
+for _, id in ipairs({4, 9, 12, 23, 24, 26, 27, 32}) do Herr.USA[id] = "hacha" end
+-- los que NO se rompen con la mano: {herramienta, nivel minimo}
+Herr.PIDE = {
+    [7] = {"pico", 1}, [10] = {"pico", 1}, [20] = {"pico", 1}, [29] = {"pico", 1}, [39] = {"pico", 1},
+    [8] = {"pico", 2}, [21] = {"pico", 2}, [30] = {"pico", 2},
+    [25] = {"pico", 3},
+    [27] = {"hacha", 1}, [26] = {"hacha", 2},
+}
+-- que tan rapido rompe (0 = no se puede)
+function Herr.vel(id)
+    local p = Herr.PIDE[id]
+    if p and (S[p[1]] or 0) < p[2] then
+        if Herr.avisoT <= 0 then
+            Herr.avisoT = 2.2
+            local tiene = (S[p[1]] or 0) > 0
+            Fx.avisar(B[id].n .. ": NECESITAS " .. (tiene and "UN MEJOR " or "UN ") .. (p[1] == "pico" and "PICO" or "HACHA")
+                .. (p[2] > 1 and (" DE " .. Herr.NOMBRE[p[2]] .. " O MEJOR") or ""), 2.2, C.rojo)
+            sonar("error")
+        end
+        return 0
+    end
+    local h = Herr.USA[id]
+    local n = h and (S[h] or 0) or 0
+    return 1 + 0.55 * n
+end
+-- la herramienta que tienes en la mano ahora (cuando rompes)
+function Herr.enMano()
+    local q = P.quitar
+    if not q then return nil end
+    local id = vox(q.x, q.y, q.z)
+    local h = Herr.USA[id]
+    if h and (S[h] or 0) > 0 then return h, S[h] end
+end
+
+-- ---------- en la mesa de ARMAS ----------
+do
+    local pos = 1
+    for i, a in ipairs(Armas.L) do if a.espada then pos = i + 1 end end
+    local L = {}
+    local mat = {9, 3, 7, 8, 22, 25}
+    for nv = 1, 6 do
+        local m = mat[nv]
+        local otro = (nv <= 2) and 4 or 9
+        L[#L + 1] = {n = "PICO DE " .. Herr.NOMBRE[nv], herr = "pico", nivel = nv, pide = {{m, 3 + nv}, {otro, 2}}, col = Herr.COL[nv],
+            arcoiris = (nv == 5), extra = "  RAPIDO x" .. string.format("%.1f", 1 + 0.55 * nv)}
+    end
+    for nv = 1, 6 do
+        local m = mat[nv]
+        local otro = (nv <= 2) and 4 or 9
+        L[#L + 1] = {n = "HACHA DE " .. Herr.NOMBRE[nv], herr = "hacha", nivel = nv, pide = {{m, 2 + nv}, {otro, 2}}, col = Herr.COL[nv],
+            arcoiris = (nv == 5), extra = "  RAPIDO x" .. string.format("%.1f", 1 + 0.55 * nv)}
+    end
+    -- "PICO DE ARCOIRIS" se llama mejor "PICO ARCOIRIS"
+    for _, a in ipairs(L) do a.n = a.n:gsub(" DE ARCOIRIS", " ARCOIRIS"):gsub(" DE DOOMSITA", " DOOMSITA") end
+    for k = #L, 1, -1 do table.insert(Armas.L, pos, L[k]) end
+end
+Herr._tiene, Herr._hacer, Herr._icono = Armas.tiene, Armas.hacer, Armas.icono
+function Armas.tiene(a)
+    if a.herr then return (S[a.herr] or 0) >= a.nivel end
+    return Herr._tiene(a)
+end
+function Armas.hacer(a)
+    if not a.herr then return Herr._hacer(a) end
+    if Armas.tiene(a) then Fx.avisar("YA TIENES ESA (O UNA MEJOR)", 1.5, C.gris); sonar("error"); return end
+    if not Armas.puede(a) then Fx.avisar("TE FALTAN MATERIALES", 1.5, C.rojo); sonar("error"); return end
+    for _, p in ipairs(a.pide) do Inv.quitar(p[1], p[2]) end
+    S[a.herr] = a.nivel
+    sonar("fabrica")
+    Fx.avisar("HICISTE: " .. a.n .. "!", 2.5, C.verde)
+end
+function Armas.icono(a, x, y)
+    if not a.herr then return Herr._icono(a, x, y) end
+    local c = a.arcoiris and ARCOIRIS[floor(tiempo * 6) % #ARCOIRIS + 1] or a.col
+    lg.setColor(0.45, 0.28, 0.13); lg.rectangle("fill", x + 6, y + 3, 2, 12)
+    color(c)
+    if a.herr == "pico" then
+        lg.rectangle("fill", x + 1, y + 2, 12, 2); lg.rectangle("fill", x, y + 4, 2, 2); lg.rectangle("fill", x + 12, y + 4, 2, 2)
+    else
+        lg.rectangle("fill", x + 8, y + 1, 5, 7); lg.rectangle("fill", x + 12, y + 2, 2, 5)
+    end
+    lg.setColor(1, 1, 1, 0.5); lg.rectangle("fill", x + 2, y + 2, 4, 1)
+end
+
+-- ---------- en la mano ----------
+Herr._d3 = Armas.dibujar3d
+function Armas.dibujar3d()
+    local h, nv = Herr.enMano()
+    if not (h and S and V3.modo == 1 and P.fx) then return Herr._d3() end
+    asegurar(200)
+    local px, py, pz = V3.posJugador()
+    local rot = P.ang or 0
+    local giro = -abs(sin(tiempo * 9)) * 1.4
+    local c = (nv == 5) and ARCOIRIS[floor(tiempo * 6) % #ARCOIRIS + 1] or Herr.COL[nv]
+    local n = 0
+    n = cubo(n, 0.1, 1.02, 0.36, 0.06, 0.62, 0.06, {0.45, 0.28, 0.13}, rot, px, py, pz, giro)
+    if h == "pico" then
+        n = cubo(n, 0.1, 1.32, 0.36, 0.46, 0.08, 0.08, c, rot, px, py, pz, giro)
+        n = cubo(n, -0.12, 1.27, 0.36, 0.06, 0.08, 0.06, c, rot, px, py, pz, giro)
+        n = cubo(n, 0.32, 1.27, 0.36, 0.06, 0.08, 0.06, c, rot, px, py, pz, giro)
+    else
+        n = cubo(n, 0.2, 1.24, 0.36, 0.18, 0.2, 0.06, c, rot, px, py, pz, giro)
+        n = cubo(n, 0.3, 1.24, 0.36, 0.05, 0.26, 0.06, c, rot, px, py, pz, giro)
+    end
+    Herr.m = hacerMesh(Herr.m, n)
+    if Herr.m then lg.draw(Herr.m) end
+end
+Herr._hud = Dib.hud
+function Dib.hud()
+    local h, nv = nil, nil
+    if V3.activo() and V3.modo == 2 then h, nv = Herr.enMano() end
+    if not h then return Herr._hud() end
+    local e = S.espada; S.espada = 0
+    Herr._hud()
+    S.espada = e
+    local c = (nv == 5) and ARCOIRIS[floor(tiempo * 6) % #ARCOIRIS + 1] or Herr.COL[nv]
+    lg.push(); lg.translate(W - 64, H - 14); lg.rotate(0.35 - abs(sin(tiempo * 9)) * 0.75)
+    lg.setColor(0.45, 0.28, 0.13); lg.rectangle("fill", -4, -72, 8, 78)
+    color(c)
+    if h == "pico" then
+        lg.rectangle("fill", -34, -84, 68, 11); lg.rectangle("fill", -40, -76, 10, 10); lg.rectangle("fill", 30, -76, 10, 10)
+        lg.setColor(1, 1, 1, 0.45); lg.rectangle("fill", -30, -82, 50, 3)
+    else
+        lg.rectangle("fill", 3, -80, 26, 30); lg.rectangle("fill", 24, -84, 8, 38)
+        lg.setColor(1, 1, 1, 0.45); lg.rectangle("fill", 26, -82, 3, 32)
+    end
+    lg.pop()
+end
+Herr._fx = Fx.update
+function Fx.update(dt)
+    Herr._fx(dt)
+    Herr.avisoT = max(0, Herr.avisoT - dt)
+end
+
+-- ---------- guardar ----------
+Herr._guardar, Herr._cargar, Herr._nueva = Partida.guardar, Partida.cargar, Partida.nueva
+function Partida.guardar()
+    Herr._guardar()
+    if S then love.filesystem.write("herramientas.txt", (S.pico or 0) .. ";" .. (S.hacha or 0)) end
+end
+function Partida.cargar()
+    local ok = Herr._cargar()
+    if not ok then return ok end
+    local t = love.filesystem.read("herramientas.txt") or ""
+    local a, b = t:match("^(%d+);(%d+)")
+    S.pico = max(0, min(6, tonumber(a) or 0)); S.hacha = max(0, min(6, tonumber(b) or 0))
+    if not a then Herr.nuevo = 4 end
+    return ok
+end
+function Partida.nueva()
+    Herr._nueva()
+    S.pico = 0; S.hacha = 0
+    Herr.nuevo = 4
+end
+-- un aviso al empezar: que hay picos y hachas
+Herr._pUpd = P.update
+function P.update(dt)
+    if Herr.nuevo then
+        Herr.nuevo = Herr.nuevo - dt
+        if Herr.nuevo <= 0 then
+            Herr.nuevo = nil
+            Fx.avisar("NUEVO: PICOS Y HACHAS EN START > ARMAS!", 4, C.amarillo)
+        end
+    end
+    Herr._pUpd(dt)
+end
+-- el titulo dice que hay actualizacion nueva
+if MENU3 then
+    MENU3.TXT_ACT = "ACTUALIZACION 5: PICOS Y HACHAS!"
+    MENU3.TXT_ABAJO = "PICOS, HACHAS, MUSICA DEL DOOMSDAY Y SUPER BLOQUES"
 end
