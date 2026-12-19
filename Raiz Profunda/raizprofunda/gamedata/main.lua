@@ -3490,6 +3490,7 @@ end
 
 function Dib.pausa() lg.setColor(0, 0, 0, 0.5); lg.rectangle("fill", 0, 0, W, H); caja(Dib.pausaCaja) end
 function Dib.pausaCaja()
+    if MENU3 and MENU3.pausaCaja then MENU3.pausaCaja(); return end   -- (menu) la pausa nueva, con paneles (al final)
     Dib.panel(30, 30, W - 60, H - 60)
     textoArcoiris("PAUSA", 40, 3)
     local l = {
@@ -3523,6 +3524,7 @@ function Titulo.dibujar()
     lg.setColor(0.35, 0.7, 0.3); lg.rectangle("fill", 0, oy + 168, W, 4)
     caja(Titulo.dibujarCaja)
 end
+-- (antes) este es el titulo de antes; el nuevo esta al final (busca MENU3)
 function Titulo.dibujarCaja()
     lg.setColor(0.62, 0.5, 0.32)
     for i = 0, 5 do
@@ -4140,3 +4142,343 @@ do
     end
 end
 if rawget(_G, "MAXIMOT_PRUEBA") and MAXIMOT_PRUEBA.juego then MAXIMOT_PRUEBA.juego.Doom = Doom end
+
+-- =====================================================================
+-- (menu) (pedido de Maximo) EL TITULO NUEVO, como el de Excavabot:
+--   sol que late, nube que pasa, el arbol gigante con hojas que caen, Rami caminando,
+--   una babosa y una polilla, luzitas en las raices; logo que sube y baja,
+--   opciones en paneles con flechas, barra de progreso y ayuda de botones.
+--   Nada se crea en cada cuadro: los textos se arman una vez y las tablas son fijas.
+-- =====================================================================
+MENU3 = MENU3 or {}
+MENU3.tituloViejo = Titulo.dibujarCaja   -- (antes) el titulo de antes (ya no se usa)
+MENU3.TXT_SUB = "RAMI Y EL ARBOL GIGANTE"
+MENU3.TXT_ACT = "VERSION 5: DOOMSDAY!"
+MENU3.TXT_DOOM = "EL REY DEL FIN, METEORITOS Y DOOMSITA"
+MENU3.AY_HAY = {{"A", "CONTINUAR"}, {"Y", "MUNDO NUEVO"}}
+MENU3.AY_NUEVO = {{"A", "EMPEZAR"}}
+MENU3.AY_BORRAR = {{"Y", "BORRAR Y EMPEZAR"}, {"A", "CONTINUAR"}}
+MENU3.HOJAS = {{0.18, 0.5, 0.22, 160, 70, 52}, {0.18, 0.5, 0.22, 118, 88, 30}, {0.18, 0.5, 0.22, 202, 86, 32}, {0.18, 0.5, 0.22, 140, 50, 30}, {0.18, 0.5, 0.22, 182, 52, 30}}
+MENU3.LUZ = {{40, 200}, {270, 215}, {90, 225}, {230, 195}, {20, 182}, {300, 190}, {122, 205}, {204, 228}}
+MENU3.SEL = {0.32, 0.22, 0.1}
+MENU3.OSC = {0.09, 0.07, 0.05}
+MENU3.CAFE = {0.55, 0.36, 0.2}
+MENU3.AYUDA_PAUSA = {
+    "CRUCETA O JOYSTICK IZQUIERDO: CAMINAR",
+    "JOYSTICK DERECHO: APUNTAR   R2: ROMPER   L2: PONER",
+    "A: SALTAR    B: PICAR AL FRENTE (+ARRIBA/ABAJO)",
+    "L1/R1: ELEGIR BLOQUE    X: FABRICAR",
+    "Y: TOMAR JUGO DE BAYAS (+3 VIDA)",
+    "SELECT: MENU RAPIDO (GUARDAR, SALIR)",
+    "SE GUARDA SOLO CADA 30 SEGUNDOS",
+}
+MENU3.FILA = {[true] = "MARTILLO 3 EN FILA: SI", [false] = "MARTILLO 3 EN FILA: NO"}
+
+-- lo de la barra de abajo: se lee de la partida guardada UNA vez (o cuando cambia)   (menu)
+function MENU3.leer()
+    MENU3.leido = Titulo.hay
+    MENU3.corona = false
+    if not Titulo.hay then MENU3.barra = "EL ARBOL GIGANTE TE ESPERA, RAMI"; return end
+    local ok, d = pcall(function()
+        local f = love.filesystem.load("partida.lua")
+        setfenv(f, {})
+        return f()
+    end)
+    if not (ok and type(d) == "table") then d = {} end
+    local dm = love.filesystem.read("doomsday.txt") or ""
+    local a, _, c, co = dm:match("^(%d+);(%-?%d+);?(%d*);?(%d*)")
+    MENU3.corona = co == "1"
+    MENU3.barra = "MISION " .. floor(tonumber(d.mision) or 1) .. " DE " .. #MISIONES .. "   HONDO " .. floor(tonumber(d.maxProf) or 0) .. " M   DOOMSDAY " .. (tonumber(a) or 0) .. "   REYES " .. (tonumber(c) or 0)
+end
+-- un panel con borde (menu)
+function MENU3.panel(x, y, w, h, fondo, borde, a)
+    lg.setColor(fondo[1], fondo[2], fondo[3], a or 0.95); lg.rectangle("fill", x, y, w, h)
+    color(borde); lg.rectangle("line", x + 0.5, y + 0.5, w - 1, h - 1)
+end
+-- un botoncito con su letra (menu)
+function MENU3.chip(letra, x, y)
+    local w = textoAncho(letra) + 4
+    color(C.amarillo); lg.rectangle("fill", x, y, w, 9)
+    texto(letra, x + 2, y + 2, 1, C.negro)
+    return w
+end
+-- la ayuda de botones, centrada (menu)
+function MENU3.ayuda(lista, y)
+    local tot = 0
+    for i = 1, #lista do tot = tot + textoAncho(lista[i][1]) + 4 + 3 + textoAncho(lista[i][2]) + (i < #lista and 10 or 0) end
+    local x = floor((W - tot) / 2)
+    lg.setColor(0, 0, 0, 0.45); lg.rectangle("fill", x - 4, y - 2, tot + 8, 13)
+    for i = 1, #lista do
+        x = x + MENU3.chip(lista[i][1], x, y) + 3
+        texto(lista[i][2], x, y + 2, 1, C.blanco)
+        x = x + textoAncho(lista[i][2]) + 10
+    end
+end
+-- una opcion en su panel (menu)
+function MENU3.opcion(t, letra, y, sel, rojo, w)
+    w = w or 156
+    local x = floor((W - w) / 2)
+    MENU3.panel(x, y, w, 14, sel and MENU3.SEL or MENU3.OSC, sel and (rojo and C.rojo or C.amarillo) or MENU3.CAFE, 0.95)
+    MENU3.chip(letra, x + 4, y + 3)
+    textoCentroEn(t, x + w / 2 + 4, y + 5, 1, sel and (rojo and C.rojo or C.amarillo) or C.crema)
+    if sel then
+        local b = floor(tiempo * 4) % 2
+        texto(">", x - 8 + b, y + 5, 1, C.amarillo); texto("<", x + w + 5 - b, y + 5, 1, C.amarillo)
+    end
+end
+-- Rami (el mismo explorador del juego): x, y = esquina de arriba; d = 1 derecha, -1 izquierda   (menu)
+function MENU3.rami(x, y, d, paso)
+    lg.setColor(0.25, 0.22, 0.2)
+    lg.rectangle("fill", x + 1, y + 13 + (paso == 1 and -1 or 0), 2, 4 - (paso == 1 and -1 or 0))
+    lg.rectangle("fill", x + 4, y + 13 + (paso == 0 and -1 or 0), 2, 4 - (paso == 0 and -1 or 0))
+    lg.setColor(0.25, 0.4, 0.75); lg.rectangle("fill", x, y + 11, 7, 3)
+    lg.setColor(0.3, 0.7, 0.35); lg.rectangle("fill", x, y + 6, 7, 6)
+    lg.setColor(0.2, 0.5, 0.25); lg.rectangle("fill", x, y + 10, 7, 1)
+    lg.setColor(0.95, 0.75, 0.6); lg.rectangle("fill", x + (d > 0 and 5 or 1), y + 8, 1, 3)
+    lg.rectangle("fill", x, y + 1, 7, 5)
+    lg.setColor(0.35, 0.2, 0.1); lg.rectangle("fill", x - 1, y, 8, 2); lg.rectangle("fill", x + (d > 0 and -1 or 6), y + 1, 2, 3)
+    lg.setColor(0.1, 0.1, 0.15); lg.rectangle("fill", x + (d > 0 and 4 or 2), y + 3, 1, 1)
+    lg.setColor(0.3, 0.3, 0.35); lg.rectangle("fill", x, y + 1, 7, 1)
+    lg.setColor(1, 0.95, 0.5); lg.rectangle("fill", x + (d > 0 and 5 or 1), y, 2, 2)
+    if MENU3.corona then
+        lg.setColor(1, 0.8, 0.2); lg.rectangle("fill", x, y - 2, 7, 2)
+        lg.rectangle("fill", x, y - 4, 1, 2); lg.rectangle("fill", x + 3, y - 5, 1, 3); lg.rectangle("fill", x + 6, y - 4, 1, 2)
+    end
+    -- el pico al hombro
+    lg.setColor(0.55, 0.36, 0.2); lg.rectangle("fill", x + 3 - d * 3, y + 3, 1, 8)
+    lg.setColor(0.75, 0.75, 0.8); lg.rectangle("fill", x + 1 - d * 3, y + 2, 5, 2)
+end
+
+-- el titulo nuevo (menu)
+-- function Titulo.dibujarCaja() ... (antes: el de arriba y el cartel de la VERSION 5)
+function Titulo.dibujarCaja()
+    if MENU3.leido ~= Titulo.hay then MENU3.leer() end
+    -- el sol que late y una nube que pasa
+    lg.setColor(1, 0.9, 0.35, 0.25); lg.circle("fill", 284, 98, 13 + sin(tiempo * 2) * 1.5)
+    lg.setColor(1, 0.88, 0.3); lg.circle("fill", 284, 98, 9)
+    local nx = (tiempo * 6) % 380 - 40
+    lg.setColor(1, 1, 1, 0.9); lg.rectangle("fill", nx, 112, 26, 6); lg.rectangle("fill", nx + 6, 108, 14, 5)
+    -- las raices y las luzitas que brillan
+    lg.setColor(0.62, 0.5, 0.32)
+    for i = 0, 5 do
+        local x = 160 + (i - 2.5) * 6
+        for k = 0, 30 do lg.rectangle("fill", x + sin(k * 0.3 + i) * (k * 0.8) * ((i % 2) * 2 - 1), 172 + k * 2, 4, 3) end
+    end
+    for i = 1, #MENU3.LUZ do
+        local p = MENU3.LUZ[i]
+        lg.setColor(0.2, 0.9, 0.75, 0.55 + sin(tiempo * 3 + i) * 0.45); lg.rectangle("fill", p[1], p[2], 3, 2)
+    end
+    -- el arbol gigante (un poco mas abajo para que quepa el logo)
+    lg.setColor(0.4, 0.26, 0.15); lg.rectangle("fill", 144, 94, 32, 76)
+    lg.setColor(0.55, 0.36, 0.2); lg.rectangle("fill", 150, 94, 20, 76)
+    lg.setColor(0.2, 0.12, 0.06); lg.rectangle("fill", 154, 148, 12, 20)
+    lg.setColor(1, 0.85, 0.35, 0.8 + sin(tiempo * 5) * 0.2); lg.rectangle("fill", 157, 152, 6, 5)
+    local mece = floor(sin(tiempo * 1.3) * 1.5)
+    for i = 1, #MENU3.HOJAS do
+        local h = MENU3.HOJAS[i]
+        lg.setColor(h[1], h[2], h[3]); lg.circle("fill", h[4] + mece, h[5] + 18, h[6])
+        lg.setColor(0.28, 0.65, 0.28); lg.circle("fill", h[4] - 6 + mece, h[5] + 12, h[6] * 0.7)
+    end
+    -- hojitas que caen (8 fijas)
+    for i = 1, 8 do
+        local y = 96 + (tiempo * 12 + i * 23) % 72
+        lg.setColor(0.35 + (i % 3) * 0.1, 0.75, 0.3, 0.9)
+        lg.rectangle("fill", floor(108 + i * 14 + sin(tiempo * 2 + i) * 5), floor(y), 2, 2)
+    end
+    -- Rami camina de un lado a otro
+    local p = (tiempo * 16) % 140
+    local d = p < 70 and 1 or -1
+    local rx = p < 70 and (40 + p) or (180 - p)
+    MENU3.rami(floor(rx), 151, d, floor(tiempo * 6) % 2)
+    -- una babosa de lodo y una polilla sombra
+    local bx = floor(236 + sin(tiempo * 0.6) * 16)
+    local es = floor(sin(tiempo * 6) * 1.5)
+    lg.setColor(0.55, 0.35, 0.8); lg.rectangle("fill", bx - es, 162, 12 + es * 2, 6)
+    lg.setColor(0.7, 0.5, 0.95); lg.rectangle("fill", bx + 2, 160, 8, 3)
+    lg.setColor(1, 1, 1); lg.rectangle("fill", bx + 2, 162, 2, 2); lg.rectangle("fill", bx + 7, 162, 2, 2)
+    lg.setColor(0, 0, 0); lg.rectangle("fill", bx + 3, 163, 1, 1); lg.rectangle("fill", bx + 8, 163, 1, 1)
+    local mx, my = floor(160 + cos(tiempo * 0.9) * 96), floor(124 + sin(tiempo * 1.8) * 12)
+    local ala = floor(sin(tiempo * 18) * 2)
+    lg.setColor(0.3, 0.26, 0.4); lg.rectangle("fill", mx - 4, my + 1 - ala, 5, 4); lg.rectangle("fill", mx + 4, my + 1 - ala, 5, 4)
+    lg.setColor(0.45, 0.38, 0.55); lg.rectangle("fill", mx + 1, my + 1, 3, 6)
+    lg.setColor(1, 0.9, 0.3); lg.rectangle("fill", mx + 1, my + 2, 1, 1); lg.rectangle("fill", mx + 3, my + 2, 1, 1)
+    -- el logo (letras que suben y bajan, con sombra)
+    MENU3.panel(44, 4, W - 88, 31, MENU3.OSC, MENU3.CAFE, 0.82)
+    textoArcoiris("RAIZ PROFUNDA", 9, 4, true)
+    lg.setColor(0, 0, 0, 0.55); lg.rectangle("fill", floor((W - textoAncho(MENU3.TXT_SUB)) / 2) - 5, 37, textoAncho(MENU3.TXT_SUB) + 10, 10)
+    textoCentro(MENU3.TXT_SUB, 39, 1, C.crema)
+    -- VERSION 5 (el cartelito rojo) y lo que trae
+    local wa = textoAncho(MENU3.TXT_ACT) + 12
+    local ya = 50 + floor(sin(tiempo * 3) * 1.5)
+    MENU3.panel(floor(W / 2 - wa / 2), ya, wa, 11, {0.75, 0.1, 0.06}, {0.3, 0.55, 1}, 1)
+    textoCentro(MENU3.TXT_ACT, ya + 3, 1, C.amarillo)
+    lg.setColor(0, 0, 0, 0.5); lg.rectangle("fill", floor((W - textoAncho(MENU3.TXT_DOOM)) / 2) - 5, 64, textoAncho(MENU3.TXT_DOOM) + 10, 10)
+    textoCentro(MENU3.TXT_DOOM, 66, 1, C.cian)
+    -- las opciones (A y Y, como siempre)
+    if Titulo.hay then
+        MENU3.opcion("CONTINUAR", "A", 174, Titulo.confirmar <= 0)
+        MENU3.opcion(Titulo.confirmar > 0 and "SEGURO? Y OTRA VEZ" or "MUNDO NUEVO", "Y", 190, Titulo.confirmar > 0, true)
+    else
+        MENU3.opcion("EMPEZAR", "A", 182, true)
+    end
+    -- la barra de progreso y la ayuda
+    lg.setColor(0, 0, 0, 0.65); lg.rectangle("fill", 0, 207, W, 11)
+    textoCentro(MENU3.barra, 210, 1, C.amarillo)
+    MENU3.ayuda(Titulo.confirmar > 0 and MENU3.AY_BORRAR or (Titulo.hay and MENU3.AY_HAY or MENU3.AY_NUEVO), 221)
+    textoCentro("UN JUEGO DE MAXIMOTO100", 234, 1, C.crema)
+end
+
+-- la pausa con paneles (menu); antes: tres renglones de texto
+function MENU3.pausaCaja()
+    Dib.panel(30, 24, W - 60, H - 48)
+    textoArcoiris("PAUSA", 32, 3, true)
+    local l = MENU3.AYUDA_PAUSA
+    for i = 1, #l do textoCentro(l[i], 56 + (i - 1) * 11 + (i == #l and 4 or 0), 1, i == #l and C.gris or C.crema) end
+    MENU3.opcion("SEGUIR JUGANDO", "A", 140, true, false, 190)
+    MENU3.opcion("VER EL MAPA DEL MUNDO", "X", 158, false, false, 190)
+    if S.martillo then MENU3.opcion(MENU3.FILA[S.fila and true or false], "Y", 176, false, false, 190) end
+    textoCentro("START TAMBIEN SIGUE JUGANDO", 199, 1, C.gris)
+end
+
+-- =====================================================================
+-- (idea de Maximo) MUSICA NUEVA DEL DOOMSDAY
+--   Cuando llega el Doomsday la musica de siempre se apaga despacito y entra
+--   una cancion epica (rapida, con tambores). Si baja el REY DEL FIN suena
+--   otra mas fuerte, la del jefe. Al terminar regresa la musica de siempre.
+--   Las dos canciones son originales y se arman aqui mismo con ondas:
+--   se van armando poquito a poco en cada cuadro para no trabar el juego.
+-- =====================================================================
+DMus = {listas = false, base = nil, vol = 0, pistas = {}, SR = 22050, VOL = 0.8, POR_CUADRO = 2000}
+-- notas MIDI; 0 = silencio, -1 = la nota de antes sigue sonando
+DMus.MEL_DOOM = {
+    74, 0, 74, 72, 70, 0, 69, 0,     70, 70, 69, 67, 69, -1, -1, 0,
+    74, 0, 74, 77, 76, 0, 74, 73,    74, -1, -1, -1, 0, 0, 69, 0,
+    77, 0, 77, 76, 74, 0, 72, 0,     70, 0, 72, 74, 73, -1, 69, 0,
+    74, 76, 77, 79, 81, -1, 79, 77,  76, -1, 73, -1, 74, -1, 0, 0,
+}
+DMus.BAJO_DOOM = {38, 34, 38, 33, 41, 31, 38, 33}
+DMus.MEL_JEFE = {
+    62, 0, 62, 65, 64, 0, 62, 0,     69, 0, 68, 0, 67, 0, 66, 65,
+    62, 0, 62, 65, 64, 0, 62, 0,     70, -1, 69, -1, 68, -1, 67, -1,
+    74, 0, 74, 77, 76, 0, 74, 0,     81, 0, 80, 0, 79, 0, 78, 77,
+    74, 77, 81, 77, 74, 77, 81, 77,  82, -1, 81, -1, 80, -1, 74, 0,
+}
+DMus.BAJO_JEFE = {38, 38, 38, 34, 38, 38, 38, 34}
+
+function DMus.hz(m) return 440 * 2 ^ ((m - 69) / 12) end
+function DMus.nueva(nombre, bpm, mel, bajos, fuerte)
+    local paso = 60 / bpm / 2
+    local n = floor(#mel * paso * DMus.SR)
+    -- se calcula una vez cual nota suena en cada paso y desde cuando
+    local nota, ini = {}, {}
+    local ult, desde = 0, 0
+    for k = 1, #mel do
+        local m = mel[k]
+        if m ~= -1 then ult = m; desde = k - 1 end
+        nota[k] = ult; ini[k] = desde
+    end
+    local p = {nombre = nombre, paso = paso, n = n, i = 0, sd = love.sound.newSoundData(n, DMus.SR, 16, 1),
+        nota = nota, ini = ini, bajos = bajos, fuerte = fuerte, largo = #mel}
+    DMus.pistas[#DMus.pistas + 1] = p
+    return p
+end
+function DMus.muestra(p, t)
+    local paso = p.paso
+    local k = floor(t / paso)
+    if k >= p.largo then k = p.largo - 1 end
+    local tt = t - k * paso
+    local v = 0
+    -- la melodia: onda de pulso + una voz mas grave para que suene gorda
+    local m = p.nota[k + 1]
+    if m > 0 then
+        local f = DMus.hz(m)
+        local dt = t - p.ini[k + 1] * paso
+        local env = max(0.35, 1 - dt / (paso * 3))
+        if dt < 0.01 then env = env * dt / 0.01 end
+        local ph = (t * f) % 1
+        v = v + ((ph < 0.3) and 1 or -1) * 0.055 * env
+        local ph2 = (t * f * 0.5) % 1
+        v = v + (abs(ph2 * 4 - 2) - 1) * 0.035 * env
+    end
+    -- el bajo: diente de sierra que salta de octava
+    local r = p.bajos[floor(k / 8) % #p.bajos + 1]
+    if k % 4 == 2 then r = r + 12 end
+    local tb = p.fuerte and (tt % (paso / 2)) or tt
+    local fb = DMus.hz(r)
+    v = v + (((t * fb) % 1) * 2 - 1) * 0.05 * max(0, 1 - tb / paso * 0.9)
+    -- tambores: bombo en cada tiempo, tarola en el 2 y el 4, platillito siempre
+    if k % 2 == 0 and tt < 0.13 then
+        v = v + sin(2 * math.pi * (150 * tt - 380 * tt * tt)) * (1 - tt / 0.13) * 0.13
+    end
+    if p.fuerte and k % 8 == 7 and tt < 0.1 then
+        v = v + sin(2 * math.pi * (140 * tt - 350 * tt * tt)) * (1 - tt / 0.1) * 0.1
+    end
+    if k % 4 == 2 and tt < 0.11 then v = v + ruido() * (1 - tt / 0.11) * 0.065 end
+    if tt < 0.025 then v = v + ruido() * (1 - tt / 0.025) * 0.022 end
+    -- al empezar la cancion: un golpe de aviso
+    if k == 0 and tt < 0.3 then v = v + ruido() * (1 - tt / 0.3) * 0.04 end
+    return max(-1, min(1, v))
+end
+-- arma un pedacito de las canciones (las que falten)
+function DMus.armar(cuantos)
+    for _, p in ipairs(DMus.pistas) do
+        if not p.src then
+            local hasta = min(p.n - 1, p.i + cuantos - 1)
+            local sd, sr = p.sd, DMus.SR
+            for i = p.i, hasta do sd:setSample(i, DMus.muestra(p, i / sr)) end
+            p.i = hasta + 1
+            if p.i >= p.n then
+                p.src = love.audio.newSource(p.sd, "static")
+                p.src:setLooping(true); p.src:setVolume(0); p.vol = 0
+            end
+            return
+        end
+    end
+    DMus.listas = true
+end
+DMus.doom = DMus.nueva("doom", 150, DMus.MEL_DOOM, DMus.BAJO_DOOM, false)
+DMus.jefe = DMus.nueva("jefe", 172, DMus.MEL_JEFE, DMus.BAJO_JEFE, true)
+
+-- cual cancion toca ahora
+function DMus.quiere()
+    if not Doom or not Doom.estado then return nil end
+    if Doom.estado == "jefe" then return DMus.jefe end
+    return DMus.doom
+end
+function DMus.update(dt)
+    if not DMus.listas then
+        -- si ya empezo el Doomsday, se arma mas rapido (sin congelar); mientras, sigue la musica normal
+        DMus.armar(DMus.quiere() and 12000 or DMus.POR_CUADRO)
+    end
+    local q = DMus.quiere()
+    if q and not q.src then q = nil end
+    local m = Son.musica
+    if m and not DMus.base then DMus.base = m:getVolume() end
+    -- la musica de siempre baja cuando hay Doomsday y sube al terminar
+    if m and DMus.base then
+        local obj = q and 0 or DMus.base
+        local vm = m:getVolume()
+        if vm ~= obj then
+            local d = dt * (q and 1.5 or 0.5)
+            vm = (vm < obj) and min(obj, vm + d) or max(obj, vm - d)
+            m:setVolume(vm)
+        end
+    end
+    for _, p in ipairs(DMus.pistas) do
+        if p.src then
+            local obj = (p == q) and DMus.VOL or 0
+            if p.vol ~= obj then
+                local d = dt * ((p == q) and 1.2 or 0.8)
+                p.vol = (p.vol < obj) and min(obj, p.vol + d) or max(obj, p.vol - d)
+                p.src:setVolume(p.vol)
+            end
+            if p.vol > 0 and not p.src:isPlaying() then p.src:play() end
+            if p.vol <= 0 and p.src:isPlaying() then p.src:stop() end
+        end
+    end
+end
+DMus._update = love.update
+function love.update(dt)
+    DMus._update(dt)
+    DMus.update(min(dt, 0.1))
+end
