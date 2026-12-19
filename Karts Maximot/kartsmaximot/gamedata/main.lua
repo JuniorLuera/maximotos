@@ -298,6 +298,7 @@ local function datosImagen(mapa, extra)
             if ch ~= "." and c then d:setPixel(x - 1, y - 1, c[1], c[2], c[3], c[4] or 1) end
         end
     end
+    if AT.tex then AT.tex(d) end   -- (texturas) luz arriba y sombra abajo/derecha (una sola vez)
     return d
 end
 --[[ antes: cada dibujo era una imagen aparte (cada una cortaba el lote de dibujos)
@@ -1588,6 +1589,7 @@ local function crearFondo()
             local hh = lerp(h[i + 1], h[(i + 1) % n + 1], f)
             for y = math.max(0, math.floor(alto - hh + 0.5)), alto - 1 do d:setPixel(x, y, 1, 1, 1, 1) end
         end
+        if MX.TEX then MX.TEX.monte(d, capa) end   -- (texturas) cresta con luz, rocas y sombra abajo
         MX.montes[capa] = AT.poner(d)
     end
     MX.estrellas = {}
@@ -3219,7 +3221,9 @@ function MX.revisarLogros(lista)
                 save.logros[l.id] = true
                 save.monedas = math.min(999999, save.monedas + l.premio)
                 MX.stat("monedasTot", l.premio)
-                if lista then lista[#lista + 1] = "LOGRO: " .. l.nombre .. " +" .. l.premio end
+                -- if lista then lista[#lista + 1] = "LOGRO: " .. l.nombre .. " +" .. l.premio end   (antes)
+                -- (logros) ahora sale el cartel del logro nuevo (con sus PM): sin aviso doble. Las monedas se dan igual.
+                if lista and not MX.LG then lista[#lista + 1] = "LOGRO: " .. l.nombre .. " +" .. l.premio end
                 otro = true
             end
         end
@@ -4926,6 +4930,8 @@ end
 local function dibujarMenus()
     local e = G.estado
     if e == "titulo" then
+        MX.M3.titulo()   -- (menu) titulo nuevo como el de Excavabot
+    elseif e == "titulo-antes" then   -- (antes) asi era el titulo (ya no se usa)
         dibujarFondoMenu(0.3)
         -- textoArco("KARTS", 26, 5, G.reloj * 0.5)
         -- centro("MAXIMOT", 66, 3, C.blanco)
@@ -4944,6 +4950,8 @@ local function dibujarMenus()
         if (save.doomsday or 0) > 0 then derecha("DOOMSDAY X" .. save.doomsday, W - 3, 12, 0.75, C.rojo) end   -- (3.0)
         if (save.racha or 0) >= 2 then derecha("RACHA X" .. save.racha, W - 3, 20, 0.75, C.oro) end   -- (3.0) racha de victorias
     elseif e == "menu" then
+        MX.M3.menu()   -- (menu) menu principal con flechas y logo que se mueve
+    elseif e == "menu-antes" then   -- (antes) asi era el menu principal (ya no se usa)
         dibujarFondoMenu()
         -- textoArco("KARTS MAXIMOT", 10, 2, G.reloj * 0.3)
         textoArco("TURBO KARTS", 10, 2, G.reloj * 0.3)
@@ -5127,6 +5135,7 @@ local function dibujarMenus()
             local sel = i == G.sel
             local y = 32 + (i - 1) * 24
             panel(30, y, 140, 20, sel and C.amarillo or C.oscuro)
+            if sel then MX.M3.brillo(30, y, 140, 20) end   -- (menu) la elegida brilla y tiene flechas
             textoS(op, 38, y + 6, 1, sel and C.amarillo or C.blanco)
             if val[i] ~= nil then derecha(val[i] and "SI" or "NO", 162, y + 6, 1, val[i] and C.verde or C.rojo) end
         end
@@ -5355,7 +5364,8 @@ function MX.accion(a)
             elseif op == "CONTRARRELOJ" then G.modo = "crono"; G.estado = "piloto"; G.sel = save.piloto
             elseif op == "EXPLORAR" then G.modo = "explorar"; G.estado = "piloto"; G.sel = save.piloto
             elseif op == "GARAJE" then G.estado = "garaje"; G.garajePil = save.piloto; G.sel = save.pintura[save.piloto] or 1
-            elseif op == "LOGROS" then G.estado = "logros"; G.sel = 1
+            -- elseif op == "LOGROS" then G.estado = "logros"; G.sel = 1   (antes: la lista vieja)
+            elseif op == "LOGROS" then if MX.LG then MX.LG.pantalla() else G.estado = "logros"; G.sel = 1 end   -- (logros)
             elseif op == "OBJETOS" then G.estado = "objetos"; G.sel = 1   -- MaximotOS (contenido nuevo)
             elseif op == "AJUSTES" then G.estado = "ajustes"; G.sel = 1
             else love.event.quit() end
@@ -5481,10 +5491,12 @@ function MX.accion(a)
         elseif a == "objeto" then G.usar = true end
     elseif e == "pausa" then
         if a == "arriba" then pausaSel = math.max(1, pausaSel - 1); sonar("mover")
-        elseif a == "abajo" then pausaSel = math.min(3, pausaSel + 1); sonar("mover")
+        -- elseif a == "abajo" then pausaSel = math.min(3, pausaSel + 1); sonar("mover")   (antes: 3 opciones)
+        elseif a == "abajo" then pausaSel = math.min(#MX.M3.PAUSA_OPS, pausaSel + 1); sonar("mover")   -- (logros) 4 con LOGROS
         elseif a == "start" or a == "atras" or (a == "aceptar" and pausaSel == 1) then
             G.estado = "carrera"
             if G.musica and save.musica then G.musica:play() end
+        elseif a == "aceptar" and MX.M3.PAUSA_OPS[pausaSel] == "LOGROS" then MX.LG.pantalla()   -- (logros)
         elseif a == "aceptar" then
             sonar("ok")
             MX.salirExplorar()   -- en EXPLORAR tus monedas se guardan
@@ -6757,12 +6769,15 @@ function love.draw()
             -- antes (optimizado): lg.setColor(C.fondo[1], C.fondo[2], C.fondo[3], 0.7); lg.rectangle("fill", 0, 0, W, H)
             lg.setColor(C.fondo[1], C.fondo[2], C.fondo[3], 0.7); rect(0, 0, W, H)
             centro("PAUSA", 50, 3, C.amarillo)
+            --[===[ (antes) tablas nuevas en cada cuadro y sin flechas
             for i, op in ipairs({"SEGUIR", "REINICIAR", "SALIR AL MENU"}) do
                 local sel = i == pausaSel
                 panel(50, 84 + (i - 1) * 22, 100, 18, sel and C.amarillo or C.oscuro)
                 centro(op, 90 + (i - 1) * 22, 1, sel and C.amarillo or C.blanco)
             end
             botones({{"A", "OK"}, {"START", "SEGUIR"}}, 186)
+            ]===]
+            MX.M3.pausa(pausaSel)   -- (menu) pausa con paneles que brillan y flechas
         elseif e == "resultado" then dibujarResultado() end
     elseif e == "tabla" then dibujarTabla()
     elseif e == "trofeo" then dibujarTrofeoFinal()
@@ -6785,6 +6800,500 @@ function love.draw()
         lg.draw(canvas, offX, offY, 0, escala / RES, escala / RES)
     end
 end
+
+-- ===================================================================== (menu) MENUS COMO EL DE EXCAVABOT
+-- Titulo con la pista de fondo, logo con letras que suben y bajan, humo del kart y rayas de velocidad,
+-- "PRESIONA A" en un panel con flechas, barra de monedas y trofeos, y ayuda de botones.
+-- Menu principal, ajustes y pausa: la opcion elegida brilla y tiene flechas que se mueven.
+-- Optimizado: no se crean tablas ni textos nuevos en cada cuadro (los textos se arman solo si cambian).
+MX.M3 = MX.M3 or {}
+do
+    local M3 = MX.M3
+    M3.BOT_TITULO = {{"A", "EMPEZAR"}}   -- (menu)
+    M3.BOT_MENU = {{"+", "ELEGIR"}, {"A", "ACEPTAR"}}   -- (menu)
+    M3.BOT_PAUSA = {{"A", "OK"}, {"START", "SEGUIR"}}   -- (menu)
+    M3.PAUSA_OPS = {"SEGUIR", "REINICIAR", "SALIR AL MENU"}   -- (menu)
+    M3.colL = {1, 1, 1}   -- (menu) color de cada letra (se reusa)
+    M3.HUMO = {{-5, 0.0}, {5, 0.17}, {-4, 0.33}, {4, 0.5}, {-6, 0.67}, {6, 0.83}}   -- (menu) humo del escape
+    M3.RAYAS = {{8, 0.0}, {22, 0.4}, {14, 0.75}, {186, 0.2}, {174, 0.55}, {192, 0.9}}   -- (menu) rayas de velocidad
+    -- (menu) logo: cada letra sube y baja con su sombra; arcoiris o un color fijo
+    function M3.logo(s, y, t, fase, fijo, alto)
+        local x = W / 2 - anchoTxt(s, t) / 2
+        local col = M3.colL
+        for i = 1, #s do
+            local ch = s:sub(i, i)
+            local dy = math.sin(G.reloj * 3 + i * 0.7) * (alto or 2)
+            if fijo then col[1], col[2], col[3] = fijo[1], fijo[2], fijo[3]
+            else col[1], col[2], col[3] = arcoiris(fase + i * 0.08) end
+            textoS(ch, x, y + dy, t, col)   -- (menu) con su sombra
+            x = x + anchoTxt(ch, t) + punto(t)
+        end
+    end
+    -- (menu) brillo y flechas de la opcion elegida
+    function M3.brillo(x, y, w, h)
+        local b = math.floor(G.reloj * 4) % 2
+        lg.setColor(1, 0.86, 0.22, 0.10 + 0.06 * math.sin(G.reloj * 6))
+        rect(x + 1, y + 1, w - 2, h - 2)
+        local ty = y + h / 2 - 3.5 * punto(1)
+        textoS(">", x - 7 + b, ty, 1, C.amarillo)   -- (menu) afuera del panel para no tapar el texto
+        textoS("<", x + w + 3 - b, ty, 1, C.amarillo)
+    end
+    -- (menu) barra de abajo: monedas, trofeos y carreras (el texto se arma solo si cambia)
+    function M3.txtBarra()
+        local tro = 0
+        for c = 1, #COPAS do
+            local cp = save.copas[c]
+            if cp then for d = 1, 3 do if (cp[d] or 0) > 0 then tro = tro + 1 end end end
+        end
+        local mon, car = save.monedas or 0, (save.stats and save.stats.carreras) or 0
+        if mon ~= M3.bMon or tro ~= M3.bTro or car ~= M3.bCar or not M3.barra then
+            M3.bMon, M3.bTro, M3.bCar = mon, tro, car
+            M3.barra = "TROFEOS " .. tro .. "/" .. (#COPAS * 3) .. "    CARRERAS " .. car
+            M3.barraMon = tostring(mon)
+        end
+        return M3.barra
+    end
+    function M3.titulo()
+        dibujarFondoMenu(0.3)
+        local t = G.reloj
+        -- rayas de velocidad a los lados
+        for k = 1, #M3.RAYAS do
+            local r = M3.RAYAS[k]
+            local f = (t * 1.6 + r[2]) % 1
+            lg.setColor(1, 1, 1, 0.35 * (1 - f))
+            rect(r[1], 96 + f * 90, 1, 6 + f * 10)
+        end
+        -- logo
+        M3.logo("TURBO", 20, 5, t * 0.5, nil, 2.5)
+        M3.logo("KARTS", 54, 3, 0, C.blanco, 1.5)
+        -- subtitulo en una franja oscura
+        lg.setColor(0, 0, 0, 0.5); rect(28, 79, 144, 10)
+        centro("JUEGO ORIGINAL PARA MAXIMOTOS", 81, 0.85, C.cian)
+        -- el kart (como antes)
+        local by = 140 + math.sin(t * 6)
+        local img = MX.spritesKart(save.piloto or 1, save.pintura[save.piloto or 1] or 1)[MX.kartMenu(t * 0.7)]
+        lg.setColor(1, 1, 1)
+        dspr(img, W / 2, by, 0, 2.2, 2.2, img.w / 2, img.h)
+        -- humo del escape (sale de atras del kart)
+        for k = 1, #M3.HUMO do
+            local hm = M3.HUMO[k]
+            local f = (t * 1.3 + hm[2]) % 1
+            local s = 2 + f * 4
+            lg.setColor(0.85, 0.85, 0.9, 0.6 * (1 - f))
+            rect(W / 2 + hm[1] * (1 + f * 2.5) - s / 2, by - 3 + f * 7, s, s)
+        end
+        -- "PRESIONA A" en su panel con flechas
+        panel(45, 145, 110, 14, C.amarillo, 0.95)
+        M3.brillo(45, 145, 110, 14)
+        centro(usaTeclado and "PRESIONA ESPACIO" or "PRESIONA A", 149, 1, C.amarillo)
+        -- barra de monedas y trofeos
+        local txt = M3.txtBarra()
+        lg.setColor(0, 0, 0, 0.6); rect(0, 165, W, 11)
+        local wm = anchoTxt(M3.barraMon, 0.85) + 10
+        local x0 = W / 2 - (wm + 8 + anchoTxt(txt, 0.85)) / 2
+        lg.setColor(1, 1, 1); dspr(S.moneda[1], x0, 166, 0, 1, 1)
+        textoS(M3.barraMon, x0 + 10, 168, 0.85, C.oro)
+        textoS(txt, x0 + wm + 8, 168, 0.85, C.amarillo)
+        botones(M3.BOT_TITULO, 186)
+        -- version y premios (como antes)
+        derecha("V3.0", W - 3, 3, 1, C.cian)   -- (3.0)
+        if (save.doomsday or 0) > 0 then derecha("DOOMSDAY X" .. save.doomsday, W - 3, 12, 0.75, C.rojo) end   -- (3.0)
+        if (save.racha or 0) >= 2 then derecha("RACHA X" .. save.racha, W - 3, 20, 0.75, C.oro) end   -- (3.0) racha de victorias
+    end
+    function M3.menu()
+        dibujarFondoMenu()
+        M3.logo("TURBO KARTS", 8, 2, G.reloj * 0.3, nil, 1.2)
+        for i, op in ipairs(MENU) do
+            local sel = i == G.sel
+            local y = 23 + (i - 1) * 14.8
+            panel(40, y, 120, 13.5, sel and C.amarillo or C.oscuro, sel and 0.95 or nil)
+            if sel then M3.brillo(40, y, 120, 13.5) end
+            -- centro(op, y + 3, 1.1, sel and C.amarillo or C.blanco)   (antes)
+            centro((op == "LOGROS" and MX.LG) and MX.LG.textoMenu() or op, y + 3, 1.1, sel and C.amarillo or C.blanco)   -- (logros) con sus PM
+        end
+        lg.setColor(0, 0, 0, 0.55); rect(0, 171, W, 11)
+        centro(MX.MENU_TXT[G.sel] or "", 174, 0.85, C.cian)
+        lg.setColor(1, 1, 1); dspr(S.moneda[1], 166 - 4, 15 - 4, 0, 1, 1)
+        textoS(tostring(save.monedas), 171, 12, 1, C.oro)
+        botones(M3.BOT_MENU, 186)
+    end
+    function M3.pausa(selP)
+        for i = 1, #M3.PAUSA_OPS do
+            local sel = i == selP
+            local y = 84 + (i - 1) * 22
+            panel(50, y, 100, 18, sel and C.amarillo or C.oscuro, sel and 0.95 or nil)
+            if sel then M3.brillo(50, y, 100, 18) end
+            -- centro(M3.PAUSA_OPS[i], 90 + (i - 1) * 22, 1, sel and C.amarillo or C.blanco)   (antes)
+            local op = M3.PAUSA_OPS[i]   -- (logros) LOGROS con sus PM
+            if op == "LOGROS" and MX.LG then op = MX.LG.textoMenu() end
+            centro(op, 90 + (i - 1) * 22, 1, sel and C.amarillo or C.blanco)
+        end
+        botones(M3.BOT_PAUSA, 186)
+    end
+end
+
+-- ===== (musica doom) INICIO =====
+-- =====================================================================
+-- (musica doom) (idea de Maximo) MUSICA NUEVA DEL DOOMSDAY
+--   Cuando llega el Doomsday la musica de siempre se apaga despacito y entra
+--   una cancion epica (rapida, con tambores). Cuando sale el REY DEL FIN suena
+--   otra mas fuerte, la del jefe. Al terminar regresa la musica de siempre.
+--   Las dos canciones son originales y se arman aqui mismo con ondas:
+--   se van armando poquito a poco en cada cuadro para no trabar el juego.
+--   Si el Doomsday llega antes de que esten listas, sigue la musica de siempre
+--   y se arman mas rapido (pero sin congelar la consola) hasta que esten.
+--   Todo vive en la tabla global DMus (no agrega locales de arriba).
+-- =====================================================================
+DMus = {listas = false, pistas = {}, SR = 22050, VOL = 0.8, POR_CUADRO = 2000, RAPIDO = 12000,
+    factor = 1, m = nil, base = nil, puesto = nil, sem = 20261218,
+    medida = {ms = 0, cuadros = 0, max = 0, listoEn = nil, t0 = nil}}
+-- ---- lo de este juego (Karts Maximot) ----
+DMus.TONO, DMus.PULSO = 3, 0.25
+DMus.BPM_DOOM, DMus.BPM_JEFE = 164, 184
+DMus.ORDEN_DOOM, DMus.ORDEN_JEFE = {1, 3, 2, 4}, {3, 4, 1, 2}
+DMus.CAMBIOS_DOOM, DMus.CAMBIOS_JEFE = {}, {}
+-- el Doomsday vive en MX.V3.doom; cuando baja EL REY DEL FIN aparece MX.V3.doom.rey.
+-- Al ganarle se borra el Doomsday pero sigue su escena final (cine "fin"): esa tambien es del jefe
+function DMus.quiere()
+    local V = MX.V3
+    local d = V and V.doom
+    if not d then
+        if V and V.cine and V.cine.tipo == "fin" then return DMus.jefe end
+        return nil
+    end
+    if d.rey then return DMus.jefe end
+    return DMus.doom
+end
+-- la musica de siempre es G.musica (la pone tocarMusica)
+function DMus.normal() return G.musica end
+-- AJUSTES: MUSICA SI / NO
+function DMus.ajuste() return (save and save.musica) and 1 or 0 end
+function DMus.pausado()
+    if G.estado == "pausa" then return "pausa" end
+    if G.estado ~= "carrera" then return "menu" end
+end
+-- notas MIDI; 0 = silencio, -1 = la nota de antes sigue sonando
+DMus.MEL_DOOM = {
+    74, 0, 74, 72, 70, 0, 69, 0,     70, 70, 69, 67, 69, -1, -1, 0,
+    74, 0, 74, 77, 76, 0, 74, 73,    74, -1, -1, -1, 0, 0, 69, 0,
+    77, 0, 77, 76, 74, 0, 72, 0,     70, 0, 72, 74, 73, -1, 69, 0,
+    74, 76, 77, 79, 81, -1, 79, 77,  76, -1, 73, -1, 74, -1, 0, 0,
+}
+DMus.BAJO_DOOM = {38, 34, 38, 33, 41, 31, 38, 33}
+DMus.MEL_JEFE = {
+    62, 0, 62, 65, 64, 0, 62, 0,     69, 0, 68, 0, 67, 0, 66, 65,
+    62, 0, 62, 65, 64, 0, 62, 0,     70, -1, 69, -1, 68, -1, 67, -1,
+    74, 0, 74, 77, 76, 0, 74, 0,     81, 0, 80, 0, 79, 0, 78, 77,
+    74, 77, 81, 77, 74, 77, 81, 77,  82, -1, 81, -1, 80, -1, 74, 0,
+}
+DMus.BAJO_JEFE = {38, 38, 38, 34, 38, 38, 38, 34}
+
+-- ruido propio (no usa math.random para no cambiar los numeros del juego)
+function DMus.ruido()
+    DMus.sem = (DMus.sem * 16807) % 2147483647
+    return DMus.sem / 1073741823.5 - 1
+end
+-- lee una variable local del juego escondida dentro de una funcion (por ejemplo musicaActual)
+function DMus.leerLocal(fn, nombre)
+    if type(fn) ~= "function" then return nil end
+    local i = 1
+    while true do
+        local n, v = debug.getupvalue(fn, i)
+        if not n then return nil end
+        if n == nombre then return v end
+        i = i + 1
+    end
+end
+function DMus.hz(m) return 440 * 2 ^ ((m - 69) / 12) end
+-- cada juego cambia un poquito la cancion: otro tono, otro orden de frases y otros cambios de notas
+function DMus.variar(mel, orden, tono, cambios)
+    local r = {}
+    for f = 1, 4 do
+        local de = (orden[f] - 1) * 16
+        for k = 1, 16 do r[#r + 1] = mel[de + k] end
+    end
+    for k, v in pairs(cambios or {}) do r[k] = v end
+    for k = 1, #r do if r[k] > 0 then r[k] = r[k] + tono end end
+    return r
+end
+function DMus.nueva(nombre, bpm, mel, bajos, fuerte, tono)
+    local paso = 60 / bpm / 2
+    local n = math.floor(#mel * paso * DMus.SR)
+    -- se calcula una vez cual nota suena en cada paso, desde cuando y su frecuencia
+    local fm, ini, fb = {}, {}, {}
+    local ult, desde = 0, 0
+    for k = 1, #mel do
+        local m = mel[k]
+        if m ~= -1 then ult = m; desde = k - 1 end
+        fm[k] = (ult > 0) and DMus.hz(ult) or 0; ini[k] = desde
+        local r = bajos[math.floor((k - 1) / 8) % #bajos + 1] + tono
+        if (k - 1) % 4 == 2 then r = r + 12 end
+        fb[k] = DMus.hz(r)
+    end
+    local p = {nombre = nombre, paso = paso, n = n, i = 0, sd = love.sound.newSoundData(n, DMus.SR, 16, 1),
+        fm = fm, ini = ini, fb = fb, fuerte = fuerte, largo = #mel, vol = 0}
+    DMus.pistas[#DMus.pistas + 1] = p
+    return p
+end
+function DMus.muestra(p, t)
+    local paso = p.paso
+    local k = math.floor(t / paso)
+    if k >= p.largo then k = p.largo - 1 end
+    local tt = t - k * paso
+    local v = 0
+    -- la melodia: onda de pulso + una voz mas grave para que suene gorda
+    local f = p.fm[k + 1]
+    if f > 0 then
+        local dt = t - p.ini[k + 1] * paso
+        local env = math.max(0.35, 1 - dt / (paso * 3))
+        if dt < 0.01 then env = env * dt / 0.01 end
+        local ph = (t * f) % 1
+        v = v + ((ph < DMus.PULSO) and 1 or -1) * 0.055 * env
+        local ph2 = (t * f * 0.5) % 1
+        v = v + (math.abs(ph2 * 4 - 2) - 1) * 0.035 * env
+    end
+    -- el bajo: diente de sierra que salta de octava
+    local tb = p.fuerte and (tt % (paso / 2)) or tt
+    v = v + (((t * p.fb[k + 1]) % 1) * 2 - 1) * 0.05 * math.max(0, 1 - tb / paso * 0.9)
+    -- tambores: bombo en cada tiempo, tarola en el 2 y el 4, platillito siempre
+    if k % 2 == 0 and tt < 0.13 then
+        v = v + math.sin(2 * math.pi * (150 * tt - 380 * tt * tt)) * (1 - tt / 0.13) * 0.13
+    end
+    if p.fuerte and k % 8 == 7 and tt < 0.1 then
+        v = v + math.sin(2 * math.pi * (140 * tt - 350 * tt * tt)) * (1 - tt / 0.1) * 0.1
+    end
+    if k % 4 == 2 and tt < 0.11 then v = v + DMus.ruido() * (1 - tt / 0.11) * 0.065 end
+    if tt < 0.025 then v = v + DMus.ruido() * (1 - tt / 0.025) * 0.022 end
+    -- al empezar la cancion: un golpe de aviso
+    if k == 0 and tt < 0.3 then v = v + DMus.ruido() * (1 - tt / 0.3) * 0.04 end
+    return math.max(-1, math.min(1, v))
+end
+-- arma un pedacito de las canciones (primero la que se necesita ya)
+function DMus.armar(cuantos, primero)
+    local p = (primero and not primero.src) and primero or nil
+    if not p then
+        for _, q in ipairs(DMus.pistas) do if not q.src then p = q; break end end
+    end
+    if not p then DMus.listas = true; return end
+    local md = DMus.medida
+    local t0 = love.timer.getTime()
+    if not md.t0 then md.t0 = t0 end
+    local hasta = math.min(p.n - 1, p.i + cuantos - 1)
+    local sd, sr = p.sd, DMus.SR
+    for i = p.i, hasta do sd:setSample(i, DMus.muestra(p, i / sr)) end
+    p.i = hasta + 1
+    if p.i >= p.n then
+        p.src = love.audio.newSource(p.sd, "static")
+        p.src:setLooping(true); p.src:setVolume(0); p.vol = 0
+    end
+    local ms = (love.timer.getTime() - t0) * 1000
+    md.ms = md.ms + ms; md.cuadros = md.cuadros + 1
+    if ms > md.max then md.max = ms end
+    local pt = md[cuantos] or {ms = 0, n = 0, max = 0}
+    md[cuantos] = pt
+    pt.ms, pt.n = pt.ms + ms, pt.n + 1
+    if ms > pt.max then pt.max = ms end
+    if p.src then
+        local todas = true
+        for _, q in ipairs(DMus.pistas) do if not q.src then todas = false end end
+        if todas then md.listoEn = love.timer.getTime() - md.t0 end
+    end
+end
+DMus.doom = DMus.nueva("doom", DMus.BPM_DOOM, DMus.variar(DMus.MEL_DOOM, DMus.ORDEN_DOOM, DMus.TONO, DMus.CAMBIOS_DOOM), DMus.BAJO_DOOM, false, DMus.TONO)
+DMus.jefe = DMus.nueva("jefe", DMus.BPM_JEFE, DMus.variar(DMus.MEL_JEFE, DMus.ORDEN_JEFE, DMus.TONO, DMus.CAMBIOS_JEFE), DMus.BAJO_JEFE, true, DMus.TONO)
+
+function DMus.update(dt)
+    local fuera = DMus.pausado()       -- nil, "pausa" o "menu"
+    local q = (fuera ~= "menu") and DMus.quiere() or nil
+    if not DMus.listas then
+        -- (antes) DMus.armar(DMus.quiere() and 10000000 or DMus.POR_CUADRO)  -- congelaba la consola
+        DMus.armar(q and DMus.RAPIDO or DMus.POR_CUADRO, q)
+    end
+    if q and not q.src then q = nil end   -- todavia no esta lista: sigue sonando la de siempre
+    DMus.q = q
+    -- la musica de siempre baja cuando hay Doomsday y sube al terminar
+    local m = DMus.normal()
+    if m ~= DMus.m then
+        if DMus.m and DMus.base then DMus.m:setVolume(DMus.base) end   -- la de antes recupera su volumen
+        DMus.m = m
+        DMus.base = m and m:getVolume() or nil
+        DMus.puesto = DMus.base
+    end
+    local obj = (q and fuera == nil) and 0 or 1
+    if DMus.factor ~= obj then
+        local d = dt * ((obj == 0) and 1.5 or 0.5)
+        DMus.factor = (DMus.factor < obj) and math.min(obj, DMus.factor + d) or math.max(obj, DMus.factor - d)
+    end
+    if m then
+        local v = m:getVolume()
+        if math.abs(v - DMus.puesto) > 0.001 then DMus.base = v end   -- el juego le cambio el volumen
+        local nv = DMus.base * DMus.factor
+        if math.abs(nv - v) > 0.0005 then m:setVolume(nv) end
+        DMus.puesto = nv
+    end
+    local aj = DMus.ajuste()
+    for _, p in ipairs(DMus.pistas) do
+        if p.src then
+            if fuera == "menu" then
+                -- se salio al menu: la del Doomsday se calla de una vez
+                p.vol = 0; p.src:setVolume(0)
+                if p.src:isPlaying() then p.src:stop() end
+            elseif fuera == "pausa" then
+                -- en pausa se queda quieta y sigue donde iba al volver
+                if p.src:isPlaying() then p.src:pause() end
+            else
+                local o = (p == q) and DMus.VOL * aj or 0
+                if p.vol ~= o then
+                    local d = dt * ((p == q) and 1.2 or 0.8)
+                    p.vol = (p.vol < o) and math.min(o, p.vol + d) or math.max(o, p.vol - d)
+                    p.src:setVolume(p.vol)
+                end
+                if p.vol > 0 and not p.src:isPlaying() then p.src:play() end
+                if p.vol <= 0 and p.src:isPlaying() then p.src:stop() end
+            end
+        end
+    end
+end
+DMus._update = love.update
+function love.update(dt)
+    DMus._update(dt)
+    DMus.update(math.min(dt, 0.1))
+end
+-- (musica doom) fin
+
+-- =====================================================================
+-- (texturas) (idea de Maximo) TEXTURAS NUEVAS
+--   * Karts, arboles, rocas, cajas y todos los dibujos: luz arriba y sombra abajo/derecha
+--     (se pinta UNA vez al hacer cada dibujo; los contornos oscuros no se tocan).
+--   * Montanas del fondo: antes eran una figura lisa; ahora tienen cresta con luz, vetas de roca
+--     y se oscurecen hacia abajo (con puntitos, como en los juegos de pixeles). Hecho una vez en el atlas.
+--   Todo vive en MX.TEX (sin locales nuevos). En cada cuadro se dibuja lo mismo que antes.
+-- =====================================================================
+MX.TEX = {BAYER = {0, 8, 2, 10, 12, 4, 14, 6, 3, 11, 1, 9, 15, 7, 13, 5}}
+-- luz y sombra de un dibujo (ImageData) recien hecho
+function MX.TEX.sombrear(d)
+    local w, h = d:getWidth(), d:getHeight()
+    if w < 7 or h < 7 then return end
+    local function lleno(x, y)
+        if x < 0 or y < 0 or x >= w or y >= h then return false end
+        local _, _, _, a = d:getPixel(x, y)
+        return a > 0.5
+    end
+    local cambios = {}
+    for y = 0, h - 1 do
+        for x = 0, w - 1 do
+            local r, g, b, a = d:getPixel(x, y)
+            -- solo el color de adentro (los contornos oscuros quedan igual)
+            if a > 0.5 and (r + g + b) > 0.45 then
+                local f = 1
+                if not lleno(x, y - 1) then f = 1.17
+                elseif not lleno(x, y + 1) or not lleno(x + 1, y) then f = 0.82 end
+                if f ~= 1 then cambios[#cambios + 1] = {x, y, f} end
+            end
+        end
+    end
+    for _, c in ipairs(cambios) do
+        local r, g, b, a = d:getPixel(c[1], c[2])
+        d:setPixel(c[1], c[2], math.min(1, r * c[3]), math.min(1, g * c[3]), math.min(1, b * c[3]), a)
+    end
+end
+AT.tex = MX.TEX.sombrear   -- los dibujos de mapas (datosImagen) llaman a AT.tex
+-- los karts (tambien los que se pintan en el GARAJE) pasan por aqui
+MX.TEX.kartBase = MX.kartDatos
+function MX.kartDatos(pi, pin)
+    local res = MX.TEX.kartBase(pi, pin)
+    for _, d in ipairs(res) do MX.TEX.sombrear(d) end
+    return res
+end
+-- montanas: la imagen es blanca (se tine con el color del paisaje); los grises la sombrean
+function MX.TEX.monte(d, capa)
+    local w, h = d:getWidth(), d:getHeight()
+    for x = 0, w - 1 do
+        local top
+        for y = 0, h - 1 do
+            local _, _, _, a = d:getPixel(x, y)
+            if a > 0 then top = y; break end
+        end
+        if top then
+            local veta = ((x * 92821 + capa * 68917) % 997) < 90   -- vetas de roca (siempre en el mismo lugar)
+            for y = top, h - 1 do
+                local p = (y - top) / math.max(1, h - top)
+                local v
+                if y == top then v = 1
+                elseif y == top + 1 then v = 0.95
+                else
+                    -- de 0.97 arriba a 0.82 abajo, con puntitos entre los dos tonos
+                    local t = (1 - p) * 3
+                    local i = math.floor(t)
+                    local frac = t - i
+                    local umbral = MX.TEX.BAYER[(y % 4) * 4 + (x % 4) + 1] / 16
+                    local n = (frac > umbral) and (i + 1) or i
+                    v = 0.82 + math.min(3, n) * 0.05
+                    if veta and y - top > 2 and y - top < 2 + (x % 5) * 2 then v = v - 0.06 end
+                end
+                d:setPixel(x, y, v, v, v, 1)
+            end
+        end
+    end
+end
+-- (texturas) fin
+
+-- =====================================================================
+-- (logros) (idea de Maximo) LOGROS: GANA PUNTOS MAXIMOT
+--   El modulo comun es logros.lua (el mismo en todos los juegos). Los 33 LOGROS que ya tenia el juego
+--   (los que dan monedas) siguen igual y ahora cada uno da su logro nuevo con PUNTOS MAXIMOT y cartel.
+--   El aviso viejo ("LOGRO: ... +monedas" en los resultados) ya no sale: no hay aviso doble.
+--   La opcion LOGROS del menu abre la pantalla nueva; tambien esta en la PAUSA. Todo vive en MX.LG y MX.LGX.
+-- =====================================================================
+MX.LGX = {}
+-- PM de cada logro viejo (10 facil, 25-50 medio, 100 dificil) y cuales son secretos
+MX.LGX.PTS = {
+    victoria = 10, carreras10 = 10, carreras50 = 50, derrape = 25, saltos = 10, atajo = 10, oro = 50, elim = 25,
+    monedas30 = 25, jefe1 = 25, jefes = 100, fantasma = 25, limpio = 50, pinturas = 25, rico = 25, sorpresa = 25,
+    copaLeyenda = 100, jefe4 = 100, probador = 25, congelador = 25, bombazo = 25, ultra = 25, rebufos = 25, dorado = 10,
+    doom1 = 50, doom3 = 100, meteoros = 25, dorada = 25, reyfin = 100, pinturas12 = 50, racha3 = 50, racha5 = 100, foto = 25,
+}
+MX.LGX.SECRETO = {foto = true, dorada = true}
+MX.LGX.LISTA = {
+    {id = "primera", nombre = "BANDERA A CUADROS", txt = "TERMINA TU PRIMERA CARRERA", pts = 10},
+}
+for _, l in ipairs(MX.LOGROS) do
+    MX.LGX.LISTA[#MX.LGX.LISTA + 1] = {id = "v_" .. l.id, nombre = l.nombre, txt = l.txt,
+        pts = MX.LGX.PTS[l.id] or 25, secreto = MX.LGX.SECRETO[l.id]}
+end
+MX.LGX.LISTA[#MX.LGX.LISTA + 1] = {id = "ultimo", nombre = "EL QUE CIERRA", txt = "LLEGA EN ULTIMO LUGAR", pts = 10, secreto = true}
+-- cada medio segundo: los logros viejos dan su logro nuevo
+function MX.LGX.revisar()
+    local LG = MX.LG
+    if not save or not save.logros then return end
+    if save.stats and (save.stats.carreras or 0) >= 1 then LG.ganar("primera") end
+    for _, l in ipairs(MX.LOGROS) do
+        if save.logros[l.id] then LG.ganar("v_" .. l.id) end
+    end
+end
+-- secreto: llegar en ultimo lugar
+MX.LGX.finBase = MX.finCarrera
+MX.finCarrera = function(res)
+    MX.LGX.finBase(res)
+    if MX.LG and #res > 1 and G.lugarJugador == #res and G.modo ~= "crono" and G.modo ~= "explorar" then MX.LG.ganar("ultimo") end
+end
+MX.LG = require("logros")
+MX.LG.iniciar({
+    juego = "kartsmaximot", ancho = W, alto = H,
+    lista = MX.LGX.LISTA,
+    fondo = function() dibujarFondoMenu(0.6) end,
+    actualizarFondo = function(dt)
+        G.reloj = G.reloj + dt
+        if PISTAS[fondo.pista] then fondo.z = (fondo.z + 6500 * dt) % PISTAS[fondo.pista].largo end
+    end,
+    revisar = MX.LGX.revisar,
+    sonarMenu = function() sonar("mover") end,
+    colores = {amarillo = C.amarillo, panel = C.panel, oscuro = C.oscuro, fondo = C.fondo},
+})
+MX.LG.enganchar()
+-- la opcion LOGROS en la PAUSA (antes de SALIR AL MENU); en el menu ya estaba
+table.insert(MX.M3.PAUSA_OPS, #MX.M3.PAUSA_OPS, "LOGROS")
+-- (logros) fin
 
 -- MaximotOS: MENU RAPIDO (SELECT en la consola, F1 en la PC): seguir, guardar, cargar, brillo, volumen, salir, apagar
 require("menurapido").poner({nombre = "KARTS MAXIMOT", guardar = function() if save then guardar() end end})

@@ -21,6 +21,9 @@
 --     compra el TALADRO DOOMSDAY) y ESCENAS DE CINE al empezar y al terminar el DOOMSDAY
 --   * (3.0) METEORITO DE DOOMSITA, IMAN DOOMSITA (tienda), REY DEL FIN EN FURIA, 6 LOGROS con la
 --     SKIN CRISTAL, BRASAS del DOOMSDAY; y el juego mas ligero para la consola (teclado y bichos)
+--   * (logros) LOGROS: GANA PUNTOS MAXIMOT (PM). 34 logros con cartel, sonido y su pantalla (TITULO y PAUSA).
+--     Viven en logros.lua (el mismo archivo para todos los juegos Maximot)
+--   * (texturas) TEXTURAS NUEVAS: tierra, roca, minerales, fondo de las cuevas y el robot con mas detalle
 -- Consola: cruceta/stick mover y cavar (abajo cava), ARRIBA o A vuela,
 --          B dinamita, X/Y teletransporte, Start pausa, Select+Start salir
 -- PC:      flechas/WASD, Z vuela, X dinamita, C teletransporte, Enter pausa
@@ -2658,6 +2661,8 @@ local MIN_FORMAS = {
                     end
                     P(2, 1, {1, 1, 1}); P(5, 2, {1, 1, 1}); P(1, 3, {1, 1, 1}, 0.9); P(4, 0, {1, 1, 1}, 0.9); P(6, 3, {1, 1, 1}, 0.85)
                 end
+                -- (texturas) mas detalle en la base de cada cuadro (antes de poner el mineral encima)
+                if MUNDO.TEX then MUNDO.TEX.base(tipo, z, v, P, ZZ, ac, id, ox, oy) end
                 -- if tipo == "g" then   -- burbujas de gas verdes   (antes: casi no se distinguian de la roca)
                 --     for k = 1, 3 do
                 --         local x, y = g:random(1, 5), g:random(1, 5)
@@ -2683,6 +2688,8 @@ local MIN_FORMAS = {
                     P(3, 4, {1, 0.85, 0.2}); P(4, 4, {1, 0.85, 0.2}); P(3, 5, {1, 0.85, 0.2}); P(4, 5, {0.8, 0.6, 0.1})
                     P(3, 3, {1, 1, 0.7})
                 end
+                -- (texturas) sombra y brillo de los minerales y detalles finales
+                if MUNDO.TEX then MUNDO.TEX.final(tipo, z, v, P, ZZ, ac, id, ox, oy) end
                 -- QUAD[tipo][z][v] = love.graphics.newQuad(ox, oy, T, T, AW, AH)   (antes)
                 QUAD[tipo][zn][v] = love.graphics.newQuad(ox, oy, T, T, AW, AH)
             end
@@ -2709,6 +2716,8 @@ local MIN_FORMAS = {
             if y <= 1 then return ((x + y) % 4 < 2) and {1, 0.8, 0.1} or {0.12, 0.12, 0.15}, 1
             elseif y == 2 then return negro, 0.45 end end),
     }
+    -- (texturas) calcomanias transparentes (grietas, piedritas, fosiles...) que varian cada cuadro
+    if MUNDO.TEX then MUNDO.TEX.decos(capa) end
     ATLAS = love.graphics.newImage(id)
     ATLAS:setFilter("nearest", "nearest")
     -- lote = love.graphics.newSpriteBatch(ATLAS, 30 * COLS, "stream")   (antes: se rehacia cada cuadro)
@@ -3042,6 +3051,7 @@ local function sacarCuadro(c, r, porDinamita)
     local cx, cy = (c - 1) * T + 4, (r - 1) * T + 4
     mapa[r][c] = "."
     DIBUJO.sucio = true
+    if MUNDO.LGX then MUNDO.LGX.cavo(ch, q, porDinamita) end   -- (logros) cuenta lo que cavas
     if q.mineral then
         local mi = MIN[q.mineral]
         if cargaTotal() >= valorDe("mochila") then
@@ -4701,6 +4711,7 @@ accionReal = function(a)
             elseif op == "SALIR" then
                 guardar()
                 love.event.quit()
+            elseif op == "LOGROS" then MUNDO.LG.pantalla()   -- (logros) la pantalla de LOGROS
             end
         elseif a == "atras" then menu.confirmar = false
         end
@@ -4768,6 +4779,7 @@ accionReal = function(a)
                 save.sonido = not save.sonido
                 love.audio.setVolume(save.sonido and 1 or 0)
             elseif op == "SKIN" then MUNDO.V3.siguienteSkin()   -- (3.0) cambiar la skin del robot
+            elseif op == "LOGROS" then MUNDO.LG.pantalla()      -- (logros) la pantalla de LOGROS
             else
                 guardar()
                 estado = "titulo"
@@ -5499,6 +5511,11 @@ ARTE.dibujos = {
     escudo   = {"KKKKKKK", "KCWCCcK", "KCWCCcK", "KCCCCcK", ".KCCcK.", "..KcK..", "...K..."},
 }
 ARTE.objHUD = {"dinamita", "teleporte", "botiquin", "bidon", "escudo"}
+-- (texturas) el robot con mas detalle: brillo en el casco, luz del lado izquierdo, sombra a la derecha y remaches
+-- (antes) robot1 = {"..KKKK..", ".KYYYYK.", "KOOOcCWK", "KOOOcCCK", "KooooooK", "KgGgGgGK", "KGgGgGgK", ".KKKKKK."}
+-- (antes) robot2 = {"..KKKK..", ".KYYYYK.", "KOOOcCWK", "KOOOcCCK", "KooooooK", "KGgGgGgK", "KgGgGgGK", ".KKKKKK."}
+ARTE.dibujos.robot1 = {"..KKKK..", ".KWYYOK.", "KYOOcCWK", "KYOOcCCK", "KoLooLoK", "KgGgGgGK", "KGgGgGgK", ".KKKKKK."}
+ARTE.dibujos.robot2 = {"..KKKK..", ".KWYYOK.", "KYOOcCWK", "KYOOcCCK", "KoLooLoK", "KGgGgGgK", "KgGgGgGK", ".KKKKKK."}
 
 -- PAISES: mas colores y los enemigos nuevos (8x8, mirando a la derecha). El cuadro 2 de cada
 -- enemigo se hace solo: la fila de abajo (las patitas) se recorre un pixel.
@@ -6323,10 +6340,15 @@ local function rehacerLote(r1)
         for c = 1, COLS do
             local ch = fila[c]
             local x = (c - 1) * T
-            local v = (c * 7 + r * 13) % 3 + 1
+            -- local v = (c * 7 + r * 13) % 3 + 1   (antes: se veian diagonales que se repetian)
+            -- (texturas) cada cuadro escoge su dibujo con una semilla fija (no parpadea) y a veces lleva calcomania
+            local hv = (c * 92821 + r * 68917 + (c * r) % 13 * 7919) % 997
+            local v = hv % 3 + 1
+            local deco = MUNDO.TEX and MUNDO.TEX.DECO[ch] and MUNDO.TEX.DECO[ch][math.floor(hv / 3) % 31]
             if ch == "." then
                 if r > SUP then
                     lote:add(QUAD.hueco[z][v], x, y)
+                    if deco then lote:add(deco, x, y) end   -- (texturas)
                     if arriba and arriba[c] ~= "." and r - 1 >= SUP then lote:add(B.techo, x, y) end
                     if c > 1 and fila[c - 1] ~= "." then lote:add(B.izq, x, y) end
                     if c < COLS and fila[c + 1] ~= "." then lote:add(B.der, x, y) end
@@ -6334,6 +6356,7 @@ local function rehacerLote(r1)
             else
                 local q = QUAD[ch]
                 if q then lote:add(q[z][v], x, y) end
+                if deco and r > SUP then lote:add(deco, x, y) end   -- (texturas)
                 if r > SUP and arriba and arriba[c] == "." then lote:add(B.luz, x, y) end
                 if abajo and abajo[c] == "." then lote:add(B.abajo, x, y) end
                 if ch == "m" and (not arriba or arriba[c] ~= "m") then lote:add(B.peligro, x, y) end
@@ -6994,13 +7017,19 @@ local function dibujarTitulo()
         local t = op
         if op == "SONIDO" then t = "SONIDO: " .. (save.sonido and "SI" or "NO") end
         if op == "NUEVA MINA" and sel and menu.confirmar then t = "SEGURO? A OTRA VEZ" end
-        local y = 86 + (i - 1) * 18
-        panel(48, y, 104, 14, sel and C.amarillo or C.oscuro, sel and C.oscuro or C.panel, 0.95)
+        if op == "LOGROS" then t = MUNDO.LG.textoMenu() end   -- (logros) "LOGROS  120 PM"
+        -- local y = 86 + (i - 1) * 18   (antes: 4 opciones)
+        -- panel(48, y, 104, 14, sel and C.amarillo or C.oscuro, sel and C.oscuro or C.panel, 0.95)   (antes)
+        -- (logros) 5 opciones: un poco mas juntas para que quepan arriba de los trofeos
+        local y = 84 + (i - 1) * 14
+        panel(48, y, 104, 13, sel and C.amarillo or C.oscuro, sel and C.oscuro or C.panel, 0.95)
         if sel then
             local b = math.floor(tiempo * 4) % 2
-            texto(">", 53 + b, y + 5, 1, C.amarillo); texto("<", 144 - b, y + 5, 1, C.amarillo)
+            -- texto(">", 53 + b, y + 5, 1, C.amarillo); texto("<", 144 - b, y + 5, 1, C.amarillo)   (antes)
+            texto(">", 53 + b, y + 4, 1, C.amarillo); texto("<", 144 - b, y + 4, 1, C.amarillo)
         end
-        textoCentro(t, y + 5, 1, sel and C.amarillo or C.blanco)
+        -- textoCentro(t, y + 5, 1, sel and C.amarillo or C.blanco)   (antes)
+        textoCentro(t, y + 4, 1, sel and C.amarillo or C.blanco)
     end
     --[[ (antes: se armaba en cada cuadro)
     local r = "RECORD " .. save.record .. " M   $" .. din(save.dinero)
@@ -7354,11 +7383,15 @@ local function dibujarPausa()
         local s = op
         if op == "SONIDO" then s = "SONIDO: " .. (save.sonido and "SI" or "NO") end
         if op == "SKIN" then s = MUNDO.V3.textoSkin() end   -- (3.0)
+        if op == "LOGROS" then s = MUNDO.LG.textoMenu() end   -- (logros)
         -- panel(40, 58 + (i - 1) * 20, 120, 16, sel and C.amarillo or C.oscuro, sel and C.oscuro or C.panel, 0.95)   (antes)
         -- textoCentro(s, 64 + (i - 1) * 20, 1, sel and C.amarillo or C.blanco)   (antes)
         -- (3.0) 4 opciones: un poco mas juntas para que no tapen la ayuda
-        panel(40, 50 + (i - 1) * 16, 120, 14, sel and C.amarillo or C.oscuro, sel and C.oscuro or C.panel, 0.95)
-        textoCentro(s, 55 + (i - 1) * 16, 1, sel and C.amarillo or C.blanco)
+        -- panel(40, 50 + (i - 1) * 16, 120, 14, sel and C.amarillo or C.oscuro, sel and C.oscuro or C.panel, 0.95)   (antes)
+        -- textoCentro(s, 55 + (i - 1) * 16, 1, sel and C.amarillo or C.blanco)   (antes)
+        -- (logros) 5 opciones (con LOGROS): todavia un poco mas juntas
+        panel(40, 46 + (i - 1) * 13, 120, 12, sel and C.amarillo or C.oscuro, sel and C.oscuro or C.panel, 0.95)
+        textoCentro(s, 50 + (i - 1) * 13, 1, sel and C.amarillo or C.blanco)
     end
     MUNDO.V3.dibujarTrofeos(114)   -- (3.0) cuantos DOOMSDAY sobreviviste
     panel(6, 122, W - 12, 52, C.oscuro, C.panel, 0.9)
@@ -8188,7 +8221,8 @@ function MUNDO.V3.actualizar(dt)
     local V = MUNDO.V3
     if not V.saludo then
         V.saludo = true
-        avisar("NUEVO V3.0: DOOMSDAY Y EL REY DEL FIN!", C.rojo, 4)
+        -- avisar("NUEVO V3.0: DOOMSDAY Y EL REY DEL FIN!", C.rojo, 4)   (antes)
+        avisar("NUEVO: LOGROS Y TEXTURAS NUEVAS!", C.amarillo, 4)   -- (logros) (texturas) las novedades
         V.revisarSkins(true)
         V.revisarLogros(true)   -- (3.0)
     end
@@ -8375,11 +8409,14 @@ function MUNDO.V3.dibujarTrofeos(y)
     -- local s = V.TXT_TROFEO[n]   (antes)
     local nl = V.contarLogros()
     -- local clave = n * 100000 + nd   (antes)
-    local clave = (n * 100000 + nd) * 10 + nl
+    -- local clave = (n * 100000 + nd) * 10 + nl   (antes)
+    local pm = (MUNDO.LG and MUNDO.LG.puntos and MUNDO.LG.puntos()) or 0   -- (logros) los PUNTOS MAXIMOT
+    local clave = (n * 100000 + nd) * 100000 + pm   -- (logros)
     local s = V.TXT_TROFEO[clave]
     -- if not s then s = "DOOMSDAY SOBREVIVIDOS: " .. n; V.TXT_TROFEO[n] = s end   (antes)
     -- if not s then s = "DOOMSDAY SOBREVIVIDOS " .. n .. "  DOOMSITA " .. nd; ... end   (antes)
-    if not s then s = "DOOMSDAY " .. n .. "  DOOMSITA " .. nd .. "  LOGROS " .. nl .. "/" .. #V.LOGROS; V.TXT_TROFEO[clave] = s end   -- (3.0)
+    -- if not s then s = "DOOMSDAY " .. n .. "  DOOMSITA " .. nd .. "  LOGROS " .. nl .. "/" .. #V.LOGROS; V.TXT_TROFEO[clave] = s end   -- (3.0)   (antes)
+    if not s then s = "DOOMSDAY " .. n .. "  DOOMSITA " .. nd .. "  LOGROS " .. pm .. " PM"; V.TXT_TROFEO[clave] = s end   -- (logros)
     textoCentroSombra(s, y, C.rojo)
 end
 
@@ -8595,7 +8632,9 @@ function MUNDO.V3.revisarLogros(callado)
     for i, l in ipairs(V.LOGROS) do
         if not V.logrosVistos[i] and l.hecho() then
             V.logrosVistos[i] = true
-            if not callado then avisar("LOGRO: " .. l.nombre .. "!", C.amarillo, 3); sonar(SFX.reliquia) end
+            -- if not callado then avisar("LOGRO: " .. l.nombre .. "!", C.amarillo, 3); sonar(SFX.reliquia) end   (antes)
+            -- (logros) ahora estos 6 tambien son LOGROS nuevos: sale su cartel con PUNTOS MAXIMOT (sin aviso doble)
+            if not callado and not MUNDO.LG then avisar("LOGRO: " .. l.nombre .. "!", C.amarillo, 3); sonar(SFX.reliquia) end
         end
     end
 end
@@ -8772,6 +8811,509 @@ function love.load(...)
         return (fv % 1 < 0.35) and 1 or -1
     end, 0.12)
 end
+
+-- ===== (musica doom) INICIO =====
+-- =====================================================================
+-- (musica doom) (idea de Maximo) MUSICA NUEVA DEL DOOMSDAY
+--   Cuando llega el Doomsday la musica de siempre se apaga despacito y entra
+--   una cancion epica (rapida, con tambores). Cuando sale el REY DEL FIN suena
+--   otra mas fuerte, la del jefe. Al terminar regresa la musica de siempre.
+--   Las dos canciones son originales y se arman aqui mismo con ondas:
+--   se van armando poquito a poco en cada cuadro para no trabar el juego.
+--   Si el Doomsday llega antes de que esten listas, sigue la musica de siempre
+--   y se arman mas rapido (pero sin congelar la consola) hasta que esten.
+--   Todo vive en la tabla global DMus (no agrega locales de arriba).
+-- =====================================================================
+DMus = {listas = false, pistas = {}, SR = 22050, VOL = 0.8, POR_CUADRO = 2000, RAPIDO = 12000,
+    factor = 1, m = nil, base = nil, puesto = nil, sem = 20261218,
+    medida = {ms = 0, cuadros = 0, max = 0, listoEn = nil, t0 = nil}}
+-- ---- lo de este juego (Excavabot) ----
+DMus.TONO, DMus.PULSO = -3, 0.35
+DMus.BPM_DOOM, DMus.BPM_JEFE = 144, 168
+DMus.ORDEN_DOOM, DMus.ORDEN_JEFE = {1, 2, 4, 3}, {2, 1, 3, 4}
+DMus.CAMBIOS_DOOM, DMus.CAMBIOS_JEFE = {}, {}
+-- el Doomsday vive en MUNDO.V3.dd; el REY DEL FIN baja en la fase "rey"
+-- y "fin" (la escena de cine del final) solo llega despues de ganarle al rey
+function DMus.quiere()
+    local d = MUNDO and MUNDO.V3 and MUNDO.V3.dd
+    if not d then return nil end
+    if d.fase == "rey" or d.fase == "fin" then return DMus.jefe end
+    return DMus.doom
+end
+-- la musica de siempre es musicaActual (el juego le pone 0.6 al tocarla)
+function DMus.normal() return musicaActual end
+-- AJUSTES: SONIDO SI / NO apaga todo el audio (love.audio.setVolume), asi que aqui no hace falta nada
+function DMus.ajuste() return 1 end
+function DMus.pausado()
+    if estado == "pausa" then return "pausa" end
+    if estado ~= "jugando" then return "menu" end
+end
+-- notas MIDI; 0 = silencio, -1 = la nota de antes sigue sonando
+DMus.MEL_DOOM = {
+    74, 0, 74, 72, 70, 0, 69, 0,     70, 70, 69, 67, 69, -1, -1, 0,
+    74, 0, 74, 77, 76, 0, 74, 73,    74, -1, -1, -1, 0, 0, 69, 0,
+    77, 0, 77, 76, 74, 0, 72, 0,     70, 0, 72, 74, 73, -1, 69, 0,
+    74, 76, 77, 79, 81, -1, 79, 77,  76, -1, 73, -1, 74, -1, 0, 0,
+}
+DMus.BAJO_DOOM = {38, 34, 38, 33, 41, 31, 38, 33}
+DMus.MEL_JEFE = {
+    62, 0, 62, 65, 64, 0, 62, 0,     69, 0, 68, 0, 67, 0, 66, 65,
+    62, 0, 62, 65, 64, 0, 62, 0,     70, -1, 69, -1, 68, -1, 67, -1,
+    74, 0, 74, 77, 76, 0, 74, 0,     81, 0, 80, 0, 79, 0, 78, 77,
+    74, 77, 81, 77, 74, 77, 81, 77,  82, -1, 81, -1, 80, -1, 74, 0,
+}
+DMus.BAJO_JEFE = {38, 38, 38, 34, 38, 38, 38, 34}
+
+-- ruido propio (no usa math.random para no cambiar los numeros del juego)
+function DMus.ruido()
+    DMus.sem = (DMus.sem * 16807) % 2147483647
+    return DMus.sem / 1073741823.5 - 1
+end
+-- lee una variable local del juego escondida dentro de una funcion (por ejemplo musicaActual)
+function DMus.leerLocal(fn, nombre)
+    if type(fn) ~= "function" then return nil end
+    local i = 1
+    while true do
+        local n, v = debug.getupvalue(fn, i)
+        if not n then return nil end
+        if n == nombre then return v end
+        i = i + 1
+    end
+end
+function DMus.hz(m) return 440 * 2 ^ ((m - 69) / 12) end
+-- cada juego cambia un poquito la cancion: otro tono, otro orden de frases y otros cambios de notas
+function DMus.variar(mel, orden, tono, cambios)
+    local r = {}
+    for f = 1, 4 do
+        local de = (orden[f] - 1) * 16
+        for k = 1, 16 do r[#r + 1] = mel[de + k] end
+    end
+    for k, v in pairs(cambios or {}) do r[k] = v end
+    for k = 1, #r do if r[k] > 0 then r[k] = r[k] + tono end end
+    return r
+end
+function DMus.nueva(nombre, bpm, mel, bajos, fuerte, tono)
+    local paso = 60 / bpm / 2
+    local n = math.floor(#mel * paso * DMus.SR)
+    -- se calcula una vez cual nota suena en cada paso, desde cuando y su frecuencia
+    local fm, ini, fb = {}, {}, {}
+    local ult, desde = 0, 0
+    for k = 1, #mel do
+        local m = mel[k]
+        if m ~= -1 then ult = m; desde = k - 1 end
+        fm[k] = (ult > 0) and DMus.hz(ult) or 0; ini[k] = desde
+        local r = bajos[math.floor((k - 1) / 8) % #bajos + 1] + tono
+        if (k - 1) % 4 == 2 then r = r + 12 end
+        fb[k] = DMus.hz(r)
+    end
+    local p = {nombre = nombre, paso = paso, n = n, i = 0, sd = love.sound.newSoundData(n, DMus.SR, 16, 1),
+        fm = fm, ini = ini, fb = fb, fuerte = fuerte, largo = #mel, vol = 0}
+    DMus.pistas[#DMus.pistas + 1] = p
+    return p
+end
+function DMus.muestra(p, t)
+    local paso = p.paso
+    local k = math.floor(t / paso)
+    if k >= p.largo then k = p.largo - 1 end
+    local tt = t - k * paso
+    local v = 0
+    -- la melodia: onda de pulso + una voz mas grave para que suene gorda
+    local f = p.fm[k + 1]
+    if f > 0 then
+        local dt = t - p.ini[k + 1] * paso
+        local env = math.max(0.35, 1 - dt / (paso * 3))
+        if dt < 0.01 then env = env * dt / 0.01 end
+        local ph = (t * f) % 1
+        v = v + ((ph < DMus.PULSO) and 1 or -1) * 0.055 * env
+        local ph2 = (t * f * 0.5) % 1
+        v = v + (math.abs(ph2 * 4 - 2) - 1) * 0.035 * env
+    end
+    -- el bajo: diente de sierra que salta de octava
+    local tb = p.fuerte and (tt % (paso / 2)) or tt
+    v = v + (((t * p.fb[k + 1]) % 1) * 2 - 1) * 0.05 * math.max(0, 1 - tb / paso * 0.9)
+    -- tambores: bombo en cada tiempo, tarola en el 2 y el 4, platillito siempre
+    if k % 2 == 0 and tt < 0.13 then
+        v = v + math.sin(2 * math.pi * (150 * tt - 380 * tt * tt)) * (1 - tt / 0.13) * 0.13
+    end
+    if p.fuerte and k % 8 == 7 and tt < 0.1 then
+        v = v + math.sin(2 * math.pi * (140 * tt - 350 * tt * tt)) * (1 - tt / 0.1) * 0.1
+    end
+    if k % 4 == 2 and tt < 0.11 then v = v + DMus.ruido() * (1 - tt / 0.11) * 0.065 end
+    if tt < 0.025 then v = v + DMus.ruido() * (1 - tt / 0.025) * 0.022 end
+    -- al empezar la cancion: un golpe de aviso
+    if k == 0 and tt < 0.3 then v = v + DMus.ruido() * (1 - tt / 0.3) * 0.04 end
+    return math.max(-1, math.min(1, v))
+end
+-- arma un pedacito de las canciones (primero la que se necesita ya)
+function DMus.armar(cuantos, primero)
+    local p = (primero and not primero.src) and primero or nil
+    if not p then
+        for _, q in ipairs(DMus.pistas) do if not q.src then p = q; break end end
+    end
+    if not p then DMus.listas = true; return end
+    local md = DMus.medida
+    local t0 = love.timer.getTime()
+    if not md.t0 then md.t0 = t0 end
+    local hasta = math.min(p.n - 1, p.i + cuantos - 1)
+    local sd, sr = p.sd, DMus.SR
+    for i = p.i, hasta do sd:setSample(i, DMus.muestra(p, i / sr)) end
+    p.i = hasta + 1
+    if p.i >= p.n then
+        p.src = love.audio.newSource(p.sd, "static")
+        p.src:setLooping(true); p.src:setVolume(0); p.vol = 0
+    end
+    local ms = (love.timer.getTime() - t0) * 1000
+    md.ms = md.ms + ms; md.cuadros = md.cuadros + 1
+    if ms > md.max then md.max = ms end
+    local pt = md[cuantos] or {ms = 0, n = 0, max = 0}
+    md[cuantos] = pt
+    pt.ms, pt.n = pt.ms + ms, pt.n + 1
+    if ms > pt.max then pt.max = ms end
+    if p.src then
+        local todas = true
+        for _, q in ipairs(DMus.pistas) do if not q.src then todas = false end end
+        if todas then md.listoEn = love.timer.getTime() - md.t0 end
+    end
+end
+DMus.doom = DMus.nueva("doom", DMus.BPM_DOOM, DMus.variar(DMus.MEL_DOOM, DMus.ORDEN_DOOM, DMus.TONO, DMus.CAMBIOS_DOOM), DMus.BAJO_DOOM, false, DMus.TONO)
+DMus.jefe = DMus.nueva("jefe", DMus.BPM_JEFE, DMus.variar(DMus.MEL_JEFE, DMus.ORDEN_JEFE, DMus.TONO, DMus.CAMBIOS_JEFE), DMus.BAJO_JEFE, true, DMus.TONO)
+
+function DMus.update(dt)
+    local fuera = DMus.pausado()       -- nil, "pausa" o "menu"
+    local q = (fuera ~= "menu") and DMus.quiere() or nil
+    if not DMus.listas then
+        -- (antes) DMus.armar(DMus.quiere() and 10000000 or DMus.POR_CUADRO)  -- congelaba la consola
+        DMus.armar(q and DMus.RAPIDO or DMus.POR_CUADRO, q)
+    end
+    if q and not q.src then q = nil end   -- todavia no esta lista: sigue sonando la de siempre
+    DMus.q = q
+    -- la musica de siempre baja cuando hay Doomsday y sube al terminar
+    local m = DMus.normal()
+    if m ~= DMus.m then
+        if DMus.m and DMus.base then DMus.m:setVolume(DMus.base) end   -- la de antes recupera su volumen
+        DMus.m = m
+        DMus.base = m and m:getVolume() or nil
+        DMus.puesto = DMus.base
+    end
+    local obj = (q and fuera == nil) and 0 or 1
+    if DMus.factor ~= obj then
+        local d = dt * ((obj == 0) and 1.5 or 0.5)
+        DMus.factor = (DMus.factor < obj) and math.min(obj, DMus.factor + d) or math.max(obj, DMus.factor - d)
+    end
+    if m then
+        local v = m:getVolume()
+        if math.abs(v - DMus.puesto) > 0.001 then DMus.base = v end   -- el juego le cambio el volumen
+        local nv = DMus.base * DMus.factor
+        if math.abs(nv - v) > 0.0005 then m:setVolume(nv) end
+        DMus.puesto = nv
+    end
+    local aj = DMus.ajuste()
+    for _, p in ipairs(DMus.pistas) do
+        if p.src then
+            if fuera == "menu" then
+                -- se salio al menu: la del Doomsday se calla de una vez
+                p.vol = 0; p.src:setVolume(0)
+                if p.src:isPlaying() then p.src:stop() end
+            elseif fuera == "pausa" then
+                -- en pausa se queda quieta y sigue donde iba al volver
+                if p.src:isPlaying() then p.src:pause() end
+            else
+                local o = (p == q) and DMus.VOL * aj or 0
+                if p.vol ~= o then
+                    local d = dt * ((p == q) and 1.2 or 0.8)
+                    p.vol = (p.vol < o) and math.min(o, p.vol + d) or math.max(o, p.vol - d)
+                    p.src:setVolume(p.vol)
+                end
+                if p.vol > 0 and not p.src:isPlaying() then p.src:play() end
+                if p.vol <= 0 and p.src:isPlaying() then p.src:stop() end
+            end
+        end
+    end
+end
+DMus._update = love.update
+function love.update(dt)
+    DMus._update(dt)
+    DMus.update(math.min(dt, 0.1))
+end
+-- (musica doom) fin
+
+-- =====================================================================
+-- (texturas) (idea de Maximo) TEXTURAS NUEVAS
+--   Los cuadros se siguen dibujando UNA sola vez al cargar (en el ATLAS) y la mina se dibuja con un
+--   SpriteBatch, asi que tener mas detalle no gasta nada en cada cuadro:
+--   * tierra con piedritas que tienen luz y sombra, puntitos claros y oscuros
+--   * roca con grietas (raya oscura con su orilla clara), motitas y mas variacion
+--   * minerales con sombra abajo a la derecha y luz en la orilla de arriba (se ven "salidos")
+--   * el fondo de las cuevas con capas de tierra y piedritas
+--   * calcomanias (grietas, piedritas, fosiles, raices, goteras) que salen en algunos cuadros:
+--     cada cuadro escoge con una semilla fija por su lugar, asi no parpadean
+--   Todo vive en MUNDO.TEX (no agrega locales de arriba).
+-- =====================================================================
+MUNDO.TEX = {DECO = {}, g = love.math.newRandomGenerator(1), snap = {}}
+-- multiplica el color de un pixel que ya esta pintado (para luces y sombras)
+function MUNDO.TEX.mul(id, ox, oy, x, y, k)
+    if x < 0 or x >= T or y < 0 or y >= T then return end
+    local r, g, b, a = id:getPixel(ox + x, oy + y)
+    id:setPixel(ox + x, oy + y, math.min(1, r * k), math.min(1, g * k), math.min(1, b * k), a)
+end
+function MUNDO.TEX.semilla(tipo, z, v)
+    MUNDO.TEX.g:setSeed(string.byte(tipo, 1) * 131 + #tipo * 17 + z * 977 + v * 7919)
+    return MUNDO.TEX.g
+end
+function MUNDO.TEX.base(tipo, z, v, P, ZZ, ac, id, ox, oy)
+    local X = MUNDO.TEX
+    local g = X.semilla(tipo, z, v)
+    local mul = X.mul
+    if tipo == "t" or MUNDO.MINDE[tipo] or tipo == "c" then
+        -- motitas claras y oscuras (la tierra se ve con grano)
+        for k = 1, 4 do mul(id, ox, oy, g:random(0, 7), g:random(0, 7), 0.8) end
+        for k = 1, 2 do mul(id, ox, oy, g:random(0, 7), g:random(0, 7), 1.14) end
+        -- un terroncito con luz arriba a la izquierda y sombra abajo a la derecha (no en todos: asi no se ve cuadriculado)
+        local px, py = g:random(0, 5), g:random(0, 5)
+        if v == 2 then
+            P(px, py, ZZ.tierra, 1.4); P(px + 1, py, ZZ.tierra, 1.22); P(px, py + 1, ZZ.tierra, 1.12)
+            mul(id, ox, oy, px + 2, py + 1, 0.72); mul(id, ox, oy, px + 1, py + 2, 0.72); mul(id, ox, oy, px + 2, py + 2, 0.8)
+        elseif v == 3 then   -- una piedrita gris chiquita
+            P(px, py, ZZ.roca, 1.25); P(px + 1, py, ZZ.roca, 0.95); mul(id, ox, oy, px + 1, py + 1, 0.7)
+        end
+        if MUNDO.MINDE[tipo] then   -- se guarda como quedo la tierra: lo que cambie despues es el mineral
+            local S = X.snap
+            for y = 0, T - 1 do for x = 0, T - 1 do
+                local r, gg, b = id:getPixel(ox + x, oy + y)
+                S[y * T + x + 1] = r + gg * 3 + b * 7
+            end end
+        end
+    elseif tipo == "r" then
+        for k = 1, 3 do mul(id, ox, oy, g:random(1, 6), g:random(1, 6), 1.16) end
+        for k = 1, 3 do mul(id, ox, oy, g:random(1, 6), g:random(1, 6), 0.84) end
+        mul(id, ox, oy, 6, 6, 0.85); mul(id, ox, oy, 1, 1, 1.12)   -- esquinitas (se ve mas redonda)
+        if v == 2 then   -- grieta: raya oscura con su orilla clara abajo (en uno de cada 3 dibujos)
+            local x, y = g:random(1, 3), g:random(1, 3)
+            for k = 1, 4 do
+                mul(id, ox, oy, x, y, 0.55); mul(id, ox, oy, x, y + 1, 1.18)
+                x = x + 1; if g:random() < 0.6 then y = math.min(6, y + 1) end
+            end
+        end
+    elseif tipo == "p" then
+        -- granito: brillitos de mica en cruz y una grieta fina
+        local x, y = g:random(2, 5), g:random(2, 5)
+        mul(id, ox, oy, x, y, 1.6); mul(id, ox, oy, x - 1, y, 1.2); mul(id, ox, oy, x + 1, y, 1.2); mul(id, ox, oy, x, y - 1, 1.2)
+        if v == 2 then for k = 1, 4 do mul(id, ox, oy, k + 1, 7 - k, 0.6) end end
+    elseif tipo == "hueco" then
+        -- el fondo de la cueva: capas de tierra (con huequitos) y piedritas
+        local y1 = (v * 3) % 8
+        for x = 0, 7 do
+            if (x + v) % 4 ~= 0 then mul(id, ox, oy, x, y1, 0.82) end
+            if (x + v * 2) % 3 ~= 0 then mul(id, ox, oy, x, (y1 + 4) % 8, 0.9) end
+        end
+        local px, py = g:random(0, 6), g:random(0, 6)
+        mul(id, ox, oy, px, py, 1.45); mul(id, ox, oy, px + 1, py, 1.2); mul(id, ox, oy, px + 1, py + 1, 0.7)
+        for k = 1, 3 do mul(id, ox, oy, g:random(0, 7), g:random(0, 7), 0.78) end
+    elseif tipo == "~" then
+        -- lava: burbujitas que brillan
+        for k = 1, 2 do
+            local x, y = g:random(1, 6), g:random(1, 6)
+            P(x, y, {1, 0.97, 0.7}); P(x + 1, y, {1, 0.85, 0.35}); P(x, y + 1, {1, 0.8, 0.3}, 0.9)
+        end
+    end
+end
+function MUNDO.TEX.final(tipo, z, v, P, ZZ, ac, id, ox, oy)
+    local X = MUNDO.TEX
+    if not MUNDO.MINDE[tipo] then return end
+    -- el mineral: los pixeles que cambiaron desde la tierra
+    local S, M = X.snap, X.mask or {}
+    X.mask = M
+    for y = 0, T - 1 do for x = 0, T - 1 do
+        local r, gg, b = id:getPixel(ox + x, oy + y)
+        M[y * T + x + 1] = math.abs(r + gg * 3 + b * 7 - S[y * T + x + 1]) > 0.004
+    end end
+    local function es(x, y) return x >= 0 and x < T and y >= 0 and y < T and M[y * T + x + 1] end
+    for y = T - 1, 0, -1 do for x = T - 1, 0, -1 do
+        if es(x, y) then
+            -- sombra que cae abajo a la derecha (sobre la tierra) y luz en la orilla de arriba
+            if not es(x + 1, y + 1) and x + 1 < T and y + 1 < T then X.mul(id, ox, oy, x + 1, y + 1, 0.62) end
+            if not es(x, y - 1) and not es(x - 1, y) then X.mul(id, ox, oy, x, y, 1.22) end
+        end
+    end end
+end
+-- calcomanias: 8x8 transparentes. # = oscuro, x = oscurito, + = claro, o = blanco
+MUNDO.TEX.DIB = {
+    grieta1  = {"........", ".#......", "..#.....", "..+##...", "....+#..", ".....#..", ".....+#.", "........"},
+    grieta2  = {"...#....", "...#....", "...+#...", "..#.+#..", ".#....#.", ".+.....+", "........", "........"},
+    piedras  = {"........", ".....o..", ".....x..", "........", "..oo....", "..o+x...", "...xx...", "........"},
+    fosil    = {"........", "..oooo..", ".o#..o..", ".o.o#o..", ".o.oo...", "..o.....", "...oo...", "........"},
+    raices   = {"..x.....", "..x.....", "...x....", "...x.x..", "..x.x...", ".x...x..", ".....x..", "........"},
+    brillos  = {"........", "......o.", "........", "..+.....", "........", ".....+..", ".o......", "........"},
+    gotera   = {"...#....", "...#....", "...x....", "........", "...o....", "...+....", "........", "........"},
+    manchas  = {"........", "..xxx...", ".xxxxx..", "..xxx...", "........", "......x.", ".....xx.", "........"},
+    hueso    = {"........", ".o......", "oo......", "..o.....", "...o....", "....oo..", ".....o..", "........"},
+}
+MUNDO.TEX.ALFA = {["#"] = {0, 0.4}, x = {0, 0.2}, ["+"] = {1, 0.13}, o = {1, 0.22}}
+function MUNDO.TEX.decos(capa)
+    local X = MUNDO.TEX
+    local q = {}
+    local k = 7   -- las primeras 6 son las sombras y orillas de siempre
+    for _, nombre in ipairs({"grieta1", "grieta2", "piedras", "fosil", "raices", "brillos", "gotera", "manchas", "hueso"}) do
+        local d = X.DIB[nombre]
+        q[nombre] = capa(k, function(x, y)
+            local a = X.ALFA[d[y + 1]:sub(x + 1, x + 1)]
+            if a then return {a[1], a[1], a[1]}, a[2] end
+        end)
+        k = k + 1
+    end
+    -- en que cuadros sale cada una (31 lugares por cuadro: casi siempre no sale nada; los fosiles casi nunca)
+    X.DECO = {
+        t = {[0] = q.grieta1, [5] = q.piedras, [11] = q.raices, [17] = q.brillos, [23] = q.fosil, [28] = q.hueso},
+        r = {[1] = q.grieta1, [8] = q.grieta2, [15] = q.brillos, [22] = q.piedras},
+        p = {[2] = q.grieta2, [12] = q.brillos},
+        ["."] = {[3] = q.gotera, [10] = q.manchas, [19] = q.piedras, [26] = q.manchas},
+    }
+end
+-- (texturas) fin
+
+-- =====================================================================
+-- (logros) (idea de Maximo) LOGROS: GANA PUNTOS MAXIMOT
+--   El modulo comun es logros.lua (el mismo en todos los juegos). Aqui esta la lista de
+--   Excavabot y donde se ganan. Los 6 LOGROS de la 3.0 siguen igual (abren la SKIN CRISTAL)
+--   y ahora tambien son logros nuevos con su cartel. Todo vive en MUNDO.LG y MUNDO.LGX.
+-- =====================================================================
+MUNDO.LGX = {}
+MUNDO.LGX.LISTA = {
+    -- cavar
+    {id = "primer_hoyo",   nombre = "PRIMER HOYO",        txt = "CAVA TU PRIMER BLOQUE",            pts = 10,  cuenta = "cavar", meta = 1},
+    {id = "cavar_500",     nombre = "TOPO APRENDIZ",      txt = "CAVA 500 BLOQUES",                 pts = 25,  cuenta = "cavar", meta = 500},
+    {id = "cavar_5000",    nombre = "TOPO MAESTRO",       txt = "CAVA 5000 BLOQUES",                pts = 50,  cuenta = "cavar", meta = 5000},
+    {id = "cavar_25000",   nombre = "TALADRO LEGENDARIO", txt = "CAVA 25000 BLOQUES",               pts = 100, cuenta = "cavar", meta = 25000},
+    {id = "dinamita",      nombre = "BUM!",               txt = "USA DINAMITA EN LA MINA",          pts = 10},
+    -- minerales
+    {id = "primer_mineral", nombre = "PRIMER TESORO",     txt = "SACA TU PRIMER MINERAL",           pts = 10},
+    {id = "diamante",      nombre = "BRILLA BRILLA",      txt = "SACA UN DIAMANTE",                 pts = 25},
+    {id = "gema_rara",     nombre = "GEMA LEGENDARIA",    txt = "SACA LA GEMA MAS RARA DE UN LUGAR", pts = 50},
+    {id = "combo_10",      nombre = "COMBO X10",          txt = "HAZ UN COMBO MINERO DE 10",        pts = 25},
+    {id = "reliquia",      nombre = "ARQUEOLOGO",         txt = "ENCUENTRA UNA RELIQUIA",           pts = 10},
+    -- dinero
+    {id = "venta_1",       nombre = "PRIMERA VENTA",      txt = "VENDE MINERALES EN LA TIENDA",     pts = 10},
+    {id = "venta_grande",  nombre = "VENTA GIGANTE",      txt = "VENDE $10K DE UNA SOLA VEZ",       pts = 25},
+    {id = "total_1m",      nombre = "MILLONARIO",         txt = "GANA $1M EN TOTAL",                pts = 50,  meta = 1000000},
+    {id = "total_1b",      nombre = "MULTIMILLONARIO",    txt = "GANA $1B EN TOTAL",                pts = 100, meta = 1000000000},
+    -- profundidad
+    {id = "m300",          nombre = "HASTA EL MAGMA",     txt = "BAJA A 300 METROS",                pts = 25,  meta = 300},
+    {id = "corazon",       nombre = "CORAZON DE LA TIERRA", txt = "LLEGA AL FONDO Y TOMA SU CORAZON", pts = 50},
+    {id = "atravesar",     nombre = "DEL OTRO LADO",      txt = "ATRAVIESA TODO EL PLANETA",        pts = 100},
+    -- tienda
+    {id = "primera_mejora", nombre = "MEJORADO",          txt = "COMPRA TU PRIMERA MEJORA",         pts = 10},
+    {id = "mejora_max",    nombre = "AL MAXIMO",          txt = "SUBE UNA MEJORA HASTA EL TOPE",    pts = 50},
+    {id = "puntas_5",      nombre = "COLECCIONISTA",      txt = "TEN 5 PUNTAS DE TALADRO",          pts = 25,  meta = 5},
+    -- viajes
+    {id = "viaje",         nombre = "PASAPORTE",          txt = "VIAJA A OTRO PAIS",                pts = 25},
+    {id = "paises_6",      nombre = "TROTAMUNDOS",        txt = "CONOCE 6 LUGARES",                 pts = 50,  meta = 6},
+    -- enemigos y jefes
+    {id = "bichos_25",     nombre = "CAZABICHOS",         txt = "VENCE A 25 ENEMIGOS",              pts = 10,  meta = 25},
+    {id = "bichos_250",    nombre = "EXTERMINADOR",       txt = "VENCE A 250 ENEMIGOS",             pts = 50,  meta = 250},
+    {id = "gusano",        nombre = "GUSANO REY",         txt = "VENCE AL GUSANO REY",              pts = 50},
+    -- DOOMSDAY (los 6 LOGROS de la 3.0)
+    {id = "doom_1",        nombre = "SOBREVIVIENTE",      txt = "SOBREVIVE A UN DOOMSDAY",          pts = 25},
+    {id = "rey_3",         nombre = "REY DESTRONADO",     txt = "VENCE AL REY DEL FIN 3 VECES",     pts = 100, meta = 3},
+    {id = "ds_25",         nombre = "CAZADOR DE DOOMSITA", txt = "JUNTA 25 DOOMSITA",               pts = 25,  meta = 25},
+    {id = "meteoro",       nombre = "LLUVIA MORADA",      txt = "ATRAPA DOOMSITA DE METEORITO",     pts = 25},
+    {id = "taladro_doom",  nombre = "TALADRO DOOMSDAY",   txt = "COMPRA EL TALADRO DOOMSDAY",       pts = 50},
+    {id = "iman_ds",       nombre = "IMAN DOOMSITA",      txt = "COMPRA EL IMAN DOOMSITA",          pts = 25},
+    -- secretos (salen como ??? hasta que los ganas)
+    {id = "rescate",       nombre = "AL RESCATE",         txt = "UN DRON TE RESCATO",               pts = 10,  secreto = true},
+    {id = "corazones",     nombre = "ROBOT DE CORAZONES", txt = "JUNTA TODOS LOS CORAZONES",        pts = 100, secreto = true},
+    {id = "agujero",       nombre = "HORIZONTE DE EVENTOS", txt = "VENCE AL AGUJERO NEGRO",         pts = 100, secreto = true},
+}
+-- cada bloque que se cava (lo llama sacarCuadro)
+function MUNDO.LGX.cavo(ch, q, porDinamita)
+    local LG = MUNDO.LG
+    if not LG then return end
+    LG.sumar("cavar", 1)
+    -- (porDinamita tambien llega con la PUNTA IMAN y la ANCHA: la dinamita se revisa en MUNDO.LGX.revisar)
+    if q.mineral then
+        if cargaTotal() < valorDe("mochila") then   -- (si la mochila esta llena no te lo llevas)
+            LG.ganar("primer_mineral")
+            local mi = MIN[q.mineral]
+            if mi and mi.nombre == "DIAMANTE" then LG.ganar("diamante") end
+            if q.mineral == 8 then LG.ganar("gema_rara") end
+        end
+    elseif ch == "c" then LG.ganar("reliquia") end
+end
+-- cada medio segundo: los contadores y medallas que el juego ya guarda
+function MUNDO.LGX.revisar()
+    local LG = MUNDO.LG
+    if not save or not save.puntas then return end
+    LG.progreso("total_1m", save.total or 0)
+    LG.progreso("total_1b", save.total or 0)
+    LG.progreso("m300", save.record or 0)
+    if (save.corazones or 0) >= 1 then LG.ganar("corazon") end
+    if (save.medallas or 0) >= 1 then LG.ganar("atravesar") end
+    local mejoro, tope = false, false
+    for _, m in ipairs(MEJORAS) do
+        local n = save[m.id] or 1
+        if n > 1 then mejoro = true end
+        if #m.val > 1 and n >= #m.val then tope = true end
+    end
+    if mejoro then LG.ganar("primera_mejora") end
+    if tope then LG.ganar("mejora_max") end
+    local np = 0
+    for _, p in ipairs(PUNTAS) do if save.puntas[p.id] then np = np + 1 end end
+    LG.progreso("puntas_5", np)
+    local nv = 0
+    for i = 1, #PAISES do if save.paises and save.paises[i] and save.paises[i].visto then nv = nv + 1 end end
+    if nv >= 2 then LG.ganar("viaje") end
+    LG.progreso("paises_6", nv)
+    LG.progreso("bichos_25", save.derrotados or 0)
+    LG.progreso("bichos_250", save.derrotados or 0)
+    if save.gusano then LG.ganar("gusano") end
+    if save.agujero then LG.ganar("agujero") end
+    if MUNDO.todos then LG.ganar("corazones") end
+    -- los 6 LOGROS de la 3.0 (MUNDO.V3.LOGROS) tambien dan su logro nuevo
+    if (save.doomsday or 0) >= 1 then LG.ganar("doom_1") end
+    LG.progreso("rey_3", save.doomsday or 0)
+    LG.progreso("ds_25", save.dsTotal or 0)
+    if (save.meteoros or 0) >= 1 then LG.ganar("meteoro") end
+    if save.puntas.doomsday then LG.ganar("taladro_doom") end
+    if (save.imands or 1) >= 2 then LG.ganar("iman_ds") end
+    if MUNDO.V2 and (MUNDO.V2.combo or 0) >= 10 then LG.ganar("combo_10") end
+    if venta and (venta.total or 0) > 0 then
+        LG.ganar("venta_1")
+        if venta.total >= 10000 then LG.ganar("venta_grande") end
+    end
+    if rescate then LG.ganar("rescate") end
+    if #dinamitas > 0 then LG.ganar("dinamita") end   -- hay una dinamita prendida (la mecha dura 1.3 s)
+end
+-- el fondo de la pantalla de LOGROS: el mismo del titulo (cielo, el corte de la tierra y el robot cavando)
+function MUNDO.LGX.fondo()
+    local g = love.graphics
+    for k = 1, #CIELO do color(CIELO[k]); rect(0, (k - 1) * 11, W, 12) end
+    color(C.amarillo, 0.25); g.circle("fill", 180, 50, 12 + math.sin(tiempo * 2))
+    color(C.amarillo); g.circle("fill", 180, 50, 8)
+    color(C.blanco, 0.9)
+    local nx = (tiempo * 5) % 260 - 40
+    rect(nx, 44, 22, 5); rect(nx + 5, 41, 12, 4)
+    g.setColor(0.32, 0.55, 0.4); g.polygon("fill", -10, 62, 50, 40, 110, 62)
+    g.setColor(0.28, 0.5, 0.37); g.polygon("fill", 90, 62, 160, 36, 230, 62)
+    g.setColor(1, 1, 1, 1)
+    if ARTE.titulo then g.draw(ARTE.titulo, 0, 0) end
+    local pa = PAISES[MUNDO.pais].pasto
+    color(pa[1]); rect(0, 60, W, 2)
+    dibujarRobot(17, 64 + (tiempo * 20) % 128, 1, tiempo * 30, true, "abajo", false)
+end
+MUNDO.LG = require("logros")
+MUNDO.LG.iniciar({
+    juego = "excavabot", ancho = W, alto = H,
+    lista = MUNDO.LGX.LISTA,
+    fondo = MUNDO.LGX.fondo,
+    actualizarFondo = function(dt) tiempo = tiempo + dt end,   -- el robot del fondo sigue cavando
+    revisar = MUNDO.LGX.revisar,
+    sonarMenu = function() sonar(SFX.menu) end,
+    colores = {amarillo = C.amarillo, panel = C.panel, oscuro = C.oscuro, fondo = C.fondo},
+})
+MUNDO.LG.enganchar()
+-- la opcion LOGROS en el TITULO (antes de SALIR) y en la PAUSA (antes de GUARDAR Y SALIR)
+table.insert(TITULO_OPS, #TITULO_OPS, "LOGROS")
+table.insert(PAUSA_OPS, #PAUSA_OPS, "LOGROS")
+-- (logros) fin
 
 -- MaximotOS: MENU RAPIDO (SELECT en la consola, F1 en la PC): seguir, guardar, cargar, brillo, volumen, salir, apagar
 require("menurapido").poner({nombre = "EXCAVABOT", guardar = function() if save then guardar() end end})

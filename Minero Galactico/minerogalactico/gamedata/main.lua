@@ -10,6 +10,8 @@
 --   * sectores sin fin: cada uno mas dificil y mas rico
 --   * cada 3 sectores un JEFE cuida el portal (4 jefes distintos)
 --   * mejoras, puntas de taladro con poderes, 6 armas, 7 naves, medallas
+--   * (logros) LOGROS: GANA PUNTOS MAXIMOT (PM). 35 logros con cartel y su pantalla (AJUSTES y PAUSA)
+--   * (texturas) TEXTURAS NUEVAS en la mina: motitas, terrones, grietas, capas y calcomanias
 --
 -- Consola: MAPA   cruceta elige, A viaja/aterriza, Start pausa
 --          VIAJE  cruceta mueve (dispara solo), B bomba, L1/R1/X cambia arma
@@ -406,7 +408,8 @@ local PLANETAS = {
 -- a cual de los 7 primeros se parece un planeta (para su dibujo y su forma)
 local function B(pt) local P = PLANETAS[pt] return (P and P.base) or pt end
 -- cuantos tipos de planeta pueden salir en un sector (empiezan 9 y salen 3 mas por sector)
-local function tiposEnSector(s) return min(#PLANETAS, 9 + (s - 1) * 3) end
+-- local function tiposEnSector(s) return min(#PLANETAS, 9 + (s - 1) * 3) end   (antes)
+local function tiposEnSector(s) return min(20, 9 + (s - 1) * 3) end   -- (galaxia doom) los planetas 21 a 25 solo salen en la GALAXIA DOOMSDAY
 
 -- lo que hace cada cuadro: dureza (que tan lento se cava) y nec (fuerza de taladro que se necesita)
 local CUADRO = {
@@ -747,6 +750,18 @@ local function leerBits(s, n) local t = {} if type(s) == "string" then for i = 1
 
 local function guardar()
     if not save then return end
+    -- (galaxia doom) dentro de la GALAXIA DOOMSDAY se guarda la partida normal (lo de la galaxia doom va aparte, en gd...)
+    local GD = Taller and Taller.GD
+    if GD and GD.activo and GD.otro and not GD.guardando then
+        GD.guardando = true
+        GD.datos().nodo = save.nodo
+        GD.cambiar()
+        local ok, err = pcall(guardar)
+        GD.cambiar()
+        GD.guardando = false
+        if not ok then error(err) end
+        return
+    end
     local partes = {"return {"}
     local function poner(k, v)
         if type(v) == "string" then partes[#partes + 1] = k .. "=" .. string.format("%q", v) .. ","
@@ -822,6 +837,7 @@ local function guardar()
     poner("nucleos", bits(save.nucleos, 10))
     poner("cometaDia", save.cometaDia or 0)   -- (el COMETA de que dia ya estaba en el mapa)
     poner("minados", bits(save.minados, 10))
+    if Taller and Taller.GD and Taller.GD.poner then Taller.GD.poner(poner) end   -- (galaxia doom)
     partes[#partes + 1] = "}"
     love.filesystem.write("partida.lua", table.concat(partes))
 end
@@ -940,28 +956,41 @@ local function cargarGuardado()
     -- save.modo = entero(d.modo, 1, 2, 1)   (antes)
     save.modo = entero(d.modo, 1, 3, 1)   -- 3: MODO DIFICIL
     if type(d.musica) == "boolean" then save.musica = d.musica end
+    if Taller and Taller.GD then Taller.GD.leer(d) end   -- (galaxia doom) partidas viejas: todo empieza normal
 end
 
 local function medalla(id)
     for i, m in ipairs(MEDALLAS) do
         if m.id == id and not save.medallas[i] then
             save.medallas[i] = true
-            avisar("MEDALLA NUEVA: " .. m.nombre .. "!", C.amarillo, 3)
-            sonar(SFX.gema)
+            -- avisar("MEDALLA NUEVA: " .. m.nombre .. "!", C.amarillo, 3)   (antes)
+            -- sonar(SFX.gema)   (antes)
+            -- (logros) si la medalla tambien es LOGRO sale solo el cartel del logro (sin aviso doble)
+            if not (Taller.LGX and Taller.LGX.medalla(id)) then
+                avisar("MEDALLA NUEVA: " .. m.nombre .. "!", C.amarillo, 3)
+                sonar(SFX.gema)
+            end
         end
     end
 end
 
 local function revisarMedallas()
-    if save.sector >= 5 then medalla("s5") end
-    if save.sector >= 10 then medalla("s10") end
-    if save.sector >= 20 then medalla("s20") end
+    -- if save.sector >= 5 then medalla("s5") end   (antes)
+    -- if save.sector >= 10 then medalla("s10") end   (antes)
+    -- if save.sector >= 20 then medalla("s20") end   (antes)
+    -- (galaxia doom) en la GALAXIA DOOMSDAY cuenta el sector de tu galaxia normal
+    local sec = (Taller.GD and Taller.GD.activo and Taller.GD.otro) and Taller.GD.otro.sector or save.sector
+    if sec >= 5 then medalla("s5") end
+    if sec >= 10 then medalla("s10") end
+    if sec >= 20 then medalla("s20") end
     if save.total >= 50000 then medalla("rico") end
     if save.jefes >= 1 then medalla("jefe") end
     if save.jefes >= 4 then medalla("jefes4") end
     local n = 0
-    for i = 1, #PLANETAS do if save.tipos[i] then n = n + 1 end end
-    if n >= #PLANETAS then medalla("tipos") end
+    -- for i = 1, #PLANETAS do if save.tipos[i] then n = n + 1 end end   (antes)
+    -- if n >= #PLANETAS then medalla("tipos") end   (antes)
+    for i = 1, 20 do if save.tipos[i] then n = n + 1 end end   -- (galaxia doom) los 20 de la galaxia normal
+    if n >= 20 then medalla("tipos") end
     local todas = true
     for i = 1, #ARMAS do if (save.armas[i] or 0) < 1 then todas = false end end
     if todas then medalla("armas") end
@@ -1192,7 +1221,8 @@ ARTE.DECO = {
 -- sombras de las cuevas, destellos de gemas, brillo de lava y grietas al cavar.
 local function crearAtlas()
     local NT = #TIPOS
-    local NCAPAS = 39
+    -- local NCAPAS = 39   (antes)
+    local NCAPAS = 39 + ((Taller.TEX and Taller.TEX.NDECAL) or 0)   -- (texturas) + calcomanias
     local AW = max(NT + 2, NCAPAS) * T
     local filaCapas = #PLANETAS * 3 * T
     local AH = filaCapas + T
@@ -1471,6 +1501,7 @@ local function crearAtlas()
             if not bm[idx(x, y)] and junto(x, y) then pon(x, y, ARTE.OSC, 1, 0.85) end
         end end
     end
+    if Taller.TEX then Taller.TEX.api = {pon = pon, multi = multi, marca = marca, esMarca = esMarca, br = br, bg = bg, bb = bb, ba = ba, bm = bm, idx = idx} end   -- (texturas)
     QUAD = {}
     local columnas = {}
     for ti, tipo in ipairs(TIPOS) do columnas[ti] = tipo end
@@ -1502,6 +1533,7 @@ local function crearAtlas()
                 elseif tipo == "hueco" then hueco(P, zb, v)
                 elseif tipo == "cima" then cima(P, zb, v)
                 elseif tipo == "deco" then deco(P, zb, v) end
+                if Taller.TEX then Taller.TEX.final(tipo, z, v, P, mi) end   -- (texturas) mas detalle
                 volcar(ox, oy)
                 QUAD[tipo][z][v] = love.graphics.newQuad(ox, oy, T, T, AW, AH)
             end
@@ -1565,6 +1597,7 @@ local function crearAtlas()
         for _, p in ipairs(GR[k]) do pon(p[1], p[2], NEGRO, 1, 0.75) end
         ARTE.QG[k] = capa(35 + k)
     end
+    if Taller.TEX then Taller.TEX.capas(capa, limpiar, 39) end   -- (texturas) calcomanias (grieta, piedritas, fosil...)
     ATLAS = love.graphics.newImage(id)
     ATLAS:setFilter("nearest", "nearest")
     lote = love.graphics.newSpriteBatch(ATLAS, 1700, "stream")
@@ -2559,6 +2592,7 @@ local function sacarCuadro(c, r, porDinamita)
     local q = CUADRO[ch]
     local cx, cy = (c - 1) * T + 4, (r - 1) * T + 4
     mina.mapa[r][c] = "."
+    if Taller.LGX then Taller.LGX.cavo(ch) end   -- (logros) cuenta lo que cavas
     local P = mina.p
     if q.mineral then
         local mi = MIN[q.mineral]
@@ -2576,6 +2610,7 @@ local function sacarCuadro(c, r, porDinamita)
             chispazo(cx, cy, 4, {mi.col})
         else
             save.carga[q.mineral] = (save.carga[q.mineral] or 0) + 1
+            if Taller.LGX then Taller.LGX.mineral(q.mineral) end   -- (logros) el mineral entro a la bodega
             flotar("+" .. mi.nombre, cx - textoAncho("+" .. mi.nombre) / 2, cy - 6, mi.col)
             if rnd() * 100 < valorDe("suerte") and cargaTotal() < valorDe("bodega") then   -- (idea de Maximo) SUERTE: mineral doble
                 save.carga[q.mineral] = save.carga[q.mineral] + 1
@@ -3375,6 +3410,7 @@ local function matarEnemigo(i)
         elseif x < 0.61 then nuevoPremio("P", e.x, e.y)
         elseif x < 0.63 then nuevoPremio("B", e.x, e.y) end
     end
+    if Taller.LGX then Taller.LGX.nave() end   -- (logros) cuenta las naves que derribas
     quitar(enemigos, i)
 end
 
@@ -4171,6 +4207,7 @@ function Lob.accion(a)
                 guardar()
             elseif op == "DISPARO" then save.autoDisparo = not save.autoDisparo; guardar()
             elseif op == "NOVEDADES" then Taller.NV.abrir()
+            elseif op == "LOGROS" then Taller.LG.pantalla()   -- (logros) la pantalla de LOGROS
             elseif op == "MEDALLAS" then G.estado = "medallas"
             elseif op == "CONTROLES" then lob.ayuda = true
             elseif op == "NUEVA PARTIDA" then
@@ -4253,6 +4290,7 @@ local function accion(a)
                 save.sonido = not save.sonido
                 love.audio.setVolume(save.sonido and 1 or 0)
             elseif op == "PUESTO DE AVANZADA" then Puesto.poner()
+            elseif op == "LOGROS" then Taller.LG.pantalla()   -- (logros) la pantalla de LOGROS
             else
                 guardar()
                 Lob.entrar()
@@ -4828,6 +4866,7 @@ function Dib.mina()
     local pt = mina.pt
     local mapa = mina.mapa
     local QB, QH, QS = ARTE.QB, ARTE.QH, ARTE.QS
+    local QD = Taller.TEX and Taller.TEX.QD   -- (texturas) calcomanias
     local qHueco = QUAD.hueco
     local jx, jy = j.x + 3, j.y + 3
     local colAct = -1
@@ -4847,7 +4886,9 @@ function Dib.mina()
         -- for c = 1, COLS do   (antes)
         for c = max(1, floor((G.camXi or 0) / T) + 1), min(COLS, floor((G.camXi or 0) / T) + 26) do   -- solo lo que se ve
             local ch = fila[c]
-            local v = (c * 7 + r * 13) % 3 + 1
+            -- local v = (c * 7 + r * 13) % 3 + 1   (antes: hacia diagonales repetidas)
+            local hv = (c * 92821 + r * 68917 + (c * r) % 13 * 7919) % 997   -- (texturas) un numero fijo por lugar
+            local v = hv % 3 + 1
             local x = (c - 1) * T
             local nivel = base
             if base < 0.99 and dy2 < 2304 then
@@ -4874,6 +4915,7 @@ function Dib.mina()
                     local q = floor(nivel * 20)
                     if q ~= colAct then colAct = q; lote:setColor(q / 20, q / 20, q / 20, 1) end
                     lote:add(qq[pt][v], x, y)
+                    if QD and (ch == "t" or ch == "r") and r > SUP then local dk = floor(hv / 3) % 31; if dk < 4 then lote:add(QD[dk + 1], x, y) end end   -- (texturas)
                     local m = 0
                     if arriba and arriba[c] == "." then m = 1 end
                     if fila[c % COLS + 1] == "." then m = m + 2 end
@@ -5849,10 +5891,18 @@ function Dib.barraInferior()
             texto("!", x + 32, yy + 3, 1, C.blanco)
         end
     end
+    --[[ (antes) flechas que parpadeaban
     if lob.foco == "barra" and floor(tiempo * 3) % 2 == 0 then
         local x = (lob.tab - 1) * 40
         texto("<", x + 2, y0 + 9, 1, C.amarillo)
         texto(">", x + 35, y0 + 9, 1, C.amarillo)
+    end
+    ]]
+    if lob.foco == "barra" then   -- (menu) flechas que se mueven, como en EXCAVABOT
+        local x = (lob.tab - 1) * 40
+        local b = floor(tiempo * 4) % 2
+        texto("<", x + 2 - b, y0 + 9, 1, C.amarillo)
+        texto(">", x + 35 + b, y0 + 9, 1, C.amarillo)
     end
 end
 
@@ -5861,21 +5911,28 @@ function Dib.tabJugar()
     textoArcoiris("MINERO GALACTICO", 21, 2, true)
     local M = Lob.MODOS[lob.modo]
     local x, y, w, h = 22, 36, 156, 128
-    color({M.col[1] * 0.15, M.col[2] * 0.15, M.col[3] * 0.25}); love.graphics.rectangle("fill", x, y, w, h)
+    -- color({M.col[1] * 0.15, M.col[2] * 0.15, M.col[3] * 0.25}); love.graphics.rectangle("fill", x, y, w, h)   (antes: tabla nueva en cada cuadro)
+    love.graphics.setColor(M.col[1] * 0.15, M.col[2] * 0.15, M.col[3] * 0.25, 1); love.graphics.rectangle("fill", x, y, w, h)   -- (menu)
     local enfoque = lob.foco == "contenido"
     color(M.col, enfoque and 1 or 0.5); love.graphics.rectangle("line", x + 0.5, y + 0.5, w - 1, h - 1)
     textoCentro("MODO " .. M.nombre, y + 5, 1, M.col)
-    if enfoque and floor(tiempo * 3) % 2 == 0 then
-        texto("<", x + 4, y + 5, 1, C.amarillo); texto(">", x + w - 7, y + 5, 1, C.amarillo)
+    -- if enfoque and floor(tiempo * 3) % 2 == 0 then   (antes: parpadeaban)
+    --     texto("<", x + 4, y + 5, 1, C.amarillo); texto(">", x + w - 7, y + 5, 1, C.amarillo)
+    -- end
+    if enfoque then   -- (menu) flechas que se mueven
+        local b = floor(tiempo * 4) % 2
+        texto("<", x + 4 - b, y + 5, 1, C.amarillo); texto(">", x + w - 7 + b, y + 5, 1, C.amarillo)
     end
     -- un planeta y tu nave volando
-    local P = PLANETAS[(save.sector - 1) % #PLANETAS + 1]
+    -- local P = PLANETAS[(save.sector - 1) % #PLANETAS + 1]   (antes)
+    local P = PLANETAS[(save.sector - 1) % 20 + 1]   -- (galaxia doom)
     --[==[ antes:
     color(P.roca); love.graphics.circle("fill", 140, y + 50, 16)
     color(P.tierra); love.graphics.circle("fill", 137, y + 47, 13)
     color(P.borde, 0.7); love.graphics.circle("fill", 132, y + 42, 4)
     ]==]
-    Dib.planeta(140, y + 50, 16, (save.sector - 1) % #PLANETAS + 1)   -- ARTE: planeta dibujado de verdad
+    -- Dib.planeta(140, y + 50, 16, (save.sector - 1) % #PLANETAS + 1)   -- ARTE: planeta dibujado de verdad   (antes)
+    Dib.planeta(140, y + 50, 16, (save.sector - 1) % 20 + 1)   -- (galaxia doom) solo los 20 normales
     Dib.nave(70 + sin(tiempo) * 12, y + 44 + cos(tiempo * 1.3) * 3, save.nave, 2, true)
     local l = envolver(M.txt, w - 10)
     for k, s in ipairs(l) do textoCentro(s, y + 74 + (k - 1) * 7, 1, C.gris) end
@@ -5973,14 +6030,19 @@ function Dib.tabAjustes()
         elseif op == "DISPARO" then s = "DISPARO EN VIAJES: " .. (save.autoDisparo and "SOLO" or "CON A")
         elseif op == "NOVEDADES" then s = "QUE HAY DE NUEVO?"
         elseif op == "MEDALLAS" then s = "MEDALLAS " .. nm .. "/" .. #MEDALLAS
+        elseif op == "LOGROS" then s = Taller.LG.textoMenu()   -- (logros) "LOGROS  120 PM"
         elseif op == "NUEVA PARTIDA" and lob.confirmar then s = "SEGURO? A OTRA VEZ" end
-        local y = 36 + (k - 1) * 16
+        -- local y = 36 + (k - 1) * 16   (antes)
+        local y = 36 + (k - 1) * ((#Lob.AJUSTES > 8) and 14 or 16)   -- (logros) 9 opciones: un poco mas juntas
         local sel = lob.ajusteSel == k and lob.foco == "contenido"
         color(sel and C.panel or C.fondo, 0.9); love.graphics.rectangle("fill", 40, y - 4, 120, 13)
         color(sel and C.amarillo or C.oscuro); love.graphics.rectangle("line", 40.5, y - 3.5, 119, 12)
+        if sel then local b = floor(tiempo * 4) % 2; texto(">", 44 + b, y, 1, C.amarillo); texto("<", 153 - b, y, 1, C.amarillo) end   -- (menu) flechas como EXCAVABOT
         textoCentro(s, y, 1, sel and C.amarillo or ((op == "NUEVA PARTIDA" and lob.confirmar) and C.rojo or C.blanco))
     end
-    textoCentro("TU PROGRESO SE GUARDA SOLO", 140, 1, C.gris)
+    -- textoCentro("TU PROGRESO SE GUARDA SOLO", 140, 1, C.gris)   (antes: con 8 opciones quedaba encima de los paneles)
+    -- textoCentro("TU PROGRESO SE GUARDA SOLO", max(140, 48 + (#Lob.AJUSTES - 1) * 16), 1, C.gris)   -- (menu) abajo del ultimo panel   (antes)
+    textoCentro("TU PROGRESO SE GUARDA SOLO", max(140, 48 + (#Lob.AJUSTES - 1) * ((#Lob.AJUSTES > 8) and 14 or 16)), 1, C.gris)   -- (logros)
 end
 
 function Dib.ayudaControles()
@@ -6089,6 +6151,7 @@ local AYUDA_PAUSA = {
 }
 
 function Dib.pausa()
+    --[[ (antes) opciones sin panel y una flecha quieta
     color(C.negro, 0.6); love.graphics.rectangle("fill", 0, 0, W, H)
     panel(16, 44, 168, 132, C.amarillo)
     textoCentro("PAUSA", 52, 2, C.amarillo)
@@ -6103,6 +6166,36 @@ function Dib.pausa()
     local ay = AYUDA_PAUSA[G.pausaDe]
     if ay then for k, l in ipairs(ay) do textoCentro(l, 116 + (k - 1) * 9, 1, C.gris) end end
     botones({{"A", "ELEGIR"}, {"START", "SEGUIR"}}, 162)
+    ]]
+    -- (menu) PAUSA como el menu de EXCAVABOT: cada opcion en su panel, la elegida brilla y las flechas se mueven
+    local lg = love.graphics
+    color(C.negro, 0.6); lg.rectangle("fill", 0, 0, W, H)
+    panel(16, 40, 168, 136, C.amarillo)
+    color(C.negro, 0.45); lg.rectangle("fill", 20, 44, 160, 17)
+    for i = 1, 5 do   -- PAUSA con letras que suben y bajan
+        local ch = Taller.NV.PAUSA_L[i]
+        local dy = floor(sin(tiempo * 3 + i) * 1.5)
+        texto(ch, 81 + (i - 1) * 8 + 1, 47 + dy + 1, 2, C.negro, 0.6)
+        texto(ch, 81 + (i - 1) * 8, 47 + dy, 2, C.amarillo)
+    end
+    local b = floor(tiempo * 4) % 2
+    for k, op in ipairs(PAUSA_OPS) do
+        local s = op
+        if op == "SONIDO" then s = save.sonido and "SONIDO: SI" or "SONIDO: NO" end   -- textos fijos: sin basura
+        if op == "LOGROS" then s = Taller.LG.textoMenu() end   -- (logros) "LOGROS  120 PM"
+        -- local y = 66 + (k - 1) * 13   (antes)
+        local y = 66 + (k - 1) * ((#PAUSA_OPS > 4) and 11 or 13)   -- (logros) 5 opciones: un poco mas juntas
+        local sel = G.menu.pausa == k
+        panel(36, y - 3, 128, 11, sel and C.amarillo or C.oscuro)
+        if sel then
+            color(C.amarillo, 0.15); lg.rectangle("fill", 37, y - 2, 126, 9)
+            texto(">", 40 + b, y, 1, C.amarillo); texto("<", 157 - b, y, 1, C.amarillo)
+        end
+        textoCentro(s, y, 1, sel and C.amarillo or C.blanco)
+    end
+    local ay = AYUDA_PAUSA[G.pausaDe]
+    if ay then for k, l in ipairs(ay) do textoCentro(l, 122 + (k - 1) * 9, 1, C.gris) end end
+    botones(Taller.NV.BOT_PAUSA, 162)
 end
 
 -- =====================================================================
@@ -7356,6 +7449,7 @@ function Taller.E.imagen(pose, sobre)
             if vecino then id:setPixel(c, r, O[1], O[2], O[3], 1) end
         end
     end end
+    if Taller.TEX then Taller.TEX.robot(id, lleno) end   -- (texturas) brillo y remaches
     local img = love.graphics.newImage(id)
     img:setFilter("nearest", "nearest")
     E.cache[clave] = img
@@ -7915,7 +8009,8 @@ function Dib.tabEquipo()
         texto(f[4], 7, y + 10, 1, C.gris)
         local nx = 95 - textoAncho(f[2]) / 2
         texto(f[2], nx, y + 3, 1, f[5])
-        if sel and floor(tiempo * 3) % 2 == 0 and k <= 4 then texto("<", nx - 8, y + 3, 1, C.amarillo); texto(">", nx + textoAncho(f[2]) + 4, y + 3, 1, C.amarillo) end
+        -- if sel and floor(tiempo * 3) % 2 == 0 and k <= 4 then texto("<", nx - 8, y + 3, 1, C.amarillo); texto(">", nx + textoAncho(f[2]) + 4, y + 3, 1, C.amarillo) end   (antes)
+        if sel and k <= 4 then local b = floor(tiempo * 4) % 2; texto("<", nx - 8 - b, y + 3, 1, C.amarillo); texto(">", nx + textoAncho(f[2]) + 4 + b, y + 3, 1, C.amarillo) end   -- (menu) se mueven
         local l = envolver(f[3], 122)
         for i2 = 1, min(2, #l) do texto(l[i2], 44, y + 11 + (i2 - 1) * 7, 1, C.blanco, 0.85) end
         -- dibujo a la derecha
@@ -8764,7 +8859,9 @@ end
 -- Taller.NV = {VER = 13}   (antes)
 -- Taller.NV = {VER = 14}   (antes)
 -- Taller.NV = {VER = 15}   (antes)
-Taller.NV = {VER = 16}   -- (3.0)
+-- Taller.NV = {VER = 16}   -- (3.0)   (antes)
+-- Taller.NV = {VER = 17}   -- (galaxia doom)   (antes)
+Taller.NV = {VER = 18}   -- (logros) (texturas)
 local function nvRoca(x, y)
     color({0.25, 0.1, 0.15}); love.graphics.rectangle("fill", x - 4, y - 4, 8, 8)
     color(C.rojo); love.graphics.rectangle("fill", x - 2, y - 2, 2, 2); love.graphics.rectangle("fill", x + 1, y + 1, 2, 1)
@@ -8894,7 +8991,8 @@ function Taller.NV.dibujar()
     -- textoCentro("MINERO GALACTICO  VERSION " .. Taller.NV.VER, 21, 1, C.gris)   (antes)
     -- textoCentro("MINERO GALACTICO  VERSION 2.0", 21, 1, C.gris)   -- (2.0) la version que sale en el menu de la consola   (antes)
     -- textoCentro("MINERO GALACTICO  VERSION 2.1", 21, 1, C.gris)   (antes)
-    textoCentro("MINERO GALACTICO  VERSION 3.0", 21, 1, C.gris)   -- (3.0)
+    -- textoCentro("MINERO GALACTICO  VERSION 3.0", 21, 1, C.gris)   -- (3.0)   (antes)
+    textoCentro("MINERO GALACTICO  VERSION 3.1", 21, 1, C.gris)   -- (galaxia doom)
     local s = G.nuevo.s
     for k = 1, Taller.NV.FILAS do
         local it = Taller.NV.LISTA[s + k]
@@ -9947,7 +10045,8 @@ function Dib.tabMejoras()
             local y = 32 + (i - 1) * 9.5
             y = floor(y)
             local sel = lob.tienda == i and lob.foco == "contenido"
-            if sel then color(C.amarillo, 0.22); love.graphics.rectangle("fill", 4, y - 1, 192, 9); texto(">", 3, y, 1, C.amarillo) end
+            -- if sel then color(C.amarillo, 0.22); love.graphics.rectangle("fill", 4, y - 1, 192, 9); texto(">", 3, y, 1, C.amarillo) end   (antes)
+            if sel then color(C.amarillo, 0.22); love.graphics.rectangle("fill", 4, y - 1, 192, 9); texto(">", 3 + floor(tiempo * 4) % 2, y, 1, C.amarillo) end   -- (menu) se mueve
             texto(m.nombre, 9, y, 1, (m.id == "suerte") and C.verde or C.blanco)
             local medio, precio = S.info("MEJORAS", i)
             texto(medio, 90, y, 1, C.cian)
@@ -9967,7 +10066,8 @@ function Dib.tabMejoras()
         for k = 1, n do
             local y = 42 + (k - 1) * 10
             local sel = lob.gemSel == k and lob.foco == "contenido"
-            if sel then color(C.rosa, 0.22); love.graphics.rectangle("fill", 4, y - 1, 192, 9); texto(">", 3, y, 1, C.rosa) end
+            -- if sel then color(C.rosa, 0.22); love.graphics.rectangle("fill", 4, y - 1, 192, 9); texto(">", 3, y, 1, C.rosa) end   (antes)
+            if sel then color(C.rosa, 0.22); love.graphics.rectangle("fill", 4, y - 1, 192, 9); texto(">", 3 + floor(tiempo * 4) % 2, y, 1, C.rosa) end   -- (menu) se mueve
             if k == 1 then
                 texto("COFRE EXCLUSIVO", 9, y, 1, RAREZAS[4].col)
                 local ps = Gig.GE.COFRE .. " GEMAS"
@@ -10113,7 +10213,8 @@ Taller.V2.tituloBase = Dib.tabJugar
 function Dib.tabJugar(...)
     Taller.V2.tituloBase(...)
     -- texto("V2.0", W - 22, 24, 1, C.amarillo, 0.6 + 0.3 * sin(tiempo * 3))   (antes)
-    texto("V3.0", W - 22, 24, 1, C.amarillo, 0.6 + 0.3 * sin(tiempo * 3))   -- (3.0)
+    -- texto("V3.0", W - 22, 24, 1, C.amarillo, 0.6 + 0.3 * sin(tiempo * 3))   -- (3.0)   (antes)
+    texto("V3.1", W - 22, 24, 1, C.amarillo, 0.6 + 0.3 * sin(tiempo * 3))   -- (galaxia doom)
 end
 -- =====================================================================
 -- (3.0) ACTUALIZACION 3.0 DOOMSDAY (pedido de Maximo: "muchas cosas a todos los juegos y un evento de DOOMSDAY")
@@ -11253,4 +11354,1981 @@ end
 -- (3.0) para las pruebas: Taller.V3.empezarDD(), Taller.V3.empezarRey(), Taller.V3.empezarFiebre() y Taller.V3.nuevoGusano()
 
 -- MaximotOS: MENU RAPIDO (SELECT en la consola, F1 en la PC): seguir, guardar, cargar, brillo, volumen, salir, apagar
+-- =====================================================================
+-- (menu) MENU COMO EL DE EXCAVABOT (pedido de Maximo)
+--  * PAUSA con paneles y flechas que se mueven.
+--  * En la pestana JUGAR pasan cosas atras: tu nave sube por la orilla, un asteroide
+--    gira del otro lado y a veces cruza una estrella fugaz.
+--  * Las flechas de las pestanas, del modo y de los menus ya no parpadean: se mueven.
+--  Todo vive en Taller.NV (el archivo ya tiene casi 200 variables locales). Nada se crea en cada cuadro.
+-- =====================================================================
+Taller.NV.PAUSA_L = {"P", "A", "U", "S", "A"}
+Taller.NV.BOT_PAUSA = {{"A", "ELEGIR"}, {"START", "SEGUIR"}}
+Taller.NV.ROCA = {0.45, 0.38, 0.34}
+Taller.NV.ROCA_OSC = {0.28, 0.23, 0.21}
+
+function Taller.NV.escenaMenu()
+    local lg = love.graphics
+    local t = tiempo
+    -- estrella fugaz en la franja del logo (cada 7 segundos)
+    local ft = t % 7
+    if ft < 1.2 then
+        local fx = -20 + ft * 190
+        local fy = 20 + ft * 10
+        for q = 0, 5 do color(C.blanco, 0.5 - q * 0.08); lg.rectangle("fill", fx - q * 4, fy - q * 0.2, 3, 1) end
+        color(C.amarillo); lg.rectangle("fill", fx + 2, fy - 1, 2, 2)
+    end
+    -- tu nave sube por la orilla izquierda con su estela
+    local ny = 176 - (t * 22) % 190
+    for q = 1, 4 do color(C.naranja, 0.5 - q * 0.1); lg.rectangle("fill", 10 + (q % 2), ny + 6 + q * 3, 2, 2) end
+    Dib.nave(11, ny, save.nave, 1, true)
+    -- un asteroide que gira y baja despacio por la orilla derecha
+    local ay = 38 + (t * 8) % 150   -- aparece abajo del V3.0 y se esconde atras de las pestanas
+    local ax = 189 + sin(t * 0.7) * 2
+    local a = t * 1.3
+    local al = min(1, (ay - 38) / 10)
+    color(Taller.NV.ROCA, al)
+    lg.polygon("fill", ax + cos(a) * 6, ay + sin(a) * 6, ax + cos(a + 1.2) * 5, ay + sin(a + 1.2) * 5,
+        ax + cos(a + 2.3) * 6, ay + sin(a + 2.3) * 6, ax + cos(a + 3.4) * 4, ay + sin(a + 3.4) * 4,
+        ax + cos(a + 4.4) * 6, ay + sin(a + 4.4) * 6, ax + cos(a + 5.4) * 5, ay + sin(a + 5.4) * 5)
+    color(Taller.NV.ROCA_OSC, al)
+    lg.rectangle("fill", floor(ax + cos(a + 0.6) * 2) - 1, floor(ay + sin(a + 0.6) * 2) - 1, 2, 2)
+    lg.rectangle("fill", floor(ax + cos(a + 3) * 3), floor(ay + sin(a + 3) * 3), 1, 1)
+    -- polvito brillante del asteroide (tope de 3)
+    for q = 1, 3 do color(C.cian, (0.6 - q * 0.15) * al); lg.rectangle("fill", floor(ax + sin(t * 2 + q) * 3), floor(ay - 6 - q * 4), 1, 1) end
+end
+
+Taller.NV.tabJugarBase = Dib.tabJugar
+function Dib.tabJugar(...)
+    Taller.NV.escenaMenu()   -- (menu) atras de todo lo de la pestana
+    return Taller.NV.tabJugarBase(...)
+end
+
+-- ===== (musica doom) INICIO =====
+-- =====================================================================
+-- (musica doom) (idea de Maximo) MUSICA NUEVA DEL DOOMSDAY
+--   Cuando llega el Doomsday la musica de siempre se apaga despacito y entra
+--   una cancion epica (rapida, con tambores). Cuando sale el REY DEL FIN suena
+--   otra mas fuerte, la del jefe. Al terminar regresa la musica de siempre.
+--   Las dos canciones son originales y se arman aqui mismo con ondas:
+--   se van armando poquito a poco en cada cuadro para no trabar el juego.
+--   Si el Doomsday llega antes de que esten listas, sigue la musica de siempre
+--   y se arman mas rapido (pero sin congelar la consola) hasta que esten.
+--   Todo vive en la tabla global DMus (no agrega locales de arriba).
+-- =====================================================================
+DMus = {listas = false, pistas = {}, SR = 22050, VOL = 0.8, POR_CUADRO = 2000, RAPIDO = 12000,
+    factor = 1, m = nil, base = nil, puesto = nil, sem = 20261218,
+    medida = {ms = 0, cuadros = 0, max = 0, listoEn = nil, t0 = nil}}
+-- ---- lo de este juego (Minero Galactico) ----
+DMus.TONO, DMus.PULSO = -4, 0.3
+DMus.BPM_DOOM, DMus.BPM_JEFE = 146, 170
+DMus.ORDEN_DOOM, DMus.ORDEN_JEFE = {3, 4, 1, 2}, {1, 3, 2, 4}
+DMus.CAMBIOS_DOOM, DMus.CAMBIOS_JEFE = {}, {}
+-- el Doomsday vive en Taller.V3.DD; el REY DEL FIN pelea en la fase "rey"
+-- y "sale" (el rey se va, vencido o cansado) solo llega despues del rey
+function DMus.quiere()
+    local d = Taller and Taller.V3 and Taller.V3.DD
+    if not d then return nil end
+    if d.fase == "rey" or d.fase == "sale" then return DMus.jefe end
+    return DMus.doom
+end
+-- la musica de siempre es musicaActual (en el Doomsday el juego pone "persecucion"; esa tambien se baja)
+function DMus.normal() return musicaActual end
+-- AJUSTES: MUSICA SI / NO (el SONIDO apaga todo el audio solo)
+function DMus.ajuste() return (save and save.musica) and 1 or 0 end
+function DMus.pausado()
+    if G.estado == "pausa" then return "pausa" end
+    if G.estado ~= "mina" then return "menu" end
+end
+-- notas MIDI; 0 = silencio, -1 = la nota de antes sigue sonando
+DMus.MEL_DOOM = {
+    74, 0, 74, 72, 70, 0, 69, 0,     70, 70, 69, 67, 69, -1, -1, 0,
+    74, 0, 74, 77, 76, 0, 74, 73,    74, -1, -1, -1, 0, 0, 69, 0,
+    77, 0, 77, 76, 74, 0, 72, 0,     70, 0, 72, 74, 73, -1, 69, 0,
+    74, 76, 77, 79, 81, -1, 79, 77,  76, -1, 73, -1, 74, -1, 0, 0,
+}
+DMus.BAJO_DOOM = {38, 34, 38, 33, 41, 31, 38, 33}
+DMus.MEL_JEFE = {
+    62, 0, 62, 65, 64, 0, 62, 0,     69, 0, 68, 0, 67, 0, 66, 65,
+    62, 0, 62, 65, 64, 0, 62, 0,     70, -1, 69, -1, 68, -1, 67, -1,
+    74, 0, 74, 77, 76, 0, 74, 0,     81, 0, 80, 0, 79, 0, 78, 77,
+    74, 77, 81, 77, 74, 77, 81, 77,  82, -1, 81, -1, 80, -1, 74, 0,
+}
+DMus.BAJO_JEFE = {38, 38, 38, 34, 38, 38, 38, 34}
+
+-- ruido propio (no usa math.random para no cambiar los numeros del juego)
+function DMus.ruido()
+    DMus.sem = (DMus.sem * 16807) % 2147483647
+    return DMus.sem / 1073741823.5 - 1
+end
+-- lee una variable local del juego escondida dentro de una funcion (por ejemplo musicaActual)
+function DMus.leerLocal(fn, nombre)
+    if type(fn) ~= "function" then return nil end
+    local i = 1
+    while true do
+        local n, v = debug.getupvalue(fn, i)
+        if not n then return nil end
+        if n == nombre then return v end
+        i = i + 1
+    end
+end
+function DMus.hz(m) return 440 * 2 ^ ((m - 69) / 12) end
+-- cada juego cambia un poquito la cancion: otro tono, otro orden de frases y otros cambios de notas
+function DMus.variar(mel, orden, tono, cambios)
+    local r = {}
+    for f = 1, 4 do
+        local de = (orden[f] - 1) * 16
+        for k = 1, 16 do r[#r + 1] = mel[de + k] end
+    end
+    for k, v in pairs(cambios or {}) do r[k] = v end
+    for k = 1, #r do if r[k] > 0 then r[k] = r[k] + tono end end
+    return r
+end
+function DMus.nueva(nombre, bpm, mel, bajos, fuerte, tono)
+    local paso = 60 / bpm / 2
+    local n = math.floor(#mel * paso * DMus.SR)
+    -- se calcula una vez cual nota suena en cada paso, desde cuando y su frecuencia
+    local fm, ini, fb = {}, {}, {}
+    local ult, desde = 0, 0
+    for k = 1, #mel do
+        local m = mel[k]
+        if m ~= -1 then ult = m; desde = k - 1 end
+        fm[k] = (ult > 0) and DMus.hz(ult) or 0; ini[k] = desde
+        local r = bajos[math.floor((k - 1) / 8) % #bajos + 1] + tono
+        if (k - 1) % 4 == 2 then r = r + 12 end
+        fb[k] = DMus.hz(r)
+    end
+    local p = {nombre = nombre, paso = paso, n = n, i = 0, sd = love.sound.newSoundData(n, DMus.SR, 16, 1),
+        fm = fm, ini = ini, fb = fb, fuerte = fuerte, largo = #mel, vol = 0}
+    DMus.pistas[#DMus.pistas + 1] = p
+    return p
+end
+function DMus.muestra(p, t)
+    local paso = p.paso
+    local k = math.floor(t / paso)
+    if k >= p.largo then k = p.largo - 1 end
+    local tt = t - k * paso
+    local v = 0
+    -- la melodia: onda de pulso + una voz mas grave para que suene gorda
+    local f = p.fm[k + 1]
+    if f > 0 then
+        local dt = t - p.ini[k + 1] * paso
+        local env = math.max(0.35, 1 - dt / (paso * 3))
+        if dt < 0.01 then env = env * dt / 0.01 end
+        local ph = (t * f) % 1
+        v = v + ((ph < DMus.PULSO) and 1 or -1) * 0.055 * env
+        local ph2 = (t * f * 0.5) % 1
+        v = v + (math.abs(ph2 * 4 - 2) - 1) * 0.035 * env
+    end
+    -- el bajo: diente de sierra que salta de octava
+    local tb = p.fuerte and (tt % (paso / 2)) or tt
+    v = v + (((t * p.fb[k + 1]) % 1) * 2 - 1) * 0.05 * math.max(0, 1 - tb / paso * 0.9)
+    -- tambores: bombo en cada tiempo, tarola en el 2 y el 4, platillito siempre
+    if k % 2 == 0 and tt < 0.13 then
+        v = v + math.sin(2 * math.pi * (150 * tt - 380 * tt * tt)) * (1 - tt / 0.13) * 0.13
+    end
+    if p.fuerte and k % 8 == 7 and tt < 0.1 then
+        v = v + math.sin(2 * math.pi * (140 * tt - 350 * tt * tt)) * (1 - tt / 0.1) * 0.1
+    end
+    if k % 4 == 2 and tt < 0.11 then v = v + DMus.ruido() * (1 - tt / 0.11) * 0.065 end
+    if tt < 0.025 then v = v + DMus.ruido() * (1 - tt / 0.025) * 0.022 end
+    -- al empezar la cancion: un golpe de aviso
+    if k == 0 and tt < 0.3 then v = v + DMus.ruido() * (1 - tt / 0.3) * 0.04 end
+    return math.max(-1, math.min(1, v))
+end
+-- arma un pedacito de las canciones (primero la que se necesita ya)
+function DMus.armar(cuantos, primero)
+    local p = (primero and not primero.src) and primero or nil
+    if not p then
+        for _, q in ipairs(DMus.pistas) do if not q.src then p = q; break end end
+    end
+    if not p then DMus.listas = true; return end
+    local md = DMus.medida
+    local t0 = love.timer.getTime()
+    if not md.t0 then md.t0 = t0 end
+    local hasta = math.min(p.n - 1, p.i + cuantos - 1)
+    local sd, sr = p.sd, DMus.SR
+    for i = p.i, hasta do sd:setSample(i, DMus.muestra(p, i / sr)) end
+    p.i = hasta + 1
+    if p.i >= p.n then
+        p.src = love.audio.newSource(p.sd, "static")
+        p.src:setLooping(true); p.src:setVolume(0); p.vol = 0
+    end
+    local ms = (love.timer.getTime() - t0) * 1000
+    md.ms = md.ms + ms; md.cuadros = md.cuadros + 1
+    if ms > md.max then md.max = ms end
+    local pt = md[cuantos] or {ms = 0, n = 0, max = 0}
+    md[cuantos] = pt
+    pt.ms, pt.n = pt.ms + ms, pt.n + 1
+    if ms > pt.max then pt.max = ms end
+    if p.src then
+        local todas = true
+        for _, q in ipairs(DMus.pistas) do if not q.src then todas = false end end
+        if todas then md.listoEn = love.timer.getTime() - md.t0 end
+    end
+end
+DMus.doom = DMus.nueva("doom", DMus.BPM_DOOM, DMus.variar(DMus.MEL_DOOM, DMus.ORDEN_DOOM, DMus.TONO, DMus.CAMBIOS_DOOM), DMus.BAJO_DOOM, false, DMus.TONO)
+DMus.jefe = DMus.nueva("jefe", DMus.BPM_JEFE, DMus.variar(DMus.MEL_JEFE, DMus.ORDEN_JEFE, DMus.TONO, DMus.CAMBIOS_JEFE), DMus.BAJO_JEFE, true, DMus.TONO)
+
+function DMus.update(dt)
+    local fuera = DMus.pausado()       -- nil, "pausa" o "menu"
+    local q = (fuera ~= "menu") and DMus.quiere() or nil
+    if not DMus.listas then
+        -- (antes) DMus.armar(DMus.quiere() and 10000000 or DMus.POR_CUADRO)  -- congelaba la consola
+        DMus.armar(q and DMus.RAPIDO or DMus.POR_CUADRO, q)
+    end
+    if q and not q.src then q = nil end   -- todavia no esta lista: sigue sonando la de siempre
+    DMus.q = q
+    -- la musica de siempre baja cuando hay Doomsday y sube al terminar
+    local m = DMus.normal()
+    if m ~= DMus.m then
+        if DMus.m and DMus.base then DMus.m:setVolume(DMus.base) end   -- la de antes recupera su volumen
+        DMus.m = m
+        DMus.base = m and m:getVolume() or nil
+        DMus.puesto = DMus.base
+    end
+    local obj = (q and fuera == nil) and 0 or 1
+    if DMus.factor ~= obj then
+        local d = dt * ((obj == 0) and 1.5 or 0.5)
+        DMus.factor = (DMus.factor < obj) and math.min(obj, DMus.factor + d) or math.max(obj, DMus.factor - d)
+    end
+    if m then
+        local v = m:getVolume()
+        if math.abs(v - DMus.puesto) > 0.001 then DMus.base = v end   -- el juego le cambio el volumen
+        local nv = DMus.base * DMus.factor
+        if math.abs(nv - v) > 0.0005 then m:setVolume(nv) end
+        DMus.puesto = nv
+    end
+    local aj = DMus.ajuste()
+    for _, p in ipairs(DMus.pistas) do
+        if p.src then
+            if fuera == "menu" then
+                -- se salio al menu: la del Doomsday se calla de una vez
+                p.vol = 0; p.src:setVolume(0)
+                if p.src:isPlaying() then p.src:stop() end
+            elseif fuera == "pausa" then
+                -- en pausa se queda quieta y sigue donde iba al volver
+                if p.src:isPlaying() then p.src:pause() end
+            else
+                local o = (p == q) and DMus.VOL * aj or 0
+                if p.vol ~= o then
+                    local d = dt * ((p == q) and 1.2 or 0.8)
+                    p.vol = (p.vol < o) and math.min(o, p.vol + d) or math.max(o, p.vol - d)
+                    p.src:setVolume(p.vol)
+                end
+                if p.vol > 0 and not p.src:isPlaying() then p.src:play() end
+                if p.vol <= 0 and p.src:isPlaying() then p.src:stop() end
+            end
+        end
+    end
+end
+DMus._update = love.update
+function love.update(dt)
+    DMus._update(dt)
+    DMus.update(math.min(dt, 0.1))
+end
+-- (musica doom) fin
+
+
+-- ===== (galaxia doom) INICIO =====
+-- =====================================================================
+-- (galaxia doom) ACTUALIZACION 3.1: LA GALAXIA DOOMSDAY (pedido de Maximo: "crea el mundo doomsday en minero galactico",
+-- eligio "Galaxia entera")
+--  * PORTAL DOOMSDAY en el mapa (rojo y morado). Se abre UNA vez pagando 15 DOOMSITA. Si no tienes, te dice
+--    donde conseguirla. Entras con una escena de cine y un letrero grande: GALAXIA DOOMSDAY.
+--  * Un mundo aparte: cielo rojo oscuro con estrellas que caen, 4 SECTORES DOOMSDAY (cada uno mas dificil),
+--    4 PLANETAS NUEVOS (CENIZA, MAGMA NEGRO, CRISTAL ROJO y CORONA DEL FIN) con su color, su roca y su peligro,
+--    4 MINERALES NUEVOS que valen mucho (ASCUA, OBSIDIANA, CARMESITA y REALITA), ESBIRROS DEL REY en la mina
+--    y en los viajes, METEOROS, GOTAS DE MAGMA y CENTINELAS CORONADOS.
+--  * El ultimo planeta es el CASTILLO DEL REY DEL FIN: BATALLA FINAL con 3 fases y ataques nuevos.
+--    Al ganar: escena de victoria, premios exclusivos (PINTURA DEL FIN, CORONA DEL CONQUISTADOR, ESTELA DEL FIN)
+--    y la medalla CONQUISTASTE LA GALAXIA DOOMSDAY. Despues se abre el NIVEL 2, 3... (mas dificil, mas premios).
+--  * Siempre puedes VOLVER A CASA con el portal de salida, sin perder nada. Tu avance DOOMSDAY se guarda aparte
+--    (gdDentro, gdSector...) y las partidas viejas cargan sin problema.
+-- Todo vive en la tabla Taller.GD (el archivo ya tiene casi 200 variables locales).
+-- =====================================================================
+Taller.GD = {activo = false, otro = nil, guardando = false, cine = nil, rey = nil, reyPrev = nil, fin = nil, faseTxt = nil,
+    PRECIO = 15, SECTORES = 4, esb = {}, geis = {}, esq = {}, balas = {}, ondas = {}, pop = {}, pt = 4, et = 18,
+    -- lo de la partida que es distinto en cada galaxia (se intercambia al entrar y al salir)
+    LISTA = {"sector", "nodo", "visitados", "nucleos", "minados", "corr", "destruidos", "corrPct", "corrSector",
+        "puestos", "puestosDe", "cofresMina", "cofresMinaDe", "robots"},
+    CIELO = {0.13, 0.015, 0.04}, NUBE1 = {0.55, 0.05, 0.12}, NUBE2 = {0.4, 0.08, 0.5}, ESTRCOL = {1, 0.75, 0.8},
+    MORADO = {0.5, 0.15, 0.7}, MORADO_OSC = {0.16, 0.02, 0.16}, PIEDRA = {0.2, 0.17, 0.24}, PIEDRA2 = {0.3, 0.26, 0.34},
+    ORO = {1, 0.8, 0.25}, ESTR = nil}
+
+-- ---------------------------------------------------------------- 5 tipos de planeta nuevos (21 a 25, solo en la GALAXIA DOOMSDAY)
+PLANETAS[#PLANETAS + 1] = {nombre = "CENIZA", base = 1, tierra = {0.34, 0.3, 0.31}, roca = {0.23, 0.2, 0.22}, hueco = {0.08, 0.04, 0.05},
+    cielo = {0.38, 0.06, 0.08}, borde = {0.78, 0.72, 0.74}, grav = 1, fric = 1, lava = 0, cuevas = 20, bono = 30, rico = 0.11, fav = 21,
+    enemigos = {"bicho", "dron"}, txt = "LLUEVEN CENIZA Y METEORITOS", gd = 1}
+PLANETAS[#PLANETAS + 1] = {nombre = "MAGMA NEGRO", base = 4, tierra = {0.17, 0.08, 0.09}, roca = {0.12, 0.06, 0.08}, hueco = {0.13, 0.02, 0.02},
+    cielo = {0.5, 0.05, 0.03}, borde = {1, 0.32, 0.1}, grav = 1, fric = 1, lava = 50, cuevas = 16, bono = 38, rico = 0.12, fav = 22,
+    enemigos = {"lava", "bicho"}, txt = "GEISERES DE MAGMA", gd = 2}
+PLANETAS[#PLANETAS + 1] = {nombre = "CRISTAL ROJO", base = 6, tierra = {0.55, 0.12, 0.2}, roca = {0.4, 0.08, 0.18}, hueco = {0.14, 0.02, 0.06},
+    cielo = {0.4, 0.05, 0.2}, borde = {1, 0.38, 0.52}, grav = 0.85, fric = 1, lava = 0, cuevas = 26, bono = 45, rico = 0.13, fav = 23, gas = 0.07,
+    enemigos = {"fantasma", "dron"}, txt = "CAEN ESQUIRLAS DE CRISTAL", gd = 3}
+PLANETAS[#PLANETAS + 1] = {nombre = "CORONA DEL FIN", base = 2, tierra = {0.3, 0.18, 0.42}, roca = {0.2, 0.12, 0.3}, hueco = {0.05, 0.02, 0.08},
+    cielo = {0.22, 0.02, 0.18}, borde = {1, 0.8, 0.3}, grav = 0.6, fric = 1, lava = 0, cuevas = 24, bono = 52, rico = 0.13, fav = 24, duro = 25,
+    enemigos = {"fantasma", "dron"}, txt = "LOS ESBIRROS DEL REY VIGILAN", gd = 4}
+PLANETAS[#PLANETAS + 1] = {nombre = "TRONO", base = 6, tierra = {0.26, 0.22, 0.3}, roca = {0.18, 0.16, 0.24}, hueco = {0.07, 0.03, 0.08},
+    cielo = {0.3, 0.02, 0.1}, borde = {0.78, 0.25, 0.92}, grav = 1, fric = 1, lava = 0, cuevas = 10, bono = 55, rico = 0.1, fav = 24, duro = 20,
+    enemigos = {"dron"}, txt = "EL TRONO DEL REY DEL FIN", gd = 5}
+
+-- ---------------------------------------------------------------- 4 minerales nuevos (21 a 24): solo los pone Taller.GD en la mina
+MIN[#MIN + 1] = {nombre = "ASCUA",     val = 3000, desde = 99999, peso = 1, nec = 3, col = {1, 0.38, 0.12}}
+MIN[#MIN + 1] = {nombre = "OBSIDIANA", val = 4200, desde = 99999, peso = 1, nec = 4, col = {0.42, 0.22, 0.55}}
+MIN[#MIN + 1] = {nombre = "CARMESITA", val = 6000, desde = 99999, peso = 1, nec = 5, col = {0.95, 0.1, 0.3}}
+MIN[#MIN + 1] = {nombre = "REALITA",   val = 9000, desde = 99999, peso = 1, nec = 6, col = {1, 0.72, 0.95}}
+for k, ch in ipairs({"K", "L", "M", "N"}) do
+    MINCH[#MINCH + 1] = ch
+    TIPOS[#TIPOS + 1] = ch
+    CUADRO[ch] = {dureza = 2 + floor(k / 2), nec = MIN[20 + k].nec, mineral = 20 + k}
+end
+Taller.GD.MINS = {21, 22, 23, 24}
+Taller.GD.HONDO = {2, 10, 22, 36}     -- desde que metros sale cada uno
+Taller.GD.PESO = {4, 3, 2, 1.2}
+
+-- ---------------------------------------------------------------- medalla y premios exclusivos (al final de sus listas)
+MEDALLAS[#MEDALLAS + 1] = {id = "galaxiadoom", nombre = "CONQUISTASTE LA GALAXIA DOOMSDAY"}
+ESTILO[#ESTILO + 1] = {tipo = "pintura", id = "gdfin", nombre = "PINTURA DEL FIN", gd = 1, col = {0.38, 0.1, 0.45},
+    txt = "SE GANA CONQUISTANDO LA GALAXIA DOOMSDAY: MORADO REAL"}
+ESTILO[#ESTILO + 1] = {tipo = "gorro", id = "gdcorona", nombre = "CORONA DEL CONQUISTADOR", gd = 1,
+    txt = "SE GANA CONQUISTANDO LA GALAXIA DOOMSDAY: LA CORONA DEL REY"}
+ESTILO[#ESTILO + 1] = {tipo = "estela", id = "gdestela", nombre = "ESTELA DEL FIN", gd = 2, col = {1, 0.15, 0.4},
+    txt = "SE GANA CONQUISTANDO EL NIVEL 2 DE LA GALAXIA DOOMSDAY"}
+
+-- ---------------------------------------------------------------- enemigos nuevos de los viajes (esbirros del REY DEL FIN)
+V.HP.esbirro, V.HP.meteoro, V.HP.gotamagma, V.HP.centinela = 4, 5, 3, 9
+V.RADIO.esbirro, V.RADIO.meteoro, V.RADIO.gotamagma, V.RADIO.centinela = 5, 6, 4, 7
+NOMBRE_ENE.esbirro = "ESBIRROS DEL REY"
+NOMBRE_ENE.meteoro = "METEOROS DEL FIN"
+NOMBRE_ENE.gotamagma = "GOTAS DE MAGMA"
+NOMBRE_ENE.centinela = "CENTINELAS CORONADOS"
+Taller.GD.REG = {
+    [21] = {"meteoro", "esbirro", "zumbador"},
+    [22] = {"gotamagma", "llamarada", "meteoro"},
+    [23] = {"esbirro", "medusa", "gotamagma"},
+    [24] = {"centinela", "esbirro", "kamikaze"},
+    [25] = {"centinela", "meteoro", "esbirro"},
+    [0]  = {"esbirro", "meteoro", "gotamagma"},
+}
+Taller.GD.MOVER = {esbirro = true, meteoro = true, gotamagma = true, centinela = true}
+
+-- ---------------------------------------------------------------- textos y botones (se hacen una sola vez)
+Taller.GD.AVISO = {
+    "PLANETA CENIZA: CUIDADO, LLUEVEN METEORITOS DEL FIN",
+    "PLANETA MAGMA NEGRO: SI VES LA MARCA ROJA, MUEVETE! SALE UN GEISER",
+    "PLANETA CRISTAL ROJO: CAEN ESQUIRLAS DEL TECHO Y HAY ROCAS CON GAS",
+    "PLANETA CORONA DEL FIN: LOS ESBIRROS DEL REY TE BUSCAN. PEGALES CON Y",
+}
+Taller.GD.FASES = {"", "FASE 2: LLUVIA DEL FIN!", "FASE 3: LA FURIA DEL REY!"}
+Taller.GD.BOT_ABRIR = {{"A", "PAGAR Y ABRIR"}, {"B", "MENU"}}
+Taller.GD.BOT_ENTRAR = {{"A", "ENTRAR"}, {"B", "MENU"}}
+Taller.GD.BOT_VER = {{"A", "VER"}, {"B", "MENU"}}
+Taller.GD.BOT_CASA = {{"A", "VOLVER A CASA"}, {"B", "MENU"}}
+Taller.GD.BOT_OTRA = {{"A", "JUGAR OTRA VEZ"}, {"B", "MENU"}}
+Taller.GD.PLATAF = {{6, 3, 4}, {6, 19, 4}, {11, 11, 4}}   -- plataformas del salon del trono: fila, columna, largo
+
+-- ---------------------------------------------------------------- datos de la partida
+function Taller.GD.datos()
+    local d = save.gd
+    if type(d) ~= "table" then
+        d = {dentro = false, abierto = false, sector = 1, nodo = 1, nivel = 1, ganado = 0, mejor = 0, vencido = false,
+            vis = {}, nuc = {}, min = {}}
+        save.gd = d
+    end
+    return d
+end
+-- se escribe dentro de guardar() (lo llama con su "poner")
+function Taller.GD.poner(poner)
+    local d = Taller.GD.datos()
+    poner("gdDentro", d.dentro and true or false)
+    poner("gdAbierto", d.abierto and true or false)
+    poner("gdSector", d.sector)
+    poner("gdNodo", d.nodo)
+    poner("gdNivel", d.nivel)
+    poner("gdGanado", d.ganado)
+    poner("gdMejor", d.mejor)
+    poner("gdVencido", d.vencido and true or false)
+    poner("gdVis", bits(d.vis, 10))
+    poner("gdNuc", bits(d.nuc, 10))
+    poner("gdMin", bits(d.min, 10))
+end
+-- se lee al final de cargarGuardado(); si la partida es vieja todo empieza en su valor normal
+function Taller.GD.leer(t)
+    save.gd = nil
+    local d = Taller.GD.datos()
+    if type(t) ~= "table" then return end
+    d.dentro = (t.gdDentro == true)
+    d.abierto = (t.gdAbierto == true)
+    d.sector = entero(t.gdSector, 1, Taller.GD.SECTORES, 1)
+    d.nodo = entero(t.gdNodo, 1, 10, 1)
+    d.nivel = entero(t.gdNivel, 1, 99, 1)
+    d.ganado = entero(t.gdGanado, 0, 99999, 0)
+    d.mejor = entero(t.gdMejor, 0, Taller.GD.SECTORES, 0)
+    d.vencido = (t.gdVencido == true)
+    d.vis = leerBits(t.gdVis, 10)
+    d.nuc = leerBits(t.gdNuc, 10)
+    d.min = leerBits(t.gdMin, 10)
+end
+-- intercambia lo de la galaxia normal con lo de la GALAXIA DOOMSDAY
+function Taller.GD.cambiar()
+    local GD = Taller.GD
+    for _, k in ipairs(GD.LISTA) do save[k], GD.otro[k] = GD.otro[k], save[k] end
+end
+-- que tan dificil: el sector donde ibas + el sector DOOMSDAY + 2 por cada nivel
+function Taller.GD.efectivo()
+    local GD, d = Taller.GD, Taller.GD.datos()
+    local base = (GD.otro and GD.otro.sector) or save.sector
+    return min(999, base + d.sector + 2 * (d.nivel - 1))
+end
+function Taller.GD.ponerDoom()
+    local d = Taller.GD.datos()
+    save.visitados, save.nucleos, save.minados = d.vis, d.nuc, d.min
+    save.nodo = d.nodo
+    save.sector = Taller.GD.efectivo()
+    save.corr, save.destruidos, save.corrPct = {}, {}, {}
+    save.corrSector = save.sector
+    save.puestos, save.puestosDe = {}, 0
+    save.cofresMina, save.cofresMinaDe = ";", 0
+    save.robots = ";"
+end
+
+-- ---------------------------------------------------------------- entrar, salir, sectores y niveles
+function Taller.GD.entrar(silencio)
+    local GD = Taller.GD
+    local d = GD.datos()
+    if GD.activo then return end
+    GD.otro = {}
+    for _, k in ipairs(GD.LISTA) do GD.otro[k] = save[k] end
+    GD.activo = true
+    d.dentro = true
+    GD.ponerDoom()
+    minas = {}
+    mina = nil
+    Mapa.generar(save.sector)
+    Mapa.entrar()
+    guardar()
+    if not silencio then
+        avisar("GALAXIA DOOMSDAY! SECTOR " .. d.sector .. " DE " .. GD.SECTORES .. ". LLEGA AL CASTILLO DEL REY DEL FIN", C.rojo, 4)
+    end
+end
+function Taller.GD.salir()
+    local GD = Taller.GD
+    if not GD.activo then return end
+    local d = GD.datos()
+    d.nodo = save.nodo
+    d.dentro = false
+    for _, k in ipairs(GD.LISTA) do save[k] = GD.otro[k] end
+    GD.otro = nil
+    GD.activo = false
+    GD.limpiarMina()
+    minas = {}
+    mina = nil
+    Mapa.generar(save.sector)
+    Mapa.entrar()
+    for i, n in ipairs(G.nodos) do if n.tipo == "gdportal" then G.sel = i end end
+    guardar()
+    avisar("REGRESASTE A TU GALAXIA. NO PERDISTE NADA: TU AVANCE DOOMSDAY SE GUARDO", C.cian, 4)
+end
+function Taller.GD.siguiente()
+    local GD = Taller.GD
+    local d = GD.datos()
+    d.sector = min(GD.SECTORES, d.sector + 1)
+    d.mejor = max(d.mejor, d.sector)
+    d.vis, d.nuc, d.min = {}, {}, {}
+    d.nodo = 1
+    GD.ponerDoom()
+    Mapa.generar(save.sector)
+    guardar()
+    Mapa.entrar()
+    sonar(SFX.tele)
+    GD.empezarCine("sector")
+    avisar((d.sector == GD.SECTORES) and "ULTIMO SECTOR! AHI ESTA EL CASTILLO DEL REY DEL FIN" or
+        ("SECTOR DOOMSDAY " .. d.sector .. " DE " .. GD.SECTORES .. ": MAS PELIGRO Y MINERALES MAS CAROS"), C.rojo, 4)
+end
+function Taller.GD.otraVez()
+    local GD = Taller.GD
+    local d = GD.datos()
+    d.nivel = min(99, d.nivel + 1)
+    d.sector, d.vencido = 1, false
+    d.vis, d.nuc, d.min = {}, {}, {}
+    d.nodo = 1
+    GD.reyPrev = nil
+    GD.ponerDoom()
+    Mapa.generar(save.sector)
+    guardar()
+    Mapa.entrar()
+    sonar(SFX.jefe)
+    avisar("NIVEL " .. d.nivel .. " DE LA GALAXIA DOOMSDAY: MAS DIFICIL Y CON MAS PREMIOS!", C.amarillo, 4)
+end
+
+-- ---------------------------------------------------------------- el mapa de la GALAXIA DOOMSDAY
+function Taller.GD.armarMapa(sinMinas)
+    local GD = Taller.GD
+    local d = GD.datos()
+    local k = d.sector
+    local g = love.math.newRandomGenerator(save.semilla * 17 + k * 7919 + d.nivel * 104729)
+    local nodos = {}
+    nodos[1] = {tipo = "estacion", x = 20, y = g:random(36, 96), nombre = "ESTACION", i = 1}
+    local tipos = ({{21, 22}, {21, 22, 23}, {22, 23, 24}, {23, 24}})[k] or {23, 24}
+    local n = (k == 1 or k == 4) and 4 or 5
+    for q = 1, n do
+        local x = 48 + (q - 1) * (108 / (n - 1)) + g:random(-5, 5)
+        local y
+        for intento = 1, 30 do
+            y = g:random(38, 140)
+            local bien = true
+            for _, o in ipairs(nodos) do if (o.x - x) ^ 2 + (o.y - y) ^ 2 < 26 * 26 then bien = false end end
+            if bien then break end
+        end
+        local pt = (q <= #tipos) and tipos[q] or tipos[g:random(1, #tipos)]
+        local riqueza = g:random(2, 3)
+        local prof = min(260, floor((50 + riqueza * 6) * 1.25 ^ (k - 1) * (1 + 0.2 * (d.nivel - 1))))
+        nodos[#nodos + 1] = {tipo = "planeta", pt = pt, x = x, y = y, nombre = SILABAS[g:random(1, #SILABAS)] .. "-" .. g:random(2, 9),
+            i = #nodos + 1, semilla = g:random(1, 9999999), riqueza = riqueza, prof = prof, radio = g:random(6, 8), gd = true}
+    end
+    if k < GD.SECTORES then
+        nodos[#nodos + 1] = {tipo = "portal", x = 182, y = g:random(50, 120), nombre = (k == 3) and "PORTAL ROJO CON JEFE" or "PORTAL ROJO",
+            jefe = (k == 3), i = #nodos + 1, gd = true}
+    else
+        nodos[#nodos + 1] = {tipo = "planeta", pt = 25, x = 176, y = g:random(50, 104), nombre = "CASTILLO DEL REY", i = #nodos + 1,
+            semilla = g:random(1, 9999999), riqueza = 3, prof = 50, radio = 10, gd = true, castillo = true}
+        if d.vencido then
+            nodos[#nodos + 1] = {tipo = "gdportal", otraVez = true, x = 182, y = 146, nombre = "PORTAL NIVEL " .. (d.nivel + 1), i = #nodos + 1, radio = 8}
+        end
+    end
+    nodos[#nodos + 1] = {tipo = "gdportal", salida = true, x = 14, y = 146, nombre = "VOLVER A CASA", i = #nodos + 1, radio = 8}
+    G.nodos = nodos
+    if not sinMinas then minas = {} end
+    if save.nodo > #nodos or nodos[save.nodo].tipo == "gdportal" then save.nodo = 1 end
+    G.sel = save.nodo
+end
+
+-- el PORTAL DOOMSDAY en el mapa normal: siempre va al final de la lista (despues del cometa)
+function Taller.GD.ponerPortal()
+    local GD = Taller.GD
+    local cands = {{100, 147}, {62, 147}, {138, 147}, {100, 30}, {62, 30}, {138, 30}, {22, 147}, {22, 30}, {178, 147}, {178, 30}}
+    local mejor, mejorD = cands[1], -1
+    for _, c in ipairs(cands) do
+        local dd = 1e9
+        for _, o in ipairs(G.nodos) do dd = min(dd, (o.x - c[1]) ^ 2 + (o.y - c[2]) ^ 2) end
+        if dd >= 26 * 26 then mejor = c; break end
+        if dd > mejorD then mejor, mejorD = c, dd end
+    end
+    G.nodos[#G.nodos + 1] = {tipo = "gdportal", x = mejor[1], y = mejor[2], nombre = "PORTAL DOOMSDAY", i = #G.nodos + 1, radio = 8}
+end
+-- saca los portales del final de la lista (para que el mapa de siempre no los dibuje como planetas)
+function Taller.GD.sacarPortales()
+    local GD, P = Taller.GD, Taller.GD.pop
+    local nodos = G.nodos
+    local n = 0
+    while nodos and #nodos > 0 and nodos[#nodos].tipo == "gdportal" do
+        n = n + 1; P[n] = nodos[#nodos]; nodos[#nodos] = nil
+    end
+    return n
+end
+function Taller.GD.regresarPortales(n)
+    local P = Taller.GD.pop
+    for q = n, 1, -1 do G.nodos[#G.nodos + 1] = P[q]; P[q].i = #G.nodos; P[q] = nil end
+end
+
+Taller.GD.generarBase = Mapa.generar
+function Mapa.generar(s)
+    local GD = Taller.GD
+    if GD.activo then return GD.armarMapa() end
+    GD.generarBase(s)
+    GD.ponerPortal()
+end
+Taller.GD.cometaBase = Mapa.revisarCometa
+function Mapa.revisarCometa(silencio)
+    local GD = Taller.GD
+    if GD.activo then return end   -- en la GALAXIA DOOMSDAY no pasa el cometa
+    local sel = G.sel
+    local n = GD.sacarPortales()
+    local antes = G.nodos and #G.nodos or 0
+    GD.cometaBase(silencio)
+    GD.regresarPortales(n)
+    if sel and sel > antes then G.sel = sel + ((G.nodos and #G.nodos or 0) - n - antes) end   -- seguia elegido el portal
+end
+Taller.GD.sigBase = Mapa.siguienteSector
+function Mapa.siguienteSector()
+    if Taller.GD.activo then return Taller.GD.siguiente() end
+    return Taller.GD.sigBase()
+end
+Taller.GD.corrBase = Corr.nivel
+function Corr.nivel(i)
+    if Taller.GD.activo then return 0 end   -- en la GALAXIA DOOMSDAY no hay corrupcion
+    return Taller.GD.corrBase(i)
+end
+Taller.GD.choqueBase = Taller.V3.empezarChoque
+function Taller.V3.empezarChoque(...)
+    if Taller.GD.activo then return false end   -- ahi no hay CHOQUE DE MUNDOS
+    return Taller.GD.choqueBase(...)
+end
+Taller.GD.ddBase = Taller.V3.empezarDD
+function Taller.V3.empezarDD(...)
+    if Taller.GD.activo and mina and mina.nodo and mina.nodo.castillo then return false end   -- en el castillo manda el REY
+    return Taller.GD.ddBase(...)
+end
+Taller.GD.impactoBase = Taller.V3.impacto
+function Taller.V3.impacto(m)
+    Taller.GD.impactoBase(m)
+    if Taller.GD.activo and mina and not Taller.V3.enDoom and rnd() < 0.15 then Taller.V3.soltarDoomsita(m.x - 2, m.ty - 6) end
+end
+
+-- ---------------------------------------------------------------- usar el portal (boton A)
+function Taller.GD.usarPortal(n)
+    local GD = Taller.GD
+    local d = GD.datos()
+    if n.salida then GD.empezarCine("salir", n); return end
+    if n.otraVez then GD.empezarCine("nivel", n); return end
+    if not d.abierto then
+        local tiene = save.doomsita or 0
+        if tiene < GD.PRECIO then
+            sonar(SFX.no)
+            avisar("TE FALTAN " .. (GD.PRECIO - tiene) .. " DOOMSITA. SALE EN EL PLANETA DOOMSDAY DEL CHOQUE DE MUNDOS, EN SUS METEORITOS, " ..
+                "AL VENCER AL REY DEL FIN Y AL SOBREVIVIR UN DOOMSDAY", C.rosa, 6)
+            return
+        end
+        save.doomsita = tiene - GD.PRECIO
+        d.abierto = true
+        guardar()
+        avisar("PAGASTE " .. GD.PRECIO .. " DOOMSITA: EL PORTAL DOOMSDAY QUEDO ABIERTO PARA SIEMPRE!", C.rosa, 3)
+    end
+    GD.empezarCine("entrar", n)
+end
+function Taller.GD.empezarCine(modo, n)
+    local cambio = (modo == "entrar") and 1.8 or 1.2
+    Taller.GD.cine = {t = 0, modo = modo, x = n and n.x or 100, y = n and n.y or 100, hecho = (modo == "sector"),
+        cambio = cambio, fin = (modo == "sector") and 2.6 or (cambio + 2.4)}
+    sonar((modo == "salir") and SFX.tele or SFX.jefe)
+end
+
+Taller.GD.aceptarBase = Mapa.aceptar
+function Mapa.aceptar(...)
+    local GD = Taller.GD
+    if GD.cine or Taller.V3.cine then return end
+    local n = G.nodos and G.nodos[G.sel]
+    if n and n.tipo == "gdportal" then GD.usarPortal(n); return end
+    return GD.aceptarBase(...)
+end
+Taller.GD.moverBase = Mapa.mover
+function Mapa.mover(...)
+    if Taller.GD.cine then return end
+    return Taller.GD.moverBase(...)
+end
+Taller.GD.mapaEntrarBase = Mapa.entrar
+function Mapa.entrar(...)
+    Taller.GD.limpiarMina()   -- al salir de la mina se van los esbirros (si el REY no fue vencido, espera en su fase)
+    return Taller.GD.mapaEntrarBase(...)
+end
+Taller.GD.lobEntrarBase = Lob.entrar
+function Lob.entrar(...)
+    if Taller.GD.cine and G.estado == "mapa" then return end   -- no se sale a la mitad de la escena
+    return Taller.GD.lobEntrarBase(...)
+end
+Taller.GD.jugarBase = Lob.jugar
+function Lob.jugar(...)
+    local GD = Taller.GD
+    local d = GD.datos()
+    if not d.dentro then
+        if GD.activo then GD.salir() end
+        return GD.jugarBase(...)
+    end
+    save.modo = G.lob.modo
+    sonar(SFX.despegue)
+    if GD.activo then Mapa.generar(save.sector); Mapa.entrar() else GD.entrar(true) end
+    avisar("SIGUES EN LA GALAXIA DOOMSDAY: SECTOR " .. d.sector .. " DE " .. GD.SECTORES ..
+        ((d.nivel > 1) and ("  NIVEL " .. d.nivel) or "") .. ". EL PORTAL VOLVER A CASA ESTA ABAJO", C.rojo, 4)
+end
+Taller.GD.nuevaBase = Lob.nuevaPartida
+function Lob.nuevaPartida(...)
+    local GD = Taller.GD
+    GD.activo, GD.otro, GD.cine = false, nil, nil
+    GD.limpiarMina()
+    return GD.nuevaBase(...)
+end
+
+-- ---------------------------------------------------------------- los viajes
+Taller.GD.listaBase = V.listaEnemigos
+function V.listaEnemigos(dest)
+    local GD = Taller.GD
+    if not GD.activo then return GD.listaBase(dest) end
+    local d = GD.datos()
+    local n = G.nodos[dest]
+    local R = GD.REG[(n and n.pt) or 0] or GD.REG[0]
+    local lista = {}
+    for _, t in ipairs(R) do lista[#lista + 1] = t end
+    lista[#lista + 1] = R[1]
+    lista[#lista + 1] = "esbirro"
+    if d.sector >= 2 then lista[#lista + 1] = "centinela" end
+    if d.sector >= 3 then lista[#lista + 1] = "kamikaze"; lista[#lista + 1] = "tirador" end
+    if d.nivel >= 2 then lista[#lista + 1] = "meteoro" end
+    return lista
+end
+Taller.GD.viajeActBase = V.actualizar
+function V.actualizar(dt)
+    Taller.GD.viajeActBase(dt)
+    local GD = Taller.GD
+    if not GD.activo or G.estado ~= "viaje" or not viaje or viaje.perdio then return end
+    local vb = velBala()
+    for _, e in ipairs(enemigos) do
+        local tp = e.tipo
+        if GD.MOVER[tp] then
+            if not e.gd then
+                e.gd = true
+                if tp == "meteoro" then e.vx, e.vy = (rnd() - 0.5) * 50, 75 + rnd() * 25 end
+                e.ang = rnd() * 6.283
+            end
+            if tp == "esbirro" then
+                if e.t < 8 then
+                    e.y = e.y + (e.ystop - e.y) * min(1, dt * 1.4)
+                    e.x = e.x0 + sin(e.t * 1.8) * 22
+                    e.disparo = e.disparo - dt
+                    if e.disparo <= 0 then e.disparo = 2.2; apuntar(e.x, e.y + 4, vb * 0.9, -0.15); apuntar(e.x, e.y + 4, vb * 0.9, 0.15) end
+                else e.y = e.y + 50 * dt end
+            elseif tp == "meteoro" then
+                e.x = e.x + e.vx * dt; e.y = e.y + e.vy * dt
+            elseif tp == "gotamagma" then
+                e.y = e.y + 30 * dt
+                e.x = e.x0 + sin(e.t * 2) * 8
+                if e.y > e.ystop + 50 and e.y < H then   -- revienta en 6 gotitas
+                    for q = 1, 6 do local a = q / 6 * 6.283 + e.ang; balaEnemiga(e.x, e.y, cos(a) * vb * 0.6, sin(a) * vb * 0.6) end
+                    chispazo(e.x, e.y, 8, Taller.V3.FUEGO)
+                    e.y = H + 100   -- el juego lo quita solo
+                end
+            elseif tp == "centinela" then
+                e.ang = e.ang + dt * 3
+                if e.t < 10 then
+                    e.y = e.y + (e.ystop - e.y) * min(1, dt * 1.2)
+                    if (e.t % 3) < 1.5 then
+                        e.disparo = e.disparo - dt
+                        if e.disparo <= 0 then
+                            e.disparo = 0.24
+                            balaEnemiga(e.x, e.y, cos(e.ang) * vb * 0.6, sin(e.ang) * vb * 0.6)
+                            balaEnemiga(e.x, e.y, -cos(e.ang) * vb * 0.6, -sin(e.ang) * vb * 0.6)
+                        end
+                    end
+                else e.y = e.y + 40 * dt end
+            end
+        end
+    end
+end
+
+-- dibujos de los enemigos nuevos
+function Taller.GD.dibEsbirro(x, y, e, blanco)   -- (x, y = centro; e = tamano)
+    local lg = love.graphics
+    local ala = (floor(tiempo * 12) % 2 == 0) and 1 or 0
+    color(blanco and C.blanco or Taller.GD.MORADO, 0.9)
+    lg.polygon("fill", x - 3 * e, y, x - 7 * e, y - (2 + ala) * e, x - 6 * e, y + 2 * e)
+    lg.polygon("fill", x + 3 * e, y, x + 7 * e, y - (2 + ala) * e, x + 6 * e, y + 2 * e)
+    color(blanco and C.blanco or Taller.V3.METAL); lg.circle("fill", x, y, 3.5 * e)
+    color(Taller.V3.METAL2); lg.rectangle("fill", x - 3 * e, y + e, 6 * e, e)
+    color(C.rojo, 0.4 + 0.3 * sin(tiempo * 8)); lg.circle("fill", x, y - 0.5 * e, 2 * e)
+    color(C.rojo); lg.rectangle("fill", x - e, y - 1.5 * e, 2 * e, 2 * e)
+    color(C.amarillo); lg.rectangle("fill", x - 3 * e, y - 4.5 * e, 6 * e, e)
+    lg.rectangle("fill", x - 3 * e, y - 6 * e, e, 1.5 * e); lg.rectangle("fill", x - 0.5 * e, y - 6.5 * e, e, 2 * e); lg.rectangle("fill", x + 2 * e, y - 6 * e, e, 1.5 * e)
+end
+function Taller.GD.dibCentinela(x, y, ang, blanco)
+    local lg = love.graphics
+    color(C.rojo, 0.15 + 0.1 * sin(tiempo * 5)); lg.circle("fill", x, y, 10)
+    color(blanco and C.blanco or Taller.GD.MORADO_OSC); lg.circle("fill", x, y, 6.5)
+    color(blanco and C.blanco or Taller.GD.MORADO); lg.circle("line", x, y, 6.5)
+    for q = 0, 3 do
+        local a = ang + q * 1.5708
+        color(C.amarillo); lg.polygon("fill", x + cos(a) * 6, y + sin(a) * 6, x + cos(a + 0.35) * 10, y + sin(a + 0.35) * 10, x + cos(a + 0.6) * 6, y + sin(a + 0.6) * 6)
+    end
+    color(C.rojo); lg.circle("fill", x, y, 2.5)
+    color(C.blanco, 0.8); lg.rectangle("fill", x - 1, y - 1, 1, 1)
+end
+function Taller.GD.dibGota(x, y, blanco)
+    local lg = love.graphics
+    local b = 0.6 + 0.4 * sin(tiempo * 9 + x)
+    color(C.rojo, 0.3 * b); lg.circle("fill", x, y, 6)
+    color(blanco and C.blanco or C.naranja); lg.circle("fill", x, y, 4)
+    color(C.amarillo, b); lg.circle("fill", x - 1, y - 1, 2)
+    color({0.3, 0.05, 0.02}); lg.rectangle("fill", x + 1, y + 1, 1, 1)
+end
+Taller.GD.eneBase = Dib.enemigo
+function Dib.enemigo(e)
+    local GD = Taller.GD
+    local tp = e.tipo
+    if not GD.MOVER[tp] then return GD.eneBase(e) end
+    local x, y = floor(e.x), floor(e.y)
+    local blanco = e.golpe > 0
+    if tp == "esbirro" then GD.dibEsbirro(x, y, 1.2, blanco)
+    elseif tp == "centinela" then GD.dibCentinela(x, y, e.ang or 0, blanco)
+    elseif tp == "gotamagma" then GD.dibGota(x, y, blanco)
+    else
+        color(C.rojo, 0.35); love.graphics.rectangle("fill", x - (e.vx or 0) * 0.12 - 1, y - 14, 3, 12)
+        Taller.V3.dibMeteoro(x, y, blanco and 1.5 or 1.3)
+    end
+end
+
+-- ---------------------------------------------------------------- el fondo: cielo rojo oscuro con estrellas que caen
+function Taller.GD.nada() end
+function Taller.GD.fondo(vel)
+    local GD = Taller.GD
+    local lg = love.graphics
+    if not GD.ESTR then   -- estrellitas quietas (se hacen una sola vez)
+        local g = love.math.newRandomGenerator(77)
+        GD.ESTR = {}
+        for k = 1, 40 do GD.ESTR[#GD.ESTR + 1] = g:random(0, W - 1); GD.ESTR[#GD.ESTR + 1] = g:random(0, H - 1); GD.ESTR[#GD.ESTR + 1] = 1 + g:random(0, 2) end
+    end
+    color(GD.CIELO); lg.rectangle("fill", 0, 0, W, H)
+    color(GD.NUBE1, 0.2 + 0.05 * sin(tiempo * 0.7)); lg.circle("fill", 50, 70, 55)
+    color(GD.NUBE2, 0.16 + 0.05 * sin(tiempo * 0.9 + 1)); lg.circle("fill", 160, 125, 50)
+    color(C.rojo, 0.07); lg.circle("fill", 120, 28, 40)
+    local E = GD.ESTR
+    for k = 1, #E, 3 do
+        local y = vel and ((E[k + 1] + tiempo * E[k + 2] * 18) % H) or E[k + 1]
+        color(GD.ESTRCOL, 0.3 + 0.3 * sin(tiempo * 2 + k))
+        lg.rectangle("fill", E[k], floor(y), 1, 1)
+    end
+    -- estrellas fugaces que caen (todo sale del reloj: no se crea nada en cada cuadro)
+    for k = 1, 7 do
+        local f = tiempo * (0.3 + (k % 3) * 0.07) * (vel and 1.6 or 1) + k * 0.371
+        local p = f % 1
+        local x = ((k * 47 + floor(f) * 61) % 230) - 15 + p * 40
+        local y = -10 + p * 185
+        for q = 7, 1, -1 do   -- la cola va detras, en la direccion en que cae
+            color((q <= 3) and C.amarillo or C.rosa, 0.75 - q * 0.09)
+            lg.rectangle("fill", floor(x - q * 0.45), floor(y - q * 2.1), 2, 2)
+        end
+        color(C.blanco); lg.rectangle("fill", floor(x), floor(y), 2, 2)
+    end
+end
+function Taller.GD.fondoMapa() Taller.GD.fondo(false) end
+function Taller.GD.fondoViaje() Taller.GD.fondo(true) end
+
+Taller.GD.viajeDibBase = Dib.viaje
+function Dib.viaje()
+    local GD = Taller.GD
+    if not (GD.activo and viaje and not viaje.agujero) then return GD.viajeDibBase() end
+    local f, e = ARTE.fondoEspacio, Dib.estrellas
+    ARTE.fondoEspacio, Dib.estrellas = GD.fondoViaje, GD.nada
+    local ok, err = pcall(GD.viajeDibBase)
+    ARTE.fondoEspacio, Dib.estrellas = f, e
+    if not ok then error(err) end
+end
+
+-- ---------------------------------------------------------------- dibujos del mapa
+function Taller.GD.dibPortal(n)
+    local GD = Taller.GD
+    local lg = love.graphics
+    local x, y = n.x, n.y
+    if n.salida or n.otraVez then
+        local c = n.salida and C.cian or C.amarillo
+        color(c, 0.14 + 0.06 * sin(tiempo * 3)); lg.circle("fill", x, y, 10)
+        for q = 0, 2 do color(c, 0.4 + q * 0.2); lg.circle("line", x, y, 8 - q * 2.2 + sin(tiempo * 3 + q)) end
+        for q = 0, 3 do
+            local an = -tiempo * 2.5 + q * 1.5708
+            color(C.blanco, 0.8); lg.rectangle("fill", floor(x + cos(an) * 6), floor(y + sin(an) * 6), 1, 1)
+        end
+        local s = n.salida and "CASA" or ("NV" .. (GD.datos().nivel + 1))
+        color(C.negro, 0.55); lg.rectangle("fill", x - textoAncho(s) / 2 - 1, y - 18, textoAncho(s) + 2, 7)
+        texto(s, x - textoAncho(s) / 2, y - 17, 1, c)
+        return
+    end
+    local ab = GD.datos().abierto
+    local a = ab and 1 or 0.6
+    color(C.rojo, (0.16 + 0.08 * sin(tiempo * 3)) * a); lg.circle("fill", x, y, 12)
+    color(GD.MORADO_OSC); lg.circle("fill", x, y, 7)
+    for q = 0, 2 do
+        color((q % 2 == 0) and C.rojo or C.morado, (0.5 + q * 0.2) * a)
+        lg.circle("line", x, y, 9 - q * 2.5 + sin(tiempo * 3 + q))
+    end
+    if ab then
+        for q = 0, 5 do
+            local an = tiempo * ((q % 2 == 0) and 2.5 or -2) + q * 1.047
+            color((q % 2 == 0) and C.rojo or C.rosa); lg.rectangle("fill", floor(x + cos(an) * 8), floor(y + sin(an) * 8), 1, 1)
+        end
+        color(C.amarillo, 0.6 + 0.4 * sin(tiempo * 6)); lg.rectangle("fill", x - 1, y - 1, 2, 2)
+    else   -- candado
+        color(C.amarillo); lg.rectangle("fill", x - 2, y - 1, 5, 4)
+        lg.rectangle("fill", x - 2, y - 4, 1, 3); lg.rectangle("fill", x + 2, y - 4, 1, 3); lg.rectangle("fill", x - 1, y - 4, 3, 1)
+        color(C.negro); lg.rectangle("fill", x, y, 1, 2)
+    end
+    local s = "DOOM"
+    local ty = (y > 140) and (y - 19) or (y + 12)
+    color(C.negro, 0.55); lg.rectangle("fill", x - 9, ty - 1, 18, 7)
+    texto(s, x - 8, ty, 1, (floor(tiempo * 3) % 2 == 0) and C.rojo or C.rosa)
+end
+function Taller.GD.dibCastillo(x, y, r)
+    local GD = Taller.GD
+    local lg = love.graphics
+    local top = y - r + 1
+    color(GD.PIEDRA); lg.rectangle("fill", x - 7, top - 7, 14, 8)
+    lg.rectangle("fill", x - 10, top - 10, 4, 11); lg.rectangle("fill", x + 6, top - 10, 4, 11)
+    color(GD.PIEDRA2)
+    for q = 0, 2 do lg.rectangle("fill", x - 7 + q * 5, top - 9, 3, 2) end
+    lg.rectangle("fill", x - 10, top - 12, 1, 2); lg.rectangle("fill", x - 7, top - 12, 1, 2); lg.rectangle("fill", x + 6, top - 12, 1, 2); lg.rectangle("fill", x + 9, top - 12, 1, 2)
+    color(C.rojo, 0.6 + 0.4 * sin(tiempo * 4)); lg.rectangle("fill", x - 9, top - 7, 2, 2); lg.rectangle("fill", x + 7, top - 7, 2, 2); lg.rectangle("fill", x - 1, top - 4, 2, 3)
+    color(GD.MORADO); lg.rectangle("fill", x, top - 16, 1, 7)
+    color(C.rojo); lg.rectangle("fill", x + 1, top - 16 + floor(sin(tiempo * 5) + 0.5), 4, 2)
+end
+
+Taller.GD.mapaDibBase = Dib.mapa
+function Dib.mapa()
+    local GD = Taller.GD
+    local lg = love.graphics
+    local sel = G.sel
+    local n = GD.sacarPortales()
+    if sel and G.nodos and sel > #G.nodos then G.sel = 0 end
+    local f, e = ARTE.fondoEspacio, Dib.estrellas
+    if GD.activo then ARTE.fondoEspacio, Dib.estrellas = GD.fondoMapa, GD.nada end
+    local ok, err = pcall(GD.mapaDibBase)
+    ARTE.fondoEspacio, Dib.estrellas = f, e
+    G.sel = sel
+    GD.regresarPortales(n)
+    if not ok then error(err) end
+    local d = GD.datos()
+    local s = G.nodos and G.nodos[G.sel]
+    for i, q in ipairs(G.nodos or {}) do
+        if q.tipo == "gdportal" then
+            GD.dibPortal(q)
+            if i == G.sel then
+                local r = 12 + floor(sin(tiempo * 6) + 0.5)
+                color(C.amarillo)
+                for sx = -1, 1, 2 do for sy = -1, 1, 2 do
+                    lg.rectangle("fill", q.x + sx * r - ((sx > 0) and 2 or 0), q.y + sy * r, 3, 1)
+                    lg.rectangle("fill", q.x + sx * r, q.y + sy * r - ((sy > 0) and 2 or 0), 1, 3)
+                end end
+            end
+        elseif GD.activo and q.tipo == "portal" then   -- el portal de la GALAXIA DOOMSDAY es rojo
+            color(GD.MORADO_OSC); lg.circle("fill", q.x, q.y, 9)
+            for k = 0, 2 do color((k % 2 == 0) and C.rojo or C.rosa, 0.45 + k * 0.2); lg.circle("line", q.x, q.y, 8 - k * 2 + sin(tiempo * 3 + k)) end
+            color(C.amarillo); lg.rectangle("fill", q.x - 1, q.y - 1, 2, 2)
+        elseif q.castillo then GD.dibCastillo(q.x, q.y, q.radio or 10)
+            if d.vencido then texto("TUYO!", q.x - 9, q.y + 13, 1, C.amarillo) end
+        end
+    end
+    if GD.activo then   -- arriba: en que sector DOOMSDAY vas
+        color(C.negro); lg.rectangle("fill", 0, 0, W, 11)
+        color(C.rojo, 0.35); lg.rectangle("fill", 0, 11, W, 1)
+        texto("DOOM " .. d.sector .. "/" .. GD.SECTORES .. ((d.nivel > 1) and (" NV" .. d.nivel) or ""), 2, 3, 1, (floor(tiempo * 2) % 2 == 0) and C.rojo or C.rosa)
+        Taller.V3.dibDoomsita(60, 2)
+        texto(save.doomsita or 0, 67, 3, 1, C.rosa)
+        Dib.llave(102, 4)
+        texto(save.llaves, 113, 3, 1, C.amarillo)
+        local dn = "$" .. save.dinero
+        texto(dn, W - 2 - textoAncho(dn), 3, 1, C.amarillo)
+    end
+    -- abajo: lo del lugar elegido
+    if s and (s.tipo == "gdportal" or (GD.activo and s.tipo == "portal")) then
+        panel(2, 156, 196, 42, C.oscuro)
+        if s.tipo == "portal" then
+            texto(s.nombre, 7, 160, 1, C.rojo)
+            texto(s.jefe and "VENCE AL JEFE PARA PASAR AL SECTOR " .. (d.sector + 1) or ("LLEVA AL SECTOR DOOMSDAY " .. (d.sector + 1) .. " DE " .. GD.SECTORES), 7, 168, 1, C.gris)
+            texto("MAS PELIGRO Y MINERALES MAS CAROS", 7, 176, 1, C.gris)
+            botones((G.sel == save.nodo) and GD.BOT_ENTRAR or GD.BOT_VER, 187)
+        elseif s.salida then
+            texto("VOLVER A CASA", 7, 160, 1, C.cian)
+            texto("A TU GALAXIA NORMAL. NO PIERDES NADA", 7, 168, 1, C.gris)
+            texto("TU AVANCE DOOMSDAY SE GUARDA", 7, 176, 1, C.gris)
+            botones(GD.BOT_CASA, 187)
+        elseif s.otraVez then
+            texto("JUGAR OTRA VEZ: NIVEL " .. (d.nivel + 1), 7, 160, 1, C.amarillo)
+            texto("MAS DIFICIL, CON MAS PREMIOS", 7, 168, 1, C.gris)
+            texto("EMPIEZAS EN EL SECTOR 1", 7, 176, 1, C.gris)
+            botones(GD.BOT_OTRA, 187)
+        else
+            texto("PORTAL DOOMSDAY", 7, 160, 1, C.rojo)
+            if d.abierto then
+                texto("ABIERTO! A LA GALAXIA DOOMSDAY", 7, 168, 1, C.rosa)
+                texto("SECTOR " .. d.sector .. " DE " .. GD.SECTORES .. ((d.nivel > 1) and ("  NIVEL " .. d.nivel) or "") ..
+                    ((d.ganado > 0) and ("  GANADA " .. d.ganado .. " VEZ") or ""), 7, 176, 1, C.gris)
+                botones(GD.BOT_ENTRAR, 187)
+            else
+                local tiene = save.doomsita or 0
+                Taller.V3.dibDoomsita(7, 167)
+                texto("CUESTA " .. GD.PRECIO .. " DOOMSITA. TIENES " .. tiene, 15, 168, 1, (tiene >= GD.PRECIO) and C.amarillo or C.rosa)
+                texto((tiene >= GD.PRECIO) and "SE PAGA UNA VEZ Y QUEDA ABIERTO" or "SALE EN EL PLANETA DOOMSDAY Y EL REY", 7, 176, 1, C.gris)
+                botones(GD.BOT_ABRIR, 187)
+            end
+        end
+    end
+    -- la escena de cine del portal
+    local c = GD.cine
+    if c then
+        local k = min(1, c.t * 3, (c.fin - c.t) * 3)
+        if not c.hecho then   -- el portal se abre y te traga
+            local p = c.t / c.cambio
+            color(C.negro, 0.5 * p); lg.rectangle("fill", 0, 0, W, H)
+            for q = 0, 5 do
+                local r = 8 + (p * p) * 180 - q * 14
+                if r > 0 then
+                    color((q % 2 == 0) and ((c.modo == "salir") and C.cian or C.rojo) or ((c.modo == "nivel") and C.amarillo or C.morado), 0.7)
+                    lg.circle("line", c.x, c.y, r)
+                end
+            end
+            color(C.blanco, max(0, p - 0.7) * 3); lg.rectangle("fill", 0, 0, W, H)
+            color(C.negro, 0.6); lg.rectangle("fill", 0, 136, W, 11)
+            textoCentro((c.modo == "salir") and "DE REGRESO A CASA..." or ((c.modo == "nivel") and "OTRA VEZ, MAS DIFICIL..." or "EL PORTAL DOOMSDAY SE ABRE..."), 139, 1, C.blanco)
+        else
+            local a = min(1, (c.fin - c.t) * 2)
+            if c.t < c.cambio + 0.5 then color(C.blanco, max(0, (c.cambio + 0.5 - c.t) * 2)); lg.rectangle("fill", 0, 0, W, H) end
+            if c.modo == "salir" then
+                textoCentro("DE REGRESO A CASA", 78, 2, C.cian, a)
+                textoCentro("TU GALAXIA TE ESPERABA", 96, 1, C.blanco, a)
+            else
+                color(C.negro, 0.55 * a); lg.rectangle("fill", 0, 64, W, 48)
+                local s = "GALAXIA DOOMSDAY"
+                textoCentro(s, 72, 2, (floor(tiempo * 6) % 2 == 0) and C.rojo or C.amarillo, a)
+                local sub = (c.modo == "nivel") and ("NIVEL " .. d.nivel .. ": MAS DIFICIL!") or
+                    ((d.sector == GD.SECTORES) and "ULTIMO SECTOR: EL CASTILLO DEL REY" or ("SECTOR " .. d.sector .. " DE " .. GD.SECTORES))
+                textoCentro(sub, 92, 1, C.rosa, a)
+                textoCentro("CONQUISTA EL CASTILLO DEL REY DEL FIN", 102, 1, C.blanco, a)
+            end
+        end
+        Taller.V3.barrasCine(k)
+    end
+end
+
+-- ---------------------------------------------------------------- la mina: minerales nuevos y el salon del trono
+Taller.GD.minaGenBase = Mina.generar
+function Mina.generar(nodo)
+    local GD = Taller.GD
+    local m = GD.minaGenBase(nodo)
+    local P = PLANETAS[nodo.pt]
+    if not (P and P.gd) or nodo.cometa then return m end
+    local d = GD.datos()
+    local g = love.math.newRandomGenerator((nodo.semilla or 1) + 6060)
+    local prob = 0.012 + 0.002 * d.sector + 0.001 * (d.nivel - 1)
+    for r = SUP + 3, m.prof - 7 do
+        local dd = r - SUP
+        local fila = m.mapa[r]
+        for c = 1, COLS do
+            local ch = fila[c]
+            if (ch == "t" or ch == "r" or ch == "p" or ch == "d") and g:random() < prob then
+                local total = 0
+                for q = 1, 4 do if dd >= GD.HONDO[q] then total = total + GD.PESO[q] * ((GD.MINS[q] == P.fav) and 3 or 1) end end
+                if total > 0 then
+                    local tiro = g:random() * total
+                    for q = 1, 4 do
+                        if dd >= GD.HONDO[q] then
+                            tiro = tiro - GD.PESO[q] * ((GD.MINS[q] == P.fav) and 3 or 1)
+                            if tiro <= 0 then fila[c] = MINCH[GD.MINS[q]]; break end
+                        end
+                    end
+                end
+            end
+        end
+    end
+    if nodo.castillo then   -- el SALON DEL TRONO: una sala grande hasta abajo
+        local top, piso = m.prof - 20, m.prof - 2
+        for r = top, piso - 1 do for c = 1, COLS do if m.mapa[r][c] ~= "n" then m.mapa[r][c] = "." end end end
+        for _, pl in ipairs(GD.PLATAF) do for c = pl[2], pl[2] + pl[3] - 1 do m.mapa[top + pl[1]][c] = "b" end end
+        m.gdArena = {top = top, piso = piso}
+        for k = #m.bichos, 1, -1 do if m.bichos[k].y >= (top - 2) * T then quitar(m.bichos, k) end end
+        if m.cofres then for k = #m.cofres, 1, -1 do if m.cofres[k].r >= top - 1 then quitar(m.cofres, k) end end end
+    end
+    local total = 0
+    for r = SUP, m.prof do for c = 1, COLS do local q = CUADRO[m.mapa[r][c]]; if q and q.mineral then total = total + 1 end end end
+    m.minTotal = max(1, total)
+    return m
+end
+
+function Taller.GD.limpiarMina()
+    local GD, V = Taller.GD, Taller.V3
+    V.vaciar(GD.esb); V.vaciar(GD.geis); V.vaciar(GD.esq); V.vaciar(GD.balas); V.vaciar(GD.ondas)
+    GD.rey, GD.fin, GD.faseTxt = nil, nil, nil
+end
+Taller.GD.minaEntrarBase = Mina.entrar
+function Mina.entrar(i)
+    local GD = Taller.GD
+    GD.limpiarMina()
+    GD.minaEntrarBase(i)
+    if not (GD.activo and mina and mina.p and mina.p.gd) then return end
+    local tipo = mina.p.gd
+    GD.pt, GD.et = 4, (tipo == 4) and 6 or 18
+    if mina.nodo.castillo then
+        if GD.datos().vencido then avisar("EL CASTILLO ES TUYO! EL REY DEL FIN YA FUE VENCIDO", C.amarillo, 3.5)
+        else
+            avisar("CASTILLO DEL REY DEL FIN! BAJA HASTA EL SALON DEL TRONO PARA LA BATALLA FINAL", C.rojo, 4.5)
+            GD.nuevoEsbirro(); GD.nuevoEsbirro()
+        end
+    else
+        avisar(GD.AVISO[tipo] or "GALAXIA DOOMSDAY", C.rojo, 3.5)
+    end
+end
+
+-- ---------------------------------------------------------------- peligros de la mina
+function Taller.GD.dano(base)
+    local d = Taller.GD.datos()
+    return max(1, floor((base + save.sector * 0.5 + (d.nivel - 1) * 2) * Taller.V3.red()))
+end
+function Taller.GD.nuevoEsbirro(x, y)
+    local GD = Taller.GD
+    if #GD.esb >= 4 or not j then return end
+    local d = GD.datos()
+    local lado = (rnd() < 0.5) and -1 or 1
+    local an = COLS * T
+    x = x or (j.x + 3 + lado * rnd(50, 80))
+    y = y or max((SUP - 2) * T, j.y - rnd(10, 40))
+    local hp = 2 + floor(d.sector / 2) + (d.nivel - 1)
+    GD.esb[#GD.esb + 1] = {x = x % an, y = y, hp = hp, max = hp, t = 0, tiro = 2 + rnd(), inv = 0, golpe = 0, fase = rnd() * 6}
+end
+function Taller.GD.danarEsb(i, n, x, y)
+    local GD = Taller.GD
+    local e = GD.esb[i]
+    if not e or e.inv > 0 then return end
+    e.hp = e.hp - n
+    e.inv, e.golpe = 0.25, 0.15
+    chispazo(x, y, 5, Taller.V3.DORADO)
+    if e.hp <= 0 then
+        local v = floor(120 * multSector())
+        save.dinero = save.dinero + v; save.total = save.total + v
+        flotar("+$" .. v, e.x - 8, e.y - 10, C.amarillo)
+        chispazo(e.x, e.y, 12, Taller.V3.FUEGO)
+        if rnd() < 0.2 then Taller.V3.soltarDoomsita(e.x - 2, e.y - 4) end
+        sonar(SFX.explota)
+        quitar(GD.esb, i)
+    end
+end
+function Taller.GD.bala(x, y, ang, vel)
+    local B2 = Taller.GD.balas
+    if #B2 >= 40 then return end
+    B2[#B2 + 1] = {x = x, y = y, vx = cos(ang) * vel, vy = sin(ang) * vel, t = 4}
+end
+function Taller.GD.actEsbirros(dt)
+    local GD, V = Taller.GD, Taller.V3
+    local an = COLS * T
+    for i = #GD.esb, 1, -1 do
+        local e = GD.esb[i]
+        e.t = e.t + dt
+        e.inv = max(0, e.inv - dt); e.golpe = max(0, e.golpe - dt)
+        local tx = j.x + 3 + cos(e.t * 0.8 + e.fase) * 30
+        local ty = j.y - 18 + sin(e.t * 1.3 + e.fase) * 10
+        if e.t > 40 then ty = j.y - 200 end   -- ya se va
+        local dx, dy = V.dxW(tx, e.x), ty - e.y
+        local dd = max(1, sqrt(dx * dx + dy * dy))
+        local vel = min(32, dd * 2)
+        e.x = (e.x + dx / dd * vel * dt) % an
+        e.y = max((SUP - 6) * T, e.y + dy / dd * vel * dt)
+        e.tiro = e.tiro - dt
+        if e.tiro <= 0 and e.t < 40 then
+            e.tiro = 2.6 + rnd() * 0.6
+            local ex, ey = V.dxW(j.x + 3, e.x), j.y + 3.5 - e.y
+            if ex * ex + ey * ey < 110 * 110 then GD.bala(e.x, e.y + 2, math.atan2(ey, ex), 55); sonar(SFX.disparo) end
+        end
+        if abs(V.dxW(j.x + 3, e.x)) < 5 and abs(j.y + 3.5 - e.y) < 5 then danar(GD.dano(4), "UN ESBIRRO DEL REY TE PEGO!") end
+        if e.t > 46 then quitar(GD.esb, i) end
+    end
+end
+function Taller.GD.actBalas(dt)
+    local GD, V = Taller.GD, Taller.V3
+    local an = COLS * T
+    for i = #GD.balas, 1, -1 do
+        local b = GD.balas[i]
+        b.t = b.t - dt
+        b.x, b.y = (b.x + b.vx * dt) % an, b.y + b.vy * dt
+        if abs(V.dxW(j.x + 3, b.x)) < 4 and abs(j.y + 3.5 - b.y) < 4 then
+            danar(GD.dano(5), "UNA BOLA DEL REY DEL FIN!")
+            chispazo(b.x, b.y, 5, V.FUEGO)
+            quitar(GD.balas, i)
+        elseif b.t <= 0 or (b.y > (SUP + 1) * T and solido(floor(b.x / T) + 1, floor(b.y / T) + 1)) then
+            quitar(GD.balas, i)
+        end
+    end
+end
+function Taller.GD.nuevoGeiser()
+    local GD = Taller.GD
+    if #GD.geis >= 3 then return end
+    GD.geis[#GD.geis + 1] = {x = (j.x + 3 + rnd(-40, 40)) % (COLS * T), y = j.y + 3.5 + 30, aviso = 1.1, t = 0.9}
+end
+function Taller.GD.actGeiser(dt)
+    local GD, V = Taller.GD, Taller.V3
+    for i = #GD.geis, 1, -1 do
+        local g = GD.geis[i]
+        if g.aviso > 0 then
+            g.aviso = g.aviso - dt
+            if g.aviso <= 0 then G.temblor = max(G.temblor, 0.15); sonar(SFX.gas) end
+        else
+            g.t = g.t - dt
+            local py = j.y + 3.5
+            if abs(V.dxW(j.x + 3, g.x)) < 5 and py > g.y - 70 and py < g.y + 4 then danar(GD.dano(6), "UN GEISER DE MAGMA!") end
+            if g.t <= 0 then quitar(GD.geis, i) end
+        end
+    end
+end
+function Taller.GD.nuevaEsquirla()
+    local GD = Taller.GD
+    if #GD.esq >= 5 then return end
+    GD.esq[#GD.esq + 1] = {x = (j.x + 3 + rnd(-30, 30)) % (COLS * T), y = j.y - 60, aviso = 0.7, vy = 0}
+end
+function Taller.GD.actEsquirlas(dt)
+    local GD, V = Taller.GD, Taller.V3
+    for i = #GD.esq, 1, -1 do
+        local s = GD.esq[i]
+        if s.aviso > 0 then s.aviso = s.aviso - dt
+        else
+            s.vy = min(160, s.vy + 300 * dt)
+            s.y = s.y + s.vy * dt
+            if abs(V.dxW(j.x + 3, s.x)) < 4 and abs(j.y + 3.5 - s.y) < 5 then
+                danar(GD.dano(4), "UNA ESQUIRLA DE CRISTAL!")
+                chispazo(s.x, s.y, 6, Taller.GD.CRISTAL)
+                quitar(GD.esq, i)
+            elseif s.y > j.y + 120 or (s.y > (SUP + 1) * T and solido(floor(s.x / T) + 1, floor((s.y + 3) / T) + 1)) then
+                chispazo(s.x, s.y, 4, Taller.GD.CRISTAL)
+                quitar(GD.esq, i)
+            end
+        end
+    end
+end
+Taller.GD.CRISTAL = {C.rojo, C.rosa, C.blanco}
+function Taller.GD.actOndas(dt)
+    local GD, V = Taller.GD, Taller.V3
+    local an = COLS * T
+    for i = #GD.ondas, 1, -1 do
+        local o = GD.ondas[i]
+        o.t = o.t - dt
+        o.x = (o.x + o.v * dt) % an
+        if abs(V.dxW(j.x + 3, o.x)) < 5 and abs(j.y + j.h - o.y) < 7 then danar(GD.dano(6), "LA ONDA DEL REY DEL FIN!") end
+        if o.t <= 0 then quitar(GD.ondas, i) end
+    end
+end
+
+-- ---------------------------------------------------------------- EL REY DEL FIN: BATALLA FINAL (3 fases)
+function Taller.GD.hpRey() return floor(45 * (1 + 0.4 * (Taller.GD.datos().nivel - 1))) end
+function Taller.GD.empezarRey()
+    local GD, V = Taller.GD, Taller.V3
+    local A = mina.gdArena
+    local hp = GD.hpRey()
+    local fase = GD.reyPrev or 1
+    local vida = (fase == 1) and hp or ((fase == 2) and floor(hp * 0.66) or floor(hp * 0.33))
+    GD.rey = {x = (j.x + 3) % (COLS * T), y = (A.top - 6) * T, hp = vida, max = hp, fase = fase, estado = "entra", et = 3,
+        inv = 0, golpe = 0, tiro = 2, t = 0, ola = 3, suma = 5, dash = nil}
+    V.vaciar(V.met); V.vaciar(GD.balas)
+    G.temblor = max(G.temblor, 0.5); G.flash = 0.3
+    sonar(SFX.jefe)
+end
+function Taller.GD.disparoRey(n, sep, vel)
+    local GD, V, r = Taller.GD, Taller.V3, Taller.GD.rey
+    local a = math.atan2(j.y + 3.5 - (r.y + 8), V.dxW(j.x + 3, r.x))
+    for q = 1, n do GD.bala(r.x, r.y + 8, a + (q - (n + 1) / 2) * sep, vel) end
+    sonar(SFX.disparo)
+end
+function Taller.GD.anilloRey(n, vel)
+    local GD, r = Taller.GD, Taller.GD.rey
+    local giro = rnd() * 0.6
+    for q = 1, n do GD.bala(r.x, r.y, giro + q / n * 6.283, vel) end
+    sonar(SFX.disparo)
+end
+function Taller.GD.danarRey(n, x, y)
+    local GD, V = Taller.GD, Taller.V3
+    local r = GD.rey
+    if not r or r.estado ~= "pelea" or r.inv > 0 then return end
+    r.hp = r.hp - n
+    r.inv, r.golpe = 0.25, 0.2
+    flotar("-" .. (floor(n * 10 + 0.5) / 10), r.x - 4, r.y - 22, C.cian)
+    chispazo(x, y, 8, V.DORADO)
+    sonar(SFX.golpe)
+    local nueva = nil
+    if r.hp <= 0 then
+        r.estado, r.et = "muere", 2.6
+        V.vaciar(GD.balas); V.vaciar(GD.esb); V.vaciar(GD.ondas); V.vaciar(V.met)
+        G.temblor = max(G.temblor, 0.7); G.flash = 0.6
+        sonar(SFX.boom)
+        return
+    elseif r.fase == 1 and r.hp <= r.max * 0.66 then nueva = 2
+    elseif r.fase == 2 and r.hp <= r.max * 0.33 then nueva = 3 end
+    if nueva then
+        r.fase, r.estado, r.et, r.dash = nueva, "cambio", 1.6, nil
+        GD.reyPrev = nueva
+        V.vaciar(GD.balas)
+        GD.faseTxt = {t = 2, txt = GD.FASES[nueva]}
+        G.flash = 0.35; G.temblor = max(G.temblor, 0.5)
+        sonar(SFX.jefe)
+    end
+end
+function Taller.GD.actRey(dt)
+    local GD, V = Taller.GD, Taller.V3
+    local r = GD.rey
+    local an = COLS * T
+    local A = mina.gdArena
+    local yTop, yBot = (A.top + 2) * T, (A.piso - 1) * T - 20
+    local niv = GD.datos().nivel
+    r.t = r.t + dt
+    r.inv = max(0, r.inv - dt); r.golpe = max(0, r.golpe - dt)
+    if r.estado == "entra" then
+        r.et = r.et - dt
+        r.y = r.y + (yTop + 12 - r.y) * min(1, dt * 1.2)
+        if r.et <= 0 then r.estado = "pelea" end
+        return
+    elseif r.estado == "cambio" then
+        r.et = r.et - dt
+        r.y = r.y + (yTop + 6 - r.y) * min(1, dt * 2)
+        if rnd() < 0.4 then chispazo(r.x + rnd(-12, 12), r.y + rnd(-14, 14), 2, V.FUEGO) end
+        if r.et <= 0 then r.estado = "pelea" end
+        return
+    elseif r.estado == "muere" then
+        r.et = r.et - dt
+        r.y = r.y - 18 * dt
+        r.x = (r.x + rnd(-1, 1)) % an
+        if rnd() < 0.6 then chispazo(r.x + rnd(-14, 14), r.y + rnd(-16, 16), 3, (rnd() < 0.5) and V.FUEGO or V.DORADO) end
+        G.temblor = max(G.temblor, 0.2)
+        if r.et <= 0 then GD.ganar() end
+        return
+    end
+    if j.y < A.top * T - 48 then return end   -- si te subes lejos, el rey espera en su salon
+    local dx = V.dxW(j.x + 3, r.x)
+    if r.fase == 1 then   -- FASE 1: te sigue y avienta bolas de fuego de 3 en 3
+        local ty = max(yTop, min(yBot, j.y - 30 + sin(r.t * 1.5) * 6))
+        r.x = (r.x + max(-30, min(30, dx * 1.5)) * dt) % an
+        r.y = r.y + (ty - r.y) * min(1, dt * 1.5)
+        r.tiro = r.tiro - dt
+        if r.tiro <= 0 then r.tiro = max(1, 1.7 - 0.1 * niv); GD.disparoRey(3, 0.3, 50) end
+    elseif r.fase == 2 then   -- FASE 2: LLUVIA DEL FIN (anillos, meteoritos y esbirros)
+        local tx = j.x + 3 + sin(r.t * 0.7) * 50
+        r.x = (r.x + max(-40, min(40, V.dxW(tx, r.x) * 1.2)) * dt) % an
+        r.y = r.y + (yTop + 4 + sin(r.t * 0.9) * 6 - r.y) * min(1, dt * 2)
+        r.tiro = r.tiro - dt
+        if r.tiro <= 0 then r.tiro = max(1.6, 2.5 - 0.1 * niv); GD.anilloRey(8, 44) end
+        r.ola = r.ola - dt
+        if r.ola <= 0 then r.ola = 1.8; if #V.met < 4 then V.nuevoMeteoro() end end
+        r.suma = r.suma - dt
+        if r.suma <= 0 then r.suma = 7; if #GD.esb < 3 then GD.nuevoEsbirro(r.x, r.y) end end
+    else   -- FASE 3: LA FURIA DEL REY (embestidas, ondas en el piso y rafagas)
+        if r.dash then
+            r.dash.t = r.dash.t - dt
+            if r.dash.t > 1.1 then   -- se prepara: tiembla y brilla
+                r.x = (r.x + rnd(-1, 1)) % an
+            else
+                r.x = (r.x + r.dash.vx * dt) % an
+                r.y = r.y + (r.dash.y - r.y) * min(1, dt * 4)
+                if rnd() < 0.5 then chispazo(r.x - r.dash.vx * 0.06, r.y, 1, V.FUEGO) end
+            end
+            if r.dash.t <= 0 then
+                r.dash = nil
+                r.tiro = max(1, 1.6 - 0.1 * niv)
+                GD.anilloRey(10, 48)
+                G.temblor = max(G.temblor, 0.3)
+                local py = (A.piso - 1) * T
+                GD.ondas[#GD.ondas + 1] = {x = r.x, y = py, v = 90, t = 1.6}
+                GD.ondas[#GD.ondas + 1] = {x = r.x, y = py, v = -90, t = 1.6}
+            end
+        else
+            local ty = max(yTop, min(yBot, j.y - 24))
+            r.x = (r.x + max(-20, min(20, dx)) * dt) % an
+            r.y = r.y + (ty - r.y) * min(1, dt * 1.2)
+            r.tiro = r.tiro - dt
+            if r.tiro <= 0 then
+                r.dash = {t = 1.6, vx = ((dx >= 0) and 1 or -1) * 120, y = max(yTop, min(yBot, j.y + 3.5))}
+                sonar(SFX.alarma)
+            end
+        end
+        r.ola = r.ola - dt
+        if r.ola <= 0 then r.ola = 2.4; GD.disparoRey(5, 0.22, 56) end
+    end
+    if abs(V.dxW(j.x + 3, r.x)) < 13 and abs(j.y + 3.5 - r.y) < 15 then danar(GD.dano(6), "EL REY DEL FIN TE EMPUJO!") end
+end
+
+-- GANASTE: escena de victoria y premios
+function Taller.GD.ganar()
+    local GD, V = Taller.GD, Taller.V3
+    local d = GD.datos()
+    GD.rey, GD.reyPrev = nil, nil
+    V.vaciar(GD.balas); V.vaciar(GD.esb); V.vaciar(GD.ondas)
+    local gx = 1 + ((save.galaxia or 1) - 1) * 0.5
+    local premio = floor(25000 * save.sector * (1 + (d.nivel - 1) * 0.5) * gx)
+    local ds = 10 + 5 * (d.nivel - 1)
+    save.dinero = min(999000000000000, save.dinero + premio)
+    save.total = save.total + premio
+    save.doomsita = (save.doomsita or 0) + ds
+    save.gemas = save.gemas + 10
+    save.llaves = min(9999, save.llaves + 10)
+    d.ganado = d.ganado + 1
+    d.vencido = true
+    local nuevos, nn = {}, 0
+    for i, e in ipairs(ESTILO) do
+        if e.gd and d.nivel >= e.gd and not save.estilos[i] then save.estilos[i] = true; nn = nn + 1; nuevos[nn] = e.nombre end
+    end
+    GD.fin = {t = 10, premio = premio, ds = ds, nuevos = nuevos, nivel = d.nivel, fuego = 0}
+    medalla("galaxiadoom")
+    G.flash = 0.8
+    sonar(SFX.gema)
+    GD.armarMapa(true)   -- en el mapa aparece el PORTAL al NIVEL siguiente
+    for i, n in ipairs(G.nodos) do if n.castillo then save.nodo = i; G.sel = i end end
+    revisarMedallas()
+    guardar()
+end
+
+-- ---------------------------------------------------------------- cada cuadro en la mina
+function Taller.GD.actMina(dt)
+    local GD, V = Taller.GD, Taller.V3
+    local tipo = mina.p and mina.p.gd
+    if not tipo then return end
+    if G.rescate then
+        if GD.rey and GD.rey.estado ~= "muere" then
+            GD.rey = nil
+            V.vaciar(GD.balas); V.vaciar(GD.ondas)
+            avisar("EL REY DEL FIN TE GANO ESTA VEZ... BAJA OTRA VEZ AL TRONO: SIGUES EN LA FASE " .. (GD.reyPrev or 1), C.naranja, 4)
+        end
+        return
+    end
+    if GD.fin then return end
+    local d = GD.datos()
+    local k = d.sector + (d.nivel - 1)
+    if not V.DD and not GD.rey then
+        GD.pt = GD.pt - dt
+        if GD.pt <= 0 then
+            if tipo == 1 or tipo == 4 then
+                GD.pt = max(3, 8 - k) * (0.8 + rnd() * 0.4) * ((tipo == 4) and 2 or 1)
+                if #V.met < 3 then V.nuevoMeteoro() end
+            elseif tipo == 2 then GD.pt = max(2.5, 6 - k * 0.6); GD.nuevoGeiser()
+            elseif tipo == 3 then GD.pt = max(1.4, 3.6 - k * 0.4); GD.nuevaEsquirla()
+            else GD.pt = 5 end
+        end
+        GD.et = GD.et - dt
+        if GD.et <= 0 then
+            GD.et = (tipo == 4) and max(6, 12 - k) or max(14, 30 - k * 3)
+            if metros() >= 5 and #GD.esb < ((tipo == 4) and 3 or 2) then GD.nuevoEsbirro() end
+        end
+    end
+    GD.actGeiser(dt); GD.actEsquirlas(dt); GD.actEsbirros(dt); GD.actBalas(dt); GD.actOndas(dt)
+    if mina.nodo.castillo and mina.gdArena then
+        if GD.rey then GD.actRey(dt)
+        elseif not d.vencido and j.y + j.h >= (mina.gdArena.top + 2) * T then GD.empezarRey() end
+    end
+end
+Taller.GD.minaActBase = Mina.actualizar
+function Mina.actualizar(dt)
+    Taller.GD.minaActBase(dt)
+    if Taller.GD.activo and G.estado == "mina" and mina and j and not G.cofre then Taller.GD.actMina(dt) end
+end
+
+-- las armas del robot le pegan a los esbirros y al REY DEL FIN
+Taller.GD.pegarBase = Taller.AR.pegar
+function Taller.AR.pegar(x, y, rx, ry, dmg)
+    local GD, V = Taller.GD, Taller.V3
+    local alguien = GD.pegarBase(x, y, rx, ry, dmg)
+    if not GD.activo or not mina then return alguien end
+    local m = Gig.GE.mult(save.armaMina)
+    for i = #GD.esb, 1, -1 do
+        local e = GD.esb[i]
+        if e and abs(V.dxW(x, e.x)) < rx + 4 and abs(y - e.y) < ry + 4 then GD.danarEsb(i, dmg * m, x, y); alguien = true end
+    end
+    local r = GD.rey
+    if r and r.estado == "pelea" and abs(V.dxW(x, r.x)) < rx + 13 and abs(y - r.y) < ry + 15 then GD.danarRey(dmg * m, x, y); alguien = true end
+    return alguien
+end
+
+-- ---------------------------------------------------------------- dibujos de la mina (en el mundo: se dibuja en cada mitad de la costura)
+Taller.GD.dibMundoBase = Taller.V3.dibMundo
+function Taller.V3.dibMundo()
+    Taller.GD.dibMundoBase()
+    local GD = Taller.GD
+    if not (GD.activo and mina and mina.p and mina.p.gd) then return end
+    local lg = love.graphics
+    local cam = floor(G.camY + 0.5)
+    local cx = G.camXi or 0
+    lg.push()
+    lg.translate(-cx, -cam)
+    local A = mina.gdArena
+    if A and (A.top - 1) * T < cam + H then   -- el SALON DEL TRONO: estandartes, antorchas y el trono
+        local yt, yp = A.top * T, (A.piso - 1) * T
+        for q = 0, 1 do
+            local bx = 18 + q * 156
+            color(C.rojo, 0.85); lg.rectangle("fill", bx, yt, 8, 22); lg.polygon("fill", bx, yt + 22, bx + 4, yt + 27, bx + 8, yt + 22)
+            color(C.amarillo); lg.rectangle("fill", bx + 2, yt + 6, 4, 4); lg.rectangle("fill", bx + 3, yt + 4, 2, 1)
+            local fx = 50 + q * 100
+            color(GD.PIEDRA2); lg.rectangle("fill", fx, yp - 26, 2, 8)
+            color((floor(tiempo * 10 + q) % 2 == 0) and C.naranja or C.amarillo); lg.rectangle("fill", fx - 1, yp - 30, 4, 4)
+            color(C.naranja, 0.15); lg.circle("fill", fx + 1, yp - 28, 9)
+        end
+        color(GD.MORADO_OSC); lg.rectangle("fill", 88, yp - 26, 24, 26)
+        color(GD.MORADO); lg.rectangle("fill", 90, yp - 24, 20, 14); lg.rectangle("fill", 86, yp - 10, 28, 4)
+        color(C.amarillo); lg.rectangle("fill", 88, yp - 28, 3, 3); lg.rectangle("fill", 99, yp - 30, 2, 4); lg.rectangle("fill", 109, yp - 28, 3, 3)
+    end
+    for _, g in ipairs(GD.geis) do   -- geiseres: primero la marca roja, despues el chorro
+        if g.aviso > 0 then
+            if floor(tiempo * 10) % 2 == 0 then color(C.rojo, 0.9); lg.rectangle("fill", g.x - 4, g.y - 1, 9, 2); lg.rectangle("fill", g.x, g.y - 4, 1, 3) end
+            color(C.naranja, 0.6); lg.circle("fill", g.x + sin(tiempo * 20) * 2, g.y - 3, 1)
+        else
+            local h = 70 * min(1, (0.9 - g.t) * 6 + 0.2)
+            color(C.rojo, 0.35); lg.rectangle("fill", g.x - 5, g.y - h, 11, h)
+            color(C.naranja); lg.rectangle("fill", g.x - 3, g.y - h, 7, h)
+            color(C.amarillo); lg.rectangle("fill", g.x - 1, g.y - h, 3, h)
+            color(C.amarillo); lg.circle("fill", g.x + 0.5, g.y - h, 4)
+        end
+    end
+    for _, s in ipairs(GD.esq) do   -- esquirlas de cristal rojo
+        if s.aviso > 0 then
+            if floor(tiempo * 12) % 2 == 0 then color(C.rosa); lg.rectangle("fill", s.x - 1, s.y, 3, 1); lg.rectangle("fill", s.x, s.y - 1, 1, 3) end
+        else
+            color(C.rojo, 0.3); lg.rectangle("fill", s.x - 1, s.y - 8, 2, 6)
+            color(C.rojo); lg.polygon("fill", s.x - 2, s.y - 3, s.x + 2, s.y - 3, s.x, s.y + 3)
+            color(C.blanco, 0.8); lg.rectangle("fill", s.x - 1, s.y - 2, 1, 2)
+        end
+    end
+    for _, e in ipairs(GD.esb) do GD.dibEsbirro(floor(e.x), floor(e.y), 0.8, e.golpe > 0) end
+    for _, o in ipairs(GD.ondas) do
+        color(C.naranja, min(1, o.t)); lg.rectangle("fill", o.x - 3, o.y - 5, 7, 5)
+        color(C.amarillo, min(1, o.t)); lg.rectangle("fill", o.x - 1, o.y - 7, 3, 3)
+    end
+    local r = GD.rey
+    if r then
+        local parp = (r.golpe > 0 or r.estado == "cambio" or (r.dash and r.dash.t > 1.1)) and floor(tiempo * 20) % 2 == 0
+        if r.fase >= 3 then color(C.rojo, 0.2 + 0.1 * sin(tiempo * 10)); lg.circle("fill", r.x, r.y, 22) end
+        Taller.V3.dibRey(floor(r.x), floor(r.y), 1, parp)
+    end
+    for _, b in ipairs(GD.balas) do
+        color(C.rojo, 0.5); lg.circle("fill", b.x - b.vx * 0.05, b.y - b.vy * 0.05, 2)
+        color(C.rojo); lg.circle("fill", b.x, b.y, 2.5)
+        color(C.amarillo); lg.circle("fill", b.x, b.y, 1.2)
+    end
+    lg.pop()
+end
+
+-- en la pantalla de la mina
+Taller.GD.hudBase = Dib.hudMina
+function Dib.hudMina()
+    Taller.GD.hudBase()
+    local GD = Taller.GD
+    if not (GD.activo and mina and mina.p and mina.p.gd) then return end
+    local lg = love.graphics
+    local tipo = mina.p.gd
+    color(C.rojo, 0.05); lg.rectangle("fill", 0, 0, W, H)   -- todo se ve un poquito rojo
+    if tipo == 1 then   -- ceniza que cae
+        for k = 1, 24 do
+            local x = (k * 37 + tiempo * 8 * (1 + k % 3)) % W
+            local y = (k * 53 + tiempo * (12 + (k % 5) * 3)) % H
+            color(C.gris, 0.45); lg.rectangle("fill", floor(x), floor(y), 1, 1)
+        end
+    end
+    local r = GD.rey
+    if r then
+        if r.estado == "entra" then   -- escena de cine: "BATALLA FINAL"
+            local k = min(1, (3 - r.et) * 3, r.et * 3)
+            color(C.negro, 0.75 * k); lg.rectangle("fill", 0, 14, W, 150)
+            Taller.V3.dibRey(100, 84 + floor((1 - k) * 20), 2.6)
+            textoCentro("BATALLA FINAL!", 128, 2, (floor(tiempo * 6) % 2 == 0) and C.rojo or C.amarillo)
+            textoCentro("EL REY DEL FIN TE ESPERABA EN SU TRONO", 146, 1, C.cian)
+            textoCentro("PEGALE CON TU ARMA: BOTON Y", 154, 1, C.blanco)
+            Taller.V3.barrasCine(k)
+        else
+            local w = 150
+            color(C.negro, 0.75); lg.rectangle("fill", (W - w) / 2, H - 29, w, 19)
+            color((r.fase >= 3) and C.rojo or C.cian); lg.rectangle("line", (W - w) / 2 + 0.5, H - 28.5, w - 1, 18)
+            textoCentro("REY DEL FIN  FASE " .. r.fase .. "/3", H - 26, 1, (r.fase >= 3) and C.rojo or C.cian)
+            color(C.oscuro); lg.rectangle("fill", (W - w) / 2 + 5, H - 18, w - 10, 4)
+            color(C.rojo); lg.rectangle("fill", (W - w) / 2 + 5, H - 18, floor((w - 10) * max(0, r.hp) / r.max), 4)
+            color(C.blanco, 0.6); lg.rectangle("fill", (W - w) / 2 + 5 + floor((w - 10) * 0.66), H - 18, 1, 4); lg.rectangle("fill", (W - w) / 2 + 5 + floor((w - 10) * 0.33), H - 18, 1, 4)
+        end
+    end
+    local ft = GD.faseTxt
+    if ft then
+        local k = min(1, (2 - ft.t) * 4, ft.t * 3)
+        color(C.negro, 0.6 * k); lg.rectangle("fill", 0, 52, W, 26)
+        textoCentro(ft.txt, 58, 2, (floor(tiempo * 8) % 2 == 0) and C.rojo or C.amarillo, k)
+        Taller.V3.barrasCine(k)
+    end
+    local F = GD.fin
+    if F then   -- escena de VICTORIA
+        local k = min(1, (10 - F.t) * 3)
+        Taller.V3.barrasCine(min(1, k, F.t))
+        color(C.negro, 0.78 * k); lg.rectangle("fill", 6, 34, W - 12, 128)
+        color(C.amarillo, k); lg.rectangle("line", 6.5, 34.5, W - 13, 127)
+        textoArcoiris("CONQUISTASTE LA", 40, 1, true)
+        textoArcoiris("GALAXIA DOOMSDAY!", 50, 2, true)
+        textoCentro("EL REY DEL FIN FUE VENCIDO" .. ((F.nivel > 1) and (": NIVEL " .. F.nivel) or ""), 68, 1, C.cian)
+        textoCentro("+$" .. F.premio, 78, 2, C.amarillo)
+        textoCentro("+" .. F.ds .. " DOOMSITA  +10 GEMAS  +10 LLAVES", 94, 1, C.rosa)
+        local y = 104
+        for q = 1, #F.nuevos do
+            textoCentro("PREMIO EXCLUSIVO: " .. F.nuevos[q] .. "!", y, 1, (floor(tiempo * 6 + q) % 2 == 0) and C.rojo or C.naranja)
+            y = y + 8
+        end
+        textoCentro("MEDALLA: CONQUISTASTE LA GALAXIA DOOMSDAY", y + 2, 1, C.amarillo)
+        textoCentro("EN EL MAPA YA ESTA EL PORTAL AL NIVEL " .. (F.nivel + 1), y + 14, 1, C.blanco)
+        textoCentro("O VUELVE A CASA CUANDO QUIERAS", y + 22, 1, C.gris)
+    end
+end
+
+-- ---------------------------------------------------------------- cada cuadro: escenas de cine, fases y victoria
+Taller.GD.updBase = love.update
+function love.update(dt)
+    Taller.GD.updBase(dt)
+    local GD = Taller.GD
+    local c = GD.cine
+    if c then
+        if G.estado == "mapa" then
+            c.t = c.t + min(dt, 0.05)
+            if not c.hecho and c.t >= c.cambio then
+                c.hecho = true
+                if c.modo == "entrar" then GD.entrar()
+                elseif c.modo == "salir" then GD.salir()
+                elseif c.modo == "nivel" then GD.otraVez() end
+                G.flash = 0.6
+            end
+            if c.t >= c.fin then GD.cine = nil end
+        elseif G.estado ~= "pausa" then
+            GD.cine = nil
+        end
+    end
+    if G.estado == "mina" then
+        local ft = GD.faseTxt
+        if ft then ft.t = ft.t - min(dt, 0.05); if ft.t <= 0 then GD.faseTxt = nil end end
+        local F = GD.fin
+        if F then
+            F.t = F.t - min(dt, 0.05)
+            F.fuego = F.fuego - dt
+            if F.fuego <= 0 and j then   -- fuegos artificiales
+                F.fuego = 0.35
+                chispazo(j.x + 3 + rnd(-70, 70), G.camY + rnd(30, 110), 12, ARCOIRIS)
+            end
+            if F.t <= 0 then GD.fin = nil end
+        end
+    end
+end
+
+-- ---------------------------------------------------------------- la musica: en la GALAXIA DOOMSDAY suena la del Doomsday
+-- (y la del jefe con el REY DEL FIN), menos en el menu
+Taller.GD.musQuiereBase = DMus.quiere
+function DMus.quiere()
+    local GD = Taller.GD
+    local q = GD.musQuiereBase()
+    if not GD.activo then return q end
+    if (GD.rey and G.estado == "mina") or q == DMus.jefe then return DMus.jefe end
+    return DMus.doom
+end
+Taller.GD.musPausaBase = DMus.pausado
+function DMus.pausado()
+    if not Taller.GD.activo then return Taller.GD.musPausaBase() end
+    if G.estado == "pausa" then return "pausa" end
+    if G.estado == "titulo" or G.estado == "medallas" then return "menu" end
+    return nil
+end
+
+-- ---------------------------------------------------------------- premios exclusivos: no se venden, se ganan
+Taller.GD.infoBase = S.info
+function S.info(tab, i)
+    if tab == "ESTILO" then
+        local e = ESTILO[i]
+        if e and e.gd and not save.estilos[i] then return "GANALA", nil, e.txt, nil end
+    end
+    return Taller.GD.infoBase(tab, i)
+end
+Taller.GD.comprarBase = S.comprar
+function S.comprar(tab, i)
+    local t, k = tab or S.TABS[G.menu.tab], i or G.menu.tienda
+    local e = (t == "ESTILO") and ESTILO[k]
+    if e and e.gd and not save.estilos[k] then
+        sonar(SFX.no)
+        avisar("NO SE VENDE: SE GANA CONQUISTANDO LA GALAXIA DOOMSDAY" .. ((e.gd > 1) and (" EN EL NIVEL " .. e.gd) or ""), C.rojo, 2.5)
+        return
+    end
+    return Taller.GD.comprarBase(tab, i)
+end
+-- CORONA DEL CONQUISTADOR: la corona del rey, dorada con joyas
+Taller.GD.gorroBase = Corr.dibGorro
+function Corr.dibGorro(x, y, mira)
+    local e = ESTILO[save.gorro or 0]
+    if not (e and e.id == "gdcorona") then return Taller.GD.gorroBase(x, y, mira) end
+    local G2, px = Taller.V3.G, Taller.V3.gpx
+    G2.hx, G2.top, G2.f = x + 1, y - 2, (mira > 0) and 1 or -1
+    px(-1, -1, 6, 2, C.amarillo)
+    px(-1, -3, 1, 2, C.amarillo); px(1, -4, 2, 3, C.amarillo); px(4, -3, 1, 2, C.amarillo)
+    px(1, -1, 2, 1, C.rojo, 0.7 + 0.3 * sin(tiempo * 6))
+    px(-1, -1, 1, 1, C.morado); px(4, -1, 1, 1, C.cian)
+end
+
+-- en el menu: si estas en la GALAXIA DOOMSDAY
+Taller.GD.tabBase = Dib.tabJugar
+function Dib.tabJugar(...)
+    local GD = Taller.GD
+    local sec = save.sector
+    if GD.activo and GD.otro then save.sector = GD.otro.sector end   -- el menu muestra tu sector de siempre
+    local ok, err = pcall(GD.tabBase, ...)
+    save.sector = sec
+    if not ok then error(err) end
+    local d = GD.datos()
+    if d.dentro then textoCentro("ESTAS EN LA GALAXIA DOOMSDAY: " .. d.sector .. "/" .. GD.SECTORES, 58, 1, (floor(tiempo * 2) % 2 == 0) and C.rojo or C.rosa)
+    elseif d.ganado > 0 then textoCentro("CONQUISTASTE LA GALAXIA DOOMSDAY X" .. d.ganado, 58, 1, C.amarillo) end
+end
+
+-- ---------------------------------------------------------------- QUE HAY DE NUEVO? (3.1)
+function Taller.GD.iconoPortal(x, y)   -- el portal chiquito de la ventana de novedades
+    local lg = love.graphics
+    color(Taller.GD.MORADO_OSC); lg.circle("fill", x, y, 5)
+    color(C.rojo); lg.circle("line", x, y, 5.5)
+    color(C.morado); lg.circle("line", x, y, 3.5 + sin(tiempo * 3) * 0.5)
+    color(C.rosa); lg.rectangle("fill", floor(x + cos(tiempo * 2.5) * 5), floor(y + sin(tiempo * 2.5) * 5), 1, 1)
+    color(C.amarillo); lg.rectangle("fill", x - 1, y - 1, 2, 2)
+end
+for k, it in ipairs({
+    {v = 17, col = C.rojo,     t = "3.1: LA GALAXIA DOOMSDAY!", d = "UN MUNDO APARTE CON PORTAL, 4 SECTORES Y BATALLA FINAL",
+        i = function(x, y) texto("3.1", x - 6, y - 2, 1, (floor(tiempo * 4) % 2 == 0) and C.rojo or C.amarillo) end},
+    {v = 17, col = C.rosa,     t = "PORTAL DOOMSDAY",           d = "EN EL MAPA. SE ABRE UNA VEZ CON 15 DOOMSITA. VUELVES CUANDO QUIERAS",
+        i = function(x, y) Taller.GD.iconoPortal(x, y) end},
+    {v = 17, col = C.rojo,     t = "4 SECTORES DOOMSDAY",       d = "CIELO ROJO Y ESTRELLAS QUE CAEN. CADA SECTOR ES MAS DIFICIL",
+        i = function(x, y) color(Taller.GD.CIELO); love.graphics.rectangle("fill", x - 6, y - 6, 13, 13); local p = (tiempo * 0.8) % 1
+            color(C.rosa, 0.6); love.graphics.rectangle("fill", x - 5 + p * 8, y - 5 + p * 8, 2, 1); color(C.blanco); love.graphics.rectangle("fill", x - 3 + p * 8, y - 4 + p * 8, 1, 1) end},
+    {v = 17, col = {1, 0.38, 0.52}, t = "4 PLANETAS NUEVOS",    d = "CENIZA, MAGMA NEGRO, CRISTAL ROJO Y CORONA DEL FIN",
+        i = function(x, y) Dib.planeta(x, y, 5, 21 + floor(tiempo) % 4) end},
+    {v = 17, col = C.rosa,     t = "4 MINERALES DOOMSDAY",      d = "ASCUA, OBSIDIANA, CARMESITA Y REALITA. VALEN MUCHISIMO",
+        i = function(x, y) color(MIN[21 + floor(tiempo * 2) % 4].col); love.graphics.polygon("fill", x, y - 4, x + 4, y, x, y + 4, x - 4, y) end},
+    {v = 17, col = C.morado,   t = "ESBIRROS DEL REY",          d = "EN LA MINA Y EN LOS VIAJES, CON METEOROS Y GOTAS DE MAGMA",
+        i = function(x, y) Taller.GD.dibEsbirro(x, y + 1, 0.8, false) end},
+    {v = 17, col = C.cian,     t = "CASTILLO DEL REY DEL FIN",  d = "LA BATALLA FINAL: 3 FASES, LLUVIA DEL FIN, EMBESTIDAS Y ONDAS",
+        i = function(x, y) Taller.V3.dibRey(x, y + 1, 0.4) end},
+    {v = 17, col = C.amarillo, t = "PREMIOS DEL CONQUISTADOR",  d = "PINTURA, CORONA Y ESTELA DEL FIN, Y UNA MEDALLA NUEVA",
+        i = function(x, y) color(C.amarillo); love.graphics.rectangle("fill", x - 3, y, 7, 2); love.graphics.rectangle("fill", x - 3, y - 2, 1, 2)
+            love.graphics.rectangle("fill", x, y - 3, 1, 3); love.graphics.rectangle("fill", x + 3, y - 2, 1, 2); color(C.rojo); love.graphics.rectangle("fill", x, y, 1, 1) end},
+    {v = 17, col = C.naranja,  t = "OTRA VEZ, MAS DIFICIL",     d = "AL GANAR SE ABRE EL NIVEL 2, 3... CON MAS PREMIOS",
+        i = function(x, y) texto("NV2", x - 6, y - 2, 1, C.naranja) end},
+}) do table.insert(Taller.NV.LISTA, k, it) end
+-- (galaxia doom) fin
+-- =====================================================================
+-- (texturas) (idea de Maximo) TEXTURAS NUEVAS EN LA MINA
+--   Todo se pinta UNA sola vez en el atlas de la mina (crearAtlas llama a Taller.TEX.final y a
+--   Taller.TEX.capas): motitas claras y oscuras, terroncitos con luz y sombra, grietas con su orilla
+--   clara, capas en el fondo de las cuevas, minerales con orilla de luz y un detalle propio en cada
+--   planeta de la GALAXIA DOOMSDAY. En la mina cada lugar elige su dibujo con un numero fijo (antes
+--   salian diagonales) y en 4 de cada 31 lugares sale una calcomania transparente.
+--   El robot tiene un brillo arriba y 2 remaches. Nada nuevo se calcula en cada cuadro.
+--   Todo vive en Taller.TEX (el archivo ya tiene casi 200 variables locales).
+-- =====================================================================
+Taller.TEX = {NDECAL = 4, QD = nil, CAPAS = {2, 5},
+    CENIZA = {0.82, 0.78, 0.8}, MAGMA = {1, 0.4, 0.08}, MAGMA2 = {1, 0.78, 0.3}, CRISTAL = {1, 0.62, 0.72}, ORO = {1, 0.82, 0.3},
+    NEGRO = {0, 0, 0}, BLANCO = {1, 1, 1}}
+function Taller.TEX.h(x, y, s)   -- un numero fijo de 0 a 1 para cada pixel de cada cuadro (sin azar)
+    return ((x * 92821 + y * 68917 + s * 7919 + (x * y + s) % 13 * 331) % 997) / 997
+end
+-- se llama con cada cuadro del atlas, ya pintado, antes de guardarlo
+function Taller.TEX.final(tipo, z, v, P, mi)
+    local TX = Taller.TEX
+    local A, h = TX.api, TX.h
+    if not A then return end
+    local multi, esMarca, pon = A.multi, A.esMarca, A.pon
+    local s = z * 37 + v * 11 + #tipo * 3 + (mi or 0) * 5   -- la semilla fija de este cuadro
+    if tipo == "t" or tipo == "r" or mi then
+        -- motitas claras (x1.14) y oscuras (x0.8) sobre lo que ya esta (al mineral no lo tocan)
+        for y = 0, 7 do for x = 0, 7 do
+            if not esMarca(x, y) then
+                local n = h(x, y, s)
+                if n < 0.06 then multi(x, y, 1.14) elseif n > 0.93 then multi(x, y, 0.8) end
+            end
+        end end
+    end
+    if tipo == "t" and v == 2 then   -- un terroncito: luz arriba a la izquierda, sombra abajo a la derecha
+        local x, y = 1 + floor(h(3, 5, s) * 4), 1 + floor(h(5, 3, s) * 4)
+        multi(x, y, 1.25); multi(x + 1, y, 1.12); multi(x, y + 1, 1.08)
+        multi(x + 2, y + 1, 0.78); multi(x + 1, y + 2, 0.72); multi(x + 2, y + 2, 0.66)
+    elseif tipo == "r" and v == 3 then   -- grieta: raya oscura (x0.55) con su orilla clara (x1.18) abajo
+        local y = 2 + floor(h(2, 6, s) * 3)
+        for x = 1, 6 do
+            local yy = y + ((x % 3 == 0) and 1 or 0)
+            multi(x, yy, 0.55); multi(x, yy + 1, 1.18)
+        end
+    elseif tipo == "hueco" then   -- fondo de la cueva: capas con huequitos y alguna piedrita
+        for _, y in ipairs(TX.CAPAS) do
+            for x = 0, 7 do if h(x, y, s) > 0.3 then multi(x, y, 0.86) end end
+        end
+        if v == 1 then
+            local x = 1 + floor(h(1, 1, s) * 5)
+            multi(x, 6, 1.35); multi(x + 1, 6, 1.15); multi(x, 7, 0.7); multi(x + 1, 7, 0.62)
+        end
+    end
+    if mi then   -- el mineral se ve "salido": orilla de luz arriba
+        for y = 7, 1, -1 do for x = 0, 7 do
+            if esMarca(x, y) and not esMarca(x, y - 1) then multi(x, y, 1.15) end
+        end end
+    end
+    -- los planetas de la GALAXIA DOOMSDAY tienen su detalle propio
+    local k = P.gd
+    if k and (tipo == "t" or tipo == "r" or tipo == "hueco") then
+        local x, y = floor(h(7, 1, s) * 7), floor(h(1, 7, s) * 7)
+        local roca = tipo ~= "hueco"
+        if k == 1 then   -- CENIZA: copos de ceniza
+            pon(x, y, TX.CENIZA, roca and 1 or 0.6)
+            if roca then pon((x + 4) % 8, (y + 3) % 8, TX.CENIZA, 0.85) end
+        elseif k == 2 then   -- MAGMA NEGRO: una venita de magma que brilla
+            if roca and v == 1 then
+                for q = 0, 2 do pon(min(7, x + q), min(7, y + q % 2), (q == 1) and TX.MAGMA2 or TX.MAGMA) end
+            elseif not roca then pon(x, y, TX.MAGMA, 0.55) end
+        elseif k == 3 then   -- CRISTAL ROJO: una astillita de cristal
+            pon(x, y, TX.CRISTAL); pon(x, min(7, y + 1), TX.CRISTAL, 0.6)
+            if roca then pon(min(7, x + 1), min(7, y + 1), TX.CRISTAL, 0.8) end
+        elseif k == 4 then   -- CORONA DEL FIN: pepitas de oro
+            if roca then pon(x, y, TX.ORO); pon(min(7, x + 1), y, TX.ORO, 0.7) end
+        elseif k == 5 and roca and v == 2 then   -- TRONO: una runa morada
+            pon(x, y, P.borde, 0.8); pon(x, min(7, y + 1), P.borde, 0.8); pon(min(7, x + 1), min(7, y + 1), P.borde, 0.8)
+        end
+    end
+end
+-- calcomanias transparentes (negro y blanco con alfa: sirven en todos los planetas)
+function Taller.TEX.capas(capa, limpiar, base)
+    local TX = Taller.TEX
+    local pon, N, B = TX.api.pon, TX.NEGRO, TX.BLANCO
+    TX.QD = {}
+    limpiar()   -- 1: grieta
+    for _, p in ipairs({{1, 2}, {2, 3}, {3, 3}, {4, 4}, {5, 4}, {6, 5}}) do pon(p[1], p[2], N, 1, 0.42); pon(p[1], p[2] + 1, B, 1, 0.16) end
+    TX.QD[1] = capa(base)
+    limpiar()   -- 2: piedritas con luz y sombra
+    for _, p in ipairs({{1, 5}, {5, 1}, {4, 5}}) do
+        pon(p[1], p[2], B, 1, 0.3); pon(p[1] + 1, p[2], B, 1, 0.12); pon(p[1], p[2] + 1, N, 1, 0.2); pon(p[1] + 1, p[2] + 1, N, 1, 0.38)
+    end
+    TX.QD[2] = capa(base + 1)
+    limpiar()   -- 3: fosil (un caracolito muy suave)
+    for _, p in ipairs({{3, 2}, {4, 2}, {5, 3}, {5, 4}, {4, 5}, {3, 5}, {2, 4}, {2, 3}, {4, 3}, {4, 4}}) do pon(p[1], p[2], B, 1, 0.22) end
+    TX.QD[3] = capa(base + 2)
+    limpiar()   -- 4: vetas (capas de la roca)
+    for x = 0, 7 do
+        if x ~= 3 then pon(x, 2, N, 1, 0.18) end
+        if x ~= 0 and x ~= 6 then pon(x, 6, B, 1, 0.1) end
+    end
+    TX.QD[4] = capa(base + 3)
+end
+-- el robot: un brillo arriba a la izquierda y 2 remaches en el pecho
+function Taller.TEX.robot(id, lleno)
+    local function k(c, r, f)
+        if lleno[r] and lleno[r][c] then
+            local cr, cg, cb, ca = id:getPixel(c, r)
+            id:setPixel(c, r, min(1, cr * f), min(1, cg * f), min(1, cb * f), ca)
+        end
+    end
+    k(3, 2, 1.18); k(4, 2, 1.08); k(3, 5, 0.68); k(5, 5, 0.68)
+end
+-- (texturas) fin
+
+-- =====================================================================
+-- (logros) (idea de Maximo) LOGROS: GANA PUNTOS MAXIMOT
+--   El modulo comun es logros.lua (el mismo en todos los juegos). Aqui esta la lista de
+--   Minero Galactico y donde se ganan. Las MEDALLAS siguen igual; las que tambien son logro
+--   dan su cartel de logro en vez del aviso viejo (sin aviso doble).
+--   Todo vive en Taller.LG y Taller.LGX (el archivo ya tiene casi 200 variables locales).
+-- =====================================================================
+Taller.LGX = {}
+Taller.LGX.LISTA = {
+    -- cavar
+    {id = "primer_picazo",  nombre = "PRIMER PICAZO",       txt = "CAVA TU PRIMER BLOQUE",            pts = 10,  cuenta = "cavar", meta = 1},
+    {id = "cavar_1000",     nombre = "TOPO ESPACIAL",       txt = "CAVA 1000 BLOQUES",                pts = 25,  cuenta = "cavar", meta = 1000},
+    {id = "cavar_10000",    nombre = "TALADRO INCANSABLE",  txt = "CAVA 10000 BLOQUES",               pts = 50,  cuenta = "cavar", meta = 10000},
+    {id = "primer_mineral", nombre = "PRIMER TESORO",       txt = "SACA TU PRIMER MINERAL",           pts = 10},
+    {id = "gema",           nombre = "GEMA RARA",           txt = "ENCUENTRA UNA GEMA RARA",          pts = 10},
+    {id = "nucleo",         nombre = "CORAZON DE PLANETA",  txt = "ROMPE EL NUCLEO DE UN PLANETA",    pts = 25},
+    -- dinero
+    {id = "venta",          nombre = "PRIMERA VENTA",       txt = "VENDE MINERALES EN TU NAVE",       pts = 10},
+    {id = "total_1m",       nombre = "MILLONARIO",          txt = "GANA $1000000 EN TOTAL",           pts = 50,  meta = 1000000},
+    -- viajes y sectores
+    {id = "viaje",          nombre = "PRIMER VIAJE",        txt = "VIAJA A OTRO PLANETA",             pts = 10},
+    {id = "s10",            nombre = "SECTOR 10",           txt = "LLEGA AL SECTOR 10",               pts = 50},
+    {id = "tipos",          nombre = "EXPLORADOR TOTAL",    txt = "VISITA LOS 20 TIPOS DE PLANETA",   pts = 100},
+    {id = "galaxia",        nombre = "OTRA GALAXIA",        txt = "CRUZA EL AGUJERO NEGRO",           pts = 50},
+    -- naves y jefes
+    {id = "naves_100",      nombre = "PILOTO AS",           txt = "DERRIBA 100 NAVES ENEMIGAS",       pts = 25,  cuenta = "naves", meta = 100},
+    {id = "jefe",           nombre = "CAZAJEFES",           txt = "VENCE A UN JEFE DEL PORTAL",       pts = 25},
+    {id = "robot",          nombre = "ROBOT ANTIGUO",       txt = "VENCE AL ROBOT EXCAVADOR",         pts = 50},
+    -- cofres, cometas y corrupcion
+    {id = "legendario",     nombre = "COFRE LEGENDARIO",    txt = "ABRE UN COFRE LEGENDARIO",         pts = 50},
+    {id = "cometa",         nombre = "CAZACOMETAS",         txt = "MINA UN COMETA",                   pts = 25},
+    {id = "curar",          nombre = "DOCTOR DE PLANETAS",  txt = "CURA UN PLANETA CORRUPTO",         pts = 25},
+    -- DOOMSDAY (3.0)
+    {id = "doomsday",       nombre = "SOBREVIVIENTE",       txt = "SOBREVIVE A UN DOOMSDAY",          pts = 25},
+    {id = "rey_fin",        nombre = "REY DESTRONADO",      txt = "VENCE AL REY DEL FIN EN DOOMSDAY", pts = 50},
+    {id = "gusano",         nombre = "ROMPEGUSANOS",        txt = "VENCE A UN GUSANO DE ROCA",        pts = 25},
+    -- GALAXIA DOOMSDAY (3.1)
+    {id = "gd_portal",      nombre = "PORTAL ABIERTO",      txt = "ABRE EL PORTAL DOOMSDAY",          pts = 25},
+    {id = "gd_ceniza",      nombre = "LLUVIA DE CENIZA",    txt = "ATERRIZA EN EL PLANETA CENIZA",    pts = 10},
+    {id = "gd_magma",       nombre = "MAGMA NEGRO",         txt = "ATERRIZA EN MAGMA NEGRO",          pts = 25},
+    {id = "gd_cristal",     nombre = "CRISTAL ROJO",        txt = "ATERRIZA EN CRISTAL ROJO",         pts = 25},
+    {id = "gd_corona",      nombre = "CORONA DEL FIN",      txt = "ATERRIZA EN CORONA DEL FIN",       pts = 50},
+    {id = "gd_ascua",       nombre = "ASCUA",               txt = "SACA UNA ASCUA",                   pts = 10},
+    {id = "gd_obsidiana",   nombre = "OBSIDIANA",           txt = "SACA UNA OBSIDIANA",               pts = 25},
+    {id = "gd_carmesita",   nombre = "CARMESITA",           txt = "SACA UNA CARMESITA",               pts = 25},
+    {id = "gd_realita",     nombre = "REALITA",             txt = "SACA UNA REALITA",                 pts = 50},
+    {id = "gd_rey",         nombre = "CONQUISTADOR",        txt = "VENCE AL REY EN SU CASTILLO",      pts = 100},
+    {id = "gd_nivel2",      nombre = "REY DEL NIVEL 2",     txt = "CONQUISTA EL NIVEL 2 DOOMSDAY",    pts = 100},
+    -- secretos (salen como ??? hasta que los ganas)
+    {id = "rescate",        nombre = "AL RESCATE",          txt = "UN DRON TE RESCATO",               pts = 10,  secreto = true},
+    {id = "halley",         nombre = "NUCLEO DEL HALLEY",   txt = "ROMPE EL NUCLEO DEL HALLEY",       pts = 50,  secreto = true},
+    {id = "boom",           nombre = "POR UN PELO",         txt = "ESCAPA DE UN PLANETA QUE EXPLOTA", pts = 25,  secreto = true},
+}
+-- las MEDALLAS que tambien son logro (medalla -> logro)
+Taller.LGX.MED = {gema = "gema", nucleo = "nucleo", venta = "venta", viaje = "viaje", s10 = "s10", tipos = "tipos",
+    galaxia = "galaxia", jefe = "jefe", legendario = "legendario", cometa = "cometa", curar = "curar",
+    doomsday = "doomsday", gusano = "gusano", galaxiadoom = "gd_rey", halley = "halley", boom = "boom"}
+Taller.LGX.GDPLAN = {"gd_ceniza", "gd_magma", "gd_cristal", "gd_corona"}          -- planetas 21 a 24
+Taller.LGX.GDMIN = {"gd_ascua", "gd_obsidiana", "gd_carmesita", "gd_realita"}     -- minerales 21 a 24
+-- la llama medalla(): true si la medalla tambien es logro nuevo (entonces no sale el aviso viejo)
+function Taller.LGX.medalla(id)
+    local lid = Taller.LGX.MED[id]
+    if not lid or not Taller.LG then return false end
+    return Taller.LG.ganar(lid)
+end
+-- cada bloque que se cava (lo llama sacarCuadro)
+function Taller.LGX.cavo(ch)
+    if Taller.LG then Taller.LG.sumar("cavar", 1) end
+end
+-- cada mineral que entra a la bodega (lo llama sacarCuadro)
+function Taller.LGX.mineral(k)
+    local LG = Taller.LG
+    if not LG then return end
+    LG.ganar("primer_mineral")
+    local id = Taller.LGX.GDMIN[k - 20]
+    if id then LG.ganar(id) end
+end
+-- cada nave enemiga derribada en los viajes (lo llama matarEnemigo)
+function Taller.LGX.nave()
+    if Taller.LG then Taller.LG.sumar("naves", 1) end
+end
+-- el REY DEL FIN del DOOMSDAY (3.0): vencerlo termina el DOOMSDAY con "vencio"
+Taller.LGX.ddBase = Taller.V3.terminarDD
+function Taller.V3.terminarDD(modo)
+    Taller.LGX.ddBase(modo)
+    if modo == "vencio" and Taller.LG then Taller.LG.ganar("rey_fin") end
+end
+-- cada medio segundo: las medallas y los contadores que el juego ya guarda
+function Taller.LGX.revisar()
+    local LG = Taller.LG
+    if not save or not save.medallas then return end
+    local MED = Taller.LGX.MED
+    for i, m in ipairs(MEDALLAS) do
+        if save.medallas[i] and MED[m.id] then LG.ganar(MED[m.id]) end
+    end
+    LG.progreso("total_1m", save.total or 0)
+    if (save.robotsVencidos or 0) >= 1 then LG.ganar("robot") end
+    local d = Taller.GD.datos()
+    if d.abierto then LG.ganar("gd_portal") end
+    for k, id in ipairs(Taller.LGX.GDPLAN) do if save.tipos[20 + k] then LG.ganar(id) end end
+    for k, id in ipairs(Taller.LGX.GDMIN) do
+        if (save.carga[20 + k] or 0) > 0 or ((save.almacen or {})[20 + k] or 0) > 0 then LG.ganar(id) end
+    end
+    if (d.ganado or 0) >= 1 then LG.ganar("gd_rey") end
+    if (d.ganado or 0) >= 2 then LG.ganar("gd_nivel2") end
+    if G.rescate then LG.ganar("rescate") end
+end
+-- el fondo de la pantalla de LOGROS: el del menu (nebulosa, estrellas y la nave volando)
+function Taller.LGX.fondo()
+    color(C.fondo); love.graphics.rectangle("fill", 0, 0, W, H)
+    ARTE.fondoEspacio(ARTE.TINTE_MENU, false)
+    Dib.estrellas(false)
+    Dib.nave(100 + sin(tiempo * 0.7) * 70, 186 + cos(tiempo * 1.3) * 3, save and save.nave or 1, 1, true)
+end
+Taller.LG = require("logros")
+Taller.LG.iniciar({
+    juego = "minerogalactico", ancho = W, alto = H,
+    lista = Taller.LGX.LISTA,
+    fondo = Taller.LGX.fondo,
+    actualizarFondo = function(dt) tiempo = tiempo + dt end,   -- la nave del fondo sigue volando
+    revisar = Taller.LGX.revisar,
+    sonarMenu = function() sonar(SFX.menu) end,
+    colores = {amarillo = C.amarillo, panel = C.panel, oscuro = C.oscuro, fondo = C.fondo},
+})
+Taller.LG.enganchar()
+-- la opcion LOGROS en AJUSTES (antes de MEDALLAS) y en la PAUSA (antes de MENU PRINCIPAL)
+for k, op in ipairs(Lob.AJUSTES) do if op == "MEDALLAS" then table.insert(Lob.AJUSTES, k, "LOGROS"); break end end
+table.insert(PAUSA_OPS, #PAUSA_OPS, "LOGROS")
+-- QUE HAY DE NUEVO? (version 18)
+for k, it in ipairs({
+    {v = 18, col = C.amarillo, t = "LOGROS: PUNTOS MAXIMOT",    d = "35 LOGROS CON CARTEL Y PM. LOS VES EN AJUSTES Y EN LA PAUSA",
+        i = function(x, y) color(C.amarillo); love.graphics.rectangle("fill", x - 3, y - 4, 7, 4); love.graphics.rectangle("fill", x - 1, y, 3, 2)
+            love.graphics.rectangle("fill", x - 2, y + 2, 5, 1); color(C.blanco); love.graphics.rectangle("fill", x - 2, y - 3, 1, 2) end},
+    {v = 18, col = C.naranja,  t = "TEXTURAS NUEVAS",           d = "LA MINA TIENE MAS DETALLE: GRIETAS, PIEDRITAS, CAPAS Y FOSILES",
+        i = function(x, y) love.graphics.setColor(1, 1, 1); love.graphics.draw(ATLAS, QUAD.r[1][3], x - 4, y - 4) end},
+}) do table.insert(Taller.NV.LISTA, k, it) end
+-- (logros) fin
+
 require("menurapido").poner({nombre = "MINERO GALACTICO", guardar = function() guardar() end})

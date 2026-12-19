@@ -29,6 +29,10 @@
 --     la CAPA DOOMSDAY en el TALLER (y la SKIN REY AZUL), y ESCENAS DE CINE al empezar y al terminar
 --   * (3.0) COPO DORADO, IMAN DOOMSITA (taller), REY DEL FIN EN FURIA, 6 LOGROS con la SKIN CRISTAL,
 --     ESTELA de NEVABOT; y el juego mas ligero para la consola (teclado, ventisca y taller)
+--   * (logros) LOGROS: GANA PUNTOS MAXIMOT (PM). 35 logros con cartel, sonido y su pantalla (TITULO y PAUSA).
+--     Los 6 LOGROS de la 3.0 siguen igual (abren la SKIN CRISTAL) y tambien dan su logro nuevo.
+--   * (texturas) TEXTURAS NUEVAS: plataformas y paredes con sombra, brillo, grietas, nieve y carambanos;
+--     fondos con mas detalle y NEVABOT y los enemigos con luz y sombra
 -- =====================================================================
 local W, H = 200, 200
 local DT = 1 / 60
@@ -1001,6 +1005,7 @@ function ARTE.construir()
             alto = max(alto, th)
         end
     end
+    if ARTE.TEX then ARTE.TEX.final(id) end   -- (texturas) sombra, brillo y detalle en el atlas (una sola vez)
     ARTE.img = lg.newImage(id)
     ARTE.img:setFilter("nearest", "nearest")
     lote = lg.newSpriteBatch(ARTE.img, 1200, "stream")
@@ -1375,6 +1380,7 @@ function Nivel.construirCanvas()
         end
     end
     lg.draw(lote)
+    if ARTE.TEX then ARTE.TEX.decorar(z) end   -- (texturas) grietas, nieve y carambanos con semilla fija (solo al armar el piso)
     lote:clear()
     lg.setColor(0.03, 0.04, 0.1, 1); lg.rectangle("fill", 0, 0, W, TOP)
     lg.setColor(ZONAS[z].col[1], ZONAS[z].col[2], ZONAS[z].col[3], 0.5); lg.rectangle("fill", 0, TOP - 1, W, 1)
@@ -2094,6 +2100,7 @@ function Juego.recoger(p)
         local todas = G.letras[1] and G.letras[2] and G.letras[3] and G.letras[4]
         if todas then
             G.vidas = min(9, G.vidas + 1)
+            if Juego.LGX then Juego.LGX.evento("frio") end   -- (logros) juntaste F R I O
             G.letras[1], G.letras[2], G.letras[3], G.letras[4] = false, false, false, false
             textoFlotante("F R I O: VIDA EXTRA!", P.x + 4, P.y - 12, C.verde)
             sonar(SFX.vida)
@@ -2475,6 +2482,7 @@ function Juego.bomba()
     if P.muerto then return end
     if save.bombas <= 0 then avisar("NO TIENES BOMBAS. COMPRALAS EN EL TALLER", C.gris, 1.6); sonar(SFX.no); return end
     save.bombas = save.bombas - 1
+    if Juego.LGX then Juego.LGX.evento("bomba") end   -- (logros) usaste una bomba de nieve
     sonar(SFX.bomba)
     G.flash = 0.35; G.temblor = 0.3
     for i = 1, #ENE do
@@ -2675,6 +2683,7 @@ function Taller.comprar()
     end
     save.monedas = save.monedas - precio
     save[t.id] = nv + 1
+    if Juego.LGX then Juego.LGX.evento("compra", t) end   -- (logros) compraste en el TALLER
     sonar(SFX.compra)
     -- (antes) avisar(t.nombre .. ((t.consumible) and " +1" or (" NIVEL " .. (nv + 1))), C.verde, 1.4)
     if t.arma then
@@ -2740,6 +2749,7 @@ function Menu.accionTitulo(a)
             save.sonido = not save.sonido; love.audio.setVolume(save.sonido and 1 or 0); guardar()
         elseif op == "MUSICA" then
             save.musica = not save.musica; MUS.refrescar(); guardar()
+        elseif op == "LOGROS" then Juego.LG.pantalla()   -- (logros) la pantalla de LOGROS
         elseif op == "SALIR" then
             guardar(); love.event.quit()
         end
@@ -2792,6 +2802,7 @@ local function accion(a)
             if op == "SEGUIR" then G.estado = "juego"
             elseif op == "SONIDO" then save.sonido = not save.sonido; love.audio.setVolume(save.sonido and 1 or 0); guardar()
             elseif op == "SKIN" then Juego.V3.siguienteSkin()   -- (3.0) cambiar la skin
+            elseif op == "LOGROS" then Juego.LG.pantalla()      -- (logros) la pantalla de LOGROS
             else
                 save.recordPts = max(save.recordPts, G.puntos)
                 guardar(); Menu.titulo()
@@ -4291,6 +4302,7 @@ function Ene.nevar(e, cant)
 end
 V3.recogerBase = Juego.recoger
 function Juego.recoger(p)
+    if p.tipo == "pocion" and Juego.LGX then Juego.LGX.evento("pocion") end   -- (logros) cualquier pocion
     if p.tipo == "pocion" and p.extra == V3.POCION then
         p.activo = false
         V3.superT = 8
@@ -4440,13 +4452,16 @@ function V3.dibujarTrofeos(y)
     local nl = V3.contarLogros()
     if y >= 160 then nl = 9 end   -- en el TITULO va corto (abajo estan los munecos); los LOGROS se ven en la PAUSA
     -- local clave = n * 100000 + nd   (antes)
-    local clave = (n * 100000 + nd) * 10 + nl
+    -- local clave = (n * 100000 + nd) * 10 + nl   (antes)
+    local pm = (nl ~= 9 and Juego.LG) and Juego.LG.puntos() or 0   -- (logros) los PUNTOS MAXIMOT
+    local clave = ((n * 100000 + nd) * 10 + nl) * 100000 + pm   -- (logros)
     local s = V3.TXT_TROFEO[clave]
     -- if not s then s = "DOOMSDAY SOBREVIVIDOS: " .. n; V3.TXT_TROFEO[n] = s end   (antes)
     -- if not s then s = "DOOMSDAY: " .. n .. "  DOOMSITA: " .. nd; ... end   (antes)
     if not s then
         if nl == 9 then s = "DOOMSDAY: " .. n .. "  DOOMSITA: " .. nd
-        else s = "DOOMSDAY " .. n .. "  DOOMSITA " .. nd .. "  LOGROS " .. nl .. "/" .. #V3.LOGROS end   -- (3.0)
+        -- else s = "DOOMSDAY " .. n .. "  DOOMSITA " .. nd .. "  LOGROS " .. nl .. "/" .. #V3.LOGROS end   -- (3.0)   (antes)
+        else s = "DOOMSDAY " .. n .. "  DOOMSITA " .. nd .. "  LOGROS " .. pm .. " PM" end   -- (logros)
         V3.TXT_TROFEO[clave] = s
     end
     textoCentroSombra(s, y, 1, C.rojo)
@@ -4609,7 +4624,8 @@ function V3.revisarLogros(callado)
     for i, l in ipairs(V3.LOGROS) do
         if not V3.logrosVistos[i] and l.hecho() then
             V3.logrosVistos[i] = true
-            if not callado then avisar("LOGRO: " .. l.nombre .. "!", C.amarillo, 3); sonar(SFX.vida) end
+            -- if not callado then avisar("LOGRO: " .. l.nombre .. "!", C.amarillo, 3); sonar(SFX.vida) end   (antes)
+            -- (logros) ya no sale este aviso: ahora sale el cartel LOGRO DESBLOQUEADO (sin aviso doble)
         end
     end
 end
@@ -4748,8 +4764,692 @@ function love.load(...)
     end, 0.11)
     V3.revisarSkins(true)
     V3.revisarLogros(true)   -- (3.0)
-    avisar("NUEVO V3.0: DOOMSDAY Y EL REY DEL FIN!", C.rojo, 4)
+    -- avisar("NUEVO V3.0: DOOMSDAY Y EL REY DEL FIN!", C.rojo, 4)   (antes)
+    avisar("NUEVO: LOGROS Y TEXTURAS NUEVAS!", C.amarillo, 4)   -- (logros) (texturas) las novedades
 end
+
+-- =====================================================================
+-- (menu) MENU CHIDO COMO EL DE EXCAVABOT (Maximo: "mejora el menu de los juegos, como el de Excavabot")
+--   * TITULO: la luna brilla, pasa una nube, NEVABOT dispara nieve al DIABLITO (chispas de hielo
+--     al pegarle), el subtitulo va en una franja oscura y CADA OPCION va en su panel: la escogida
+--     brilla y tiene flechas > < que se mueven. Barra de record y monedas, version con sombra.
+--   * PAUSA: cada opcion en su panel con flechas.
+--   Todo se arma UNA vez (textos y tablas); en cada cuadro solo se dibuja.
+-- =====================================================================
+MENU3 = MENU3 or {}
+MENU3.DIF_TXT = {}
+for d = 1, #DIFS do MENU3.DIF_TXT[d] = "DIFICULTAD: " .. DIFS[d].nombre end
+MENU3.CHISPAS = {}   -- direcciones fijas de las chispas de hielo (con tope de 10)
+for k = 1, 10 do local a = (k / 10) * pi * 2; MENU3.CHISPAS[k] = {cos(a), sin(a) * 0.8 - 0.3} end
+-- (menu) un panel de opcion: la escogida brilla, cambia de color y tiene flechas
+function MENU3.opcion(x, y, w, h, s, sel, col)
+    if sel then
+        color(C.amarillo, 0.22 + 0.13 * sin(tiempo * 5)); lg.rectangle("fill", x - 1, y - 1, w + 2, h + 2)
+        panel(x, y, w, h, C.amarillo, 0.96)
+        lg.setColor(1, 0.9, 0.25, 0.16); lg.rectangle("fill", x + 1, y + 1, w - 2, h - 2)
+        local b = floor(tiempo * 4) % 2
+        texto(">", x + 3 + b, y + floor((h - 5) / 2), 1, C.amarillo)
+        texto("<", x + w - 6 - b, y + floor((h - 5) / 2), 1, C.amarillo)
+    else
+        panel(x, y, w, h, C.oscuro, 0.9)
+    end
+    textoCentro(s, y + floor((h - 5) / 2), 1, col)
+end
+function MENU3.titulo()
+    Dibujo.fondoMenu()
+    local t = tiempo
+    -- la luna brilla y pasa una nube
+    lg.setColor(0.82, 0.93, 1, 0.08 + 0.04 * sin(t * 2)); lg.circle("fill", 155, 44, 15 + sin(t * 2))
+    local nx = (t * 5) % 260 - 40
+    lg.setColor(0.82, 0.93, 1, 0.55); lg.rectangle("fill", nx, 52, 26, 5); lg.rectangle("fill", nx + 6, 49, 13, 4)
+    -- NEVABOT dispara nieve al DIABLITO; al pegarle salen chispas de hielo
+    lote:clear()
+    local b = floor(sin(t * 3) * 2)
+    sprEsc("nb1", 6, 110 + b, 3)
+    local f = (t / 1.6) % 1
+    local tx = 42 + f * 124
+    sprEsc("tiro", tx, 122 - floor(sin(f * pi) * 14), 2)
+    local golpe = f < 0.25
+    sprEsc("diablo1", 168, 92 + floor(sin(t * 4 + 1) * 2), 2, true, golpe and (0.55 + 0.45 * (f / 0.25)) or 1)
+    sprEsc("bola_diablo", 160, 126, 2)
+    if golpe then
+        local e = f / 0.25
+        local CH = MENU3.CHISPAS
+        for k = 1, #CH do
+            caja(floor(178 + CH[k][1] * e * 18), floor(104 + CH[k][2] * e * 18), 1, 1, 0.82, 0.95, 1, 1 - e)
+        end
+    end
+    lg.setColor(1, 1, 1, 1); lg.draw(lote)
+    -- logo que se mueve (ya tenia sombra) y subtitulo en su franja
+    tituloGrande("NEVABOT", 8, 4)
+    lg.setColor(0, 0, 0, 0.5); lg.rectangle("fill", 58, 31, 84, 9)
+    textoCentro("MAXIMOTO GAMES", 33, 1, C.hielo)
+    -- cada opcion en su panel
+    for i, op in ipairs(OPCIONES) do
+        local s = op
+        local col = C.blanco
+        if op == "SIN FIN" and not save.sinFin then s = "SIN FIN (CERRADO)"; col = C.gris end
+        -- if op == "DIFICULTAD" then s = "< " .. DIFS[save.dif].nombre .. " >" end   (antes)
+        if op == "DIFICULTAD" then s = MENU3.DIF_TXT[save.dif] or s end   -- (menu) las flechas ya van a los lados
+        if op == "SONIDO" then s = save.sonido and "SONIDO: SI" or "SONIDO: NO" end
+        if op == "MUSICA" then s = save.musica and "MUSICA: SI" or "MUSICA: NO" end
+        if op == "LOGROS" then s = Juego.LG.textoMenu() end   -- (logros) "LOGROS  120 PM"
+        local sel = i == G.sel
+        if sel and col ~= C.gris then col = C.amarillo end
+        -- MENU3.opcion(48, 43 + (i - 1) * 13, 104, 11, s, sel, col)   (antes)
+        MENU3.opcion(48, 41 + (i - 1) * 12, 104, 10, s, sel, col)   -- (logros) 9 opciones: un poco mas juntas
+    end
+    -- barra de record y monedas (el texto solo se arma cuando cambia)
+    if HUD.tRec ~= save.recordPts or HUD.tMon ~= save.monedas then
+        HUD.tRec, HUD.tMon = save.recordPts, save.monedas
+        HUD.tRecS = "RECORD " .. save.recordPts .. "   MONEDAS " .. save.monedas
+    end
+    lg.setColor(0, 0, 0, 0.62); lg.rectangle("fill", 0, 149, W, 11)
+    textoCentro(HUD.tRecS, 152, 1, C.amarillo)
+    local ayuda = (OPCIONES[G.sel] == "DIFICULTAD") and BOT.dif or BOT.elegir
+    botones(ayuda, 188)
+    texto("V3.0", W - 17, 3, 1, C.negro, 0.7); texto("V3.0", W - 18, 2, 1, C.rojo)
+    Juego.V3.dibujarTrofeos(163)   -- DOOMSDAY sobrevividos
+end
+-- (menu) PAUSA: cada opcion en su panel con flechas
+function MENU3.pausa()
+    Dibujo.juego()
+    lg.setColor(0, 0, 0, 0.55); lg.rectangle("fill", 0, 0, W, H)
+    panel(46, 58, 108, 88, C.cian)
+    textoCentroSombra("PAUSA", 64, 2, C.cian)
+    for i, op in ipairs(PAUSA_OPS) do
+        local s = op
+        if op == "SONIDO" then s = save.sonido and "SONIDO: SI" or "SONIDO: NO" end
+        if op == "SKIN" then s = Juego.V3.textoSkin() end
+        if op == "LOGROS" then s = Juego.LG.textoMenu() end   -- (logros)
+        local sel = i == G.pausaSel
+        -- MENU3.opcion(52, 82 + (i - 1) * 12, 96, 11, s, sel, sel and C.amarillo or C.blanco)   (antes)
+        MENU3.opcion(52, 78 + (i - 1) * 11, 96, 10, s, sel, sel and C.amarillo or C.blanco)   -- (logros) 5 opciones
+    end
+    textoCentro("L Y R: CAMBIA ARMA", 134, 1, C.gris)
+    Juego.V3.dibujarTrofeos(152)
+    botones(BOT.pausa, 188)
+end
+-- Dibujo.titulo, Dibujo.pausa = (las de arriba)   (antes)
+MENU3.tituloBase, MENU3.pausaBase = Dibujo.titulo, Dibujo.pausa
+Dibujo.titulo = MENU3.titulo   -- (menu)
+Dibujo.pausa = MENU3.pausa     -- (menu)
+
+-- ===== (musica doom) INICIO =====
+-- =====================================================================
+-- (musica doom) (idea de Maximo) MUSICA NUEVA DEL DOOMSDAY
+--   Cuando llega el Doomsday la musica de siempre se apaga despacito y entra
+--   una cancion epica (rapida, con tambores). Cuando sale el REY DEL FIN suena
+--   otra mas fuerte, la del jefe. Al terminar regresa la musica de siempre.
+--   Las dos canciones son originales y se arman aqui mismo con ondas:
+--   se van armando poquito a poco en cada cuadro para no trabar el juego.
+--   Si el Doomsday llega antes de que esten listas, sigue la musica de siempre
+--   y se arman mas rapido (pero sin congelar la consola) hasta que esten.
+--   Todo vive en la tabla global DMus (no agrega locales de arriba).
+-- =====================================================================
+DMus = {listas = false, pistas = {}, SR = 22050, VOL = 0.8, POR_CUADRO = 2000, RAPIDO = 12000,
+    factor = 1, m = nil, base = nil, puesto = nil, sem = 20261218,
+    medida = {ms = 0, cuadros = 0, max = 0, listoEn = nil, t0 = nil}}
+-- ---- lo de este juego (Nevabot) ----
+DMus.TONO, DMus.PULSO = 4, 0.35
+DMus.BPM_DOOM, DMus.BPM_JEFE = 148, 174
+DMus.ORDEN_DOOM, DMus.ORDEN_JEFE = {2, 1, 4, 3}, {2, 1, 3, 4}
+DMus.CAMBIOS_DOOM, DMus.CAMBIOS_JEFE = {}, {}
+-- el Doomsday vive en Juego.V3.dd; el REY DEL FIN baja en la fase "rey"
+-- y "fin" (la escena de cine del final) solo llega despues de ganarle al rey
+function DMus.quiere()
+    local d = Juego and Juego.V3 and Juego.V3.dd
+    if not d then return nil end
+    if d.fase == "rey" or d.fase == "fin" then return DMus.jefe end
+    return DMus.doom
+end
+-- la musica de siempre es MUS.actual (el juego le pone 0.55 al tocarla)
+function DMus.normal() return MUS.actual end
+-- AJUSTES: MUSICA SI / NO (el SONIDO apaga todo el audio solo)
+function DMus.ajuste() return (save and save.musica) and 1 or 0 end
+function DMus.pausado()
+    if G.estado == "pausa" then return "pausa" end
+    if G.estado ~= "juego" then return "menu" end
+end
+-- notas MIDI; 0 = silencio, -1 = la nota de antes sigue sonando
+DMus.MEL_DOOM = {
+    74, 0, 74, 72, 70, 0, 69, 0,     70, 70, 69, 67, 69, -1, -1, 0,
+    74, 0, 74, 77, 76, 0, 74, 73,    74, -1, -1, -1, 0, 0, 69, 0,
+    77, 0, 77, 76, 74, 0, 72, 0,     70, 0, 72, 74, 73, -1, 69, 0,
+    74, 76, 77, 79, 81, -1, 79, 77,  76, -1, 73, -1, 74, -1, 0, 0,
+}
+DMus.BAJO_DOOM = {38, 34, 38, 33, 41, 31, 38, 33}
+DMus.MEL_JEFE = {
+    62, 0, 62, 65, 64, 0, 62, 0,     69, 0, 68, 0, 67, 0, 66, 65,
+    62, 0, 62, 65, 64, 0, 62, 0,     70, -1, 69, -1, 68, -1, 67, -1,
+    74, 0, 74, 77, 76, 0, 74, 0,     81, 0, 80, 0, 79, 0, 78, 77,
+    74, 77, 81, 77, 74, 77, 81, 77,  82, -1, 81, -1, 80, -1, 74, 0,
+}
+DMus.BAJO_JEFE = {38, 38, 38, 34, 38, 38, 38, 34}
+
+-- ruido propio (no usa math.random para no cambiar los numeros del juego)
+function DMus.ruido()
+    DMus.sem = (DMus.sem * 16807) % 2147483647
+    return DMus.sem / 1073741823.5 - 1
+end
+-- lee una variable local del juego escondida dentro de una funcion (por ejemplo musicaActual)
+function DMus.leerLocal(fn, nombre)
+    if type(fn) ~= "function" then return nil end
+    local i = 1
+    while true do
+        local n, v = debug.getupvalue(fn, i)
+        if not n then return nil end
+        if n == nombre then return v end
+        i = i + 1
+    end
+end
+function DMus.hz(m) return 440 * 2 ^ ((m - 69) / 12) end
+-- cada juego cambia un poquito la cancion: otro tono, otro orden de frases y otros cambios de notas
+function DMus.variar(mel, orden, tono, cambios)
+    local r = {}
+    for f = 1, 4 do
+        local de = (orden[f] - 1) * 16
+        for k = 1, 16 do r[#r + 1] = mel[de + k] end
+    end
+    for k, v in pairs(cambios or {}) do r[k] = v end
+    for k = 1, #r do if r[k] > 0 then r[k] = r[k] + tono end end
+    return r
+end
+function DMus.nueva(nombre, bpm, mel, bajos, fuerte, tono)
+    local paso = 60 / bpm / 2
+    local n = math.floor(#mel * paso * DMus.SR)
+    -- se calcula una vez cual nota suena en cada paso, desde cuando y su frecuencia
+    local fm, ini, fb = {}, {}, {}
+    local ult, desde = 0, 0
+    for k = 1, #mel do
+        local m = mel[k]
+        if m ~= -1 then ult = m; desde = k - 1 end
+        fm[k] = (ult > 0) and DMus.hz(ult) or 0; ini[k] = desde
+        local r = bajos[math.floor((k - 1) / 8) % #bajos + 1] + tono
+        if (k - 1) % 4 == 2 then r = r + 12 end
+        fb[k] = DMus.hz(r)
+    end
+    local p = {nombre = nombre, paso = paso, n = n, i = 0, sd = love.sound.newSoundData(n, DMus.SR, 16, 1),
+        fm = fm, ini = ini, fb = fb, fuerte = fuerte, largo = #mel, vol = 0}
+    DMus.pistas[#DMus.pistas + 1] = p
+    return p
+end
+function DMus.muestra(p, t)
+    local paso = p.paso
+    local k = math.floor(t / paso)
+    if k >= p.largo then k = p.largo - 1 end
+    local tt = t - k * paso
+    local v = 0
+    -- la melodia: onda de pulso + una voz mas grave para que suene gorda
+    local f = p.fm[k + 1]
+    if f > 0 then
+        local dt = t - p.ini[k + 1] * paso
+        local env = math.max(0.35, 1 - dt / (paso * 3))
+        if dt < 0.01 then env = env * dt / 0.01 end
+        local ph = (t * f) % 1
+        v = v + ((ph < DMus.PULSO) and 1 or -1) * 0.055 * env
+        local ph2 = (t * f * 0.5) % 1
+        v = v + (math.abs(ph2 * 4 - 2) - 1) * 0.035 * env
+    end
+    -- el bajo: diente de sierra que salta de octava
+    local tb = p.fuerte and (tt % (paso / 2)) or tt
+    v = v + (((t * p.fb[k + 1]) % 1) * 2 - 1) * 0.05 * math.max(0, 1 - tb / paso * 0.9)
+    -- tambores: bombo en cada tiempo, tarola en el 2 y el 4, platillito siempre
+    if k % 2 == 0 and tt < 0.13 then
+        v = v + math.sin(2 * math.pi * (150 * tt - 380 * tt * tt)) * (1 - tt / 0.13) * 0.13
+    end
+    if p.fuerte and k % 8 == 7 and tt < 0.1 then
+        v = v + math.sin(2 * math.pi * (140 * tt - 350 * tt * tt)) * (1 - tt / 0.1) * 0.1
+    end
+    if k % 4 == 2 and tt < 0.11 then v = v + DMus.ruido() * (1 - tt / 0.11) * 0.065 end
+    if tt < 0.025 then v = v + DMus.ruido() * (1 - tt / 0.025) * 0.022 end
+    -- al empezar la cancion: un golpe de aviso
+    if k == 0 and tt < 0.3 then v = v + DMus.ruido() * (1 - tt / 0.3) * 0.04 end
+    return math.max(-1, math.min(1, v))
+end
+-- arma un pedacito de las canciones (primero la que se necesita ya)
+function DMus.armar(cuantos, primero)
+    local p = (primero and not primero.src) and primero or nil
+    if not p then
+        for _, q in ipairs(DMus.pistas) do if not q.src then p = q; break end end
+    end
+    if not p then DMus.listas = true; return end
+    local md = DMus.medida
+    local t0 = love.timer.getTime()
+    if not md.t0 then md.t0 = t0 end
+    local hasta = math.min(p.n - 1, p.i + cuantos - 1)
+    local sd, sr = p.sd, DMus.SR
+    for i = p.i, hasta do sd:setSample(i, DMus.muestra(p, i / sr)) end
+    p.i = hasta + 1
+    if p.i >= p.n then
+        p.src = love.audio.newSource(p.sd, "static")
+        p.src:setLooping(true); p.src:setVolume(0); p.vol = 0
+    end
+    local ms = (love.timer.getTime() - t0) * 1000
+    md.ms = md.ms + ms; md.cuadros = md.cuadros + 1
+    if ms > md.max then md.max = ms end
+    local pt = md[cuantos] or {ms = 0, n = 0, max = 0}
+    md[cuantos] = pt
+    pt.ms, pt.n = pt.ms + ms, pt.n + 1
+    if ms > pt.max then pt.max = ms end
+    if p.src then
+        local todas = true
+        for _, q in ipairs(DMus.pistas) do if not q.src then todas = false end end
+        if todas then md.listoEn = love.timer.getTime() - md.t0 end
+    end
+end
+DMus.doom = DMus.nueva("doom", DMus.BPM_DOOM, DMus.variar(DMus.MEL_DOOM, DMus.ORDEN_DOOM, DMus.TONO, DMus.CAMBIOS_DOOM), DMus.BAJO_DOOM, false, DMus.TONO)
+DMus.jefe = DMus.nueva("jefe", DMus.BPM_JEFE, DMus.variar(DMus.MEL_JEFE, DMus.ORDEN_JEFE, DMus.TONO, DMus.CAMBIOS_JEFE), DMus.BAJO_JEFE, true, DMus.TONO)
+
+function DMus.update(dt)
+    local fuera = DMus.pausado()       -- nil, "pausa" o "menu"
+    local q = (fuera ~= "menu") and DMus.quiere() or nil
+    if not DMus.listas then
+        -- (antes) DMus.armar(DMus.quiere() and 10000000 or DMus.POR_CUADRO)  -- congelaba la consola
+        DMus.armar(q and DMus.RAPIDO or DMus.POR_CUADRO, q)
+    end
+    if q and not q.src then q = nil end   -- todavia no esta lista: sigue sonando la de siempre
+    DMus.q = q
+    -- la musica de siempre baja cuando hay Doomsday y sube al terminar
+    local m = DMus.normal()
+    if m ~= DMus.m then
+        if DMus.m and DMus.base then DMus.m:setVolume(DMus.base) end   -- la de antes recupera su volumen
+        DMus.m = m
+        DMus.base = m and m:getVolume() or nil
+        DMus.puesto = DMus.base
+    end
+    local obj = (q and fuera == nil) and 0 or 1
+    if DMus.factor ~= obj then
+        local d = dt * ((obj == 0) and 1.5 or 0.5)
+        DMus.factor = (DMus.factor < obj) and math.min(obj, DMus.factor + d) or math.max(obj, DMus.factor - d)
+    end
+    if m then
+        local v = m:getVolume()
+        if math.abs(v - DMus.puesto) > 0.001 then DMus.base = v end   -- el juego le cambio el volumen
+        local nv = DMus.base * DMus.factor
+        if math.abs(nv - v) > 0.0005 then m:setVolume(nv) end
+        DMus.puesto = nv
+    end
+    local aj = DMus.ajuste()
+    for _, p in ipairs(DMus.pistas) do
+        if p.src then
+            if fuera == "menu" then
+                -- se salio al menu: la del Doomsday se calla de una vez
+                p.vol = 0; p.src:setVolume(0)
+                if p.src:isPlaying() then p.src:stop() end
+            elseif fuera == "pausa" then
+                -- en pausa se queda quieta y sigue donde iba al volver
+                if p.src:isPlaying() then p.src:pause() end
+            else
+                local o = (p == q) and DMus.VOL * aj or 0
+                if p.vol ~= o then
+                    local d = dt * ((p == q) and 1.2 or 0.8)
+                    p.vol = (p.vol < o) and math.min(o, p.vol + d) or math.max(o, p.vol - d)
+                    p.src:setVolume(p.vol)
+                end
+                if p.vol > 0 and not p.src:isPlaying() then p.src:play() end
+                if p.vol <= 0 and p.src:isPlaying() then p.src:stop() end
+            end
+        end
+    end
+end
+DMus._update = love.update
+function love.update(dt)
+    DMus._update(dt)
+    DMus.update(math.min(dt, 0.1))
+end
+-- (musica doom) fin
+
+-- =====================================================================
+-- (texturas) (idea de Maximo) TEXTURAS NUEVAS
+--   Todo se pinta UNA vez: en el atlas al cargar (ARTE.TEX.final), en los fondos al cargar
+--   (ARTE.fondo envuelto) y en el escenario del piso al armarlo (ARTE.TEX.decorar). En cada
+--   cuadro no se dibuja nada nuevo. Todo vive en ARTE.TEX (no gasta locales de arriba).
+-- =====================================================================
+ARTE.TEX = {
+    -- NEVABOT y los enemigos: luz arriba a la izquierda y sombra abajo a la derecha
+    PERSONAJES = {"nb1", "nb2", "nbS", "nbP", "nbAy", "nbG", "diablo1", "diablo2", "pingu1", "pingu2",
+        "slime1", "slime2", "murcielago1", "murcielago2", "caballero1", "caballero2", "chispa1", "chispa2",
+        "topo1", "topo2", "pincho1", "pincho2", "soplon1", "soplon2", "arana1", "arana2", "yeti1", "yeti2"},
+    -- que calcomanias lleva cada zona: nieve encima, carambanos (o gotas) abajo y su color
+    NIEVE = {[1] = true, [2] = true, [6] = true},
+    GOTA = {[1] = {0.85, 0.95, 1}, [2] = {0.82, 0.93, 1}, [3] = {1, 0.5, 0.1}, [6] = {0.55, 0.95, 1}},
+    TINTE_NIEVE = {[1] = {1, 1, 1}, [2] = {0.95, 0.97, 1}, [6] = {0.85, 0.95, 1}},
+}
+-- un hash fijo por lugar (no hace diagonales repetidas y no cambia entre cuadros)
+function ARTE.TEX.hash(c, r) return (c * 92821 + r * 68917 + (c * r) % 13 * 7919) % 997 end
+-- multiplica el color de un pixel (sin pasarse de 1)
+function ARTE.TEX.mul(id, x, y, f)
+    local r, g, b, a = id:getPixel(x, y)
+    if a <= 0 then return end
+    id:setPixel(x, y, math.min(1, r * f), math.min(1, g * f), math.min(1, b * f), a)
+end
+-- plataformas y paredes: motitas claras y oscuras, la orilla de abajo con sombra y una grieta en la pared
+function ARTE.TEX.cuadro(id, x0, y0, z, muro)
+    local T = ARTE.TEX
+    for y = 0, 7 do
+        for x = 0, 7 do
+            local h = T.hash(x + z * 8 + (muro and 64 or 0), y + z * 3)
+            local f = 1
+            if muro then
+                if x == 0 then f = 1.12 elseif x == 7 then f = 0.8 end
+            else
+                if y == 7 then f = 0.7 elseif y == 6 then f = 0.88 elseif y == 1 and z ~= 1 then f = 1.1 end
+            end
+            if f == 1 then
+                if h % 11 == 0 then f = 1.15 elseif h % 11 == 1 then f = 0.82 end
+            end
+            if f ~= 1 then T.mul(id, x0 + x, y0 + y, f) end
+        end
+    end
+    if muro then   -- grieta: raya oscura con su orilla clara abajo
+        T.mul(id, x0 + 3, y0 + 2, 0.55); T.mul(id, x0 + 4, y0 + 3, 0.55); T.mul(id, x0 + 4, y0 + 4, 0.55)
+        T.mul(id, x0 + 3, y0 + 3, 1.18); T.mul(id, x0 + 5, y0 + 4, 1.18)
+    end
+end
+-- personajes: el contorno es lo transparente o lo negro que toca lo transparente
+function ARTE.TEX.volumen(id, x0, y0, w, h)
+    local T = ARTE.TEX
+    local k = PAL.k
+    local A, N = {}, {}
+    for y = 0, h - 1 do
+        for x = 0, w - 1 do
+            local r, g, b, a = id:getPixel(x0 + x, y0 + y)
+            local i = y * w + x
+            A[i] = a > 0
+            N[i] = a > 0 and math.abs(r - k[1]) < 0.02 and math.abs(g - k[2]) < 0.02 and math.abs(b - k[3]) < 0.02
+        end
+    end
+    local function vacio(x, y)
+        if x < 0 or y < 0 or x >= w or y >= h then return true end
+        return not A[y * w + x]
+    end
+    local function borde(x, y)
+        if vacio(x, y) then return true end
+        if not N[y * w + x] then return false end
+        return vacio(x - 1, y) or vacio(x + 1, y) or vacio(x, y - 1) or vacio(x, y + 1)
+    end
+    for y = 0, h - 1 do
+        for x = 0, w - 1 do
+            local i = y * w + x
+            if A[i] and not N[i] then
+                if borde(x, y - 1) or borde(x - 1, y) then T.mul(id, x0 + x, y0 + y, 1.16)
+                elseif borde(x, y + 1) or borde(x + 1, y) then T.mul(id, x0 + x, y0 + y, 0.8) end
+            end
+        end
+    end
+end
+-- (texturas) el gancho del atlas (lo llama ARTE.construir antes de hacer la imagen)
+function ARTE.TEX.final(id)
+    local T = ARTE.TEX
+    for z = 1, NZONAS do
+        local qp, qm = Q["plat" .. z], Q["muro" .. z]
+        if qp then local x, y = qp.quad:getViewport(); T.cuadro(id, x, y, z, false) end
+        if qm then local x, y = qm.quad:getViewport(); T.cuadro(id, x, y, z, true) end
+    end
+    for _, nom in ipairs(T.PERSONAJES) do
+        local q = Q[nom]
+        if q then local x, y, w, h = q.quad:getViewport(); T.volumen(id, x, y, w, h) end
+    end
+    T.hacerCalcomanias()
+end
+-- calcomanias de 8x8 en blanco y negro con transparencia (sirven para todas las zonas con su tinte)
+function ARTE.TEX.hacerCalcomanias()
+    local T = ARTE.TEX
+    local d = love.image.newImageData(40, 8)
+    local function p(n, x, y, v, a) d:setPixel(n * 8 + x, y, v, v, v, a) end
+    -- 0: grieta
+    p(0, 2, 2, 0, 0.5); p(0, 3, 3, 0, 0.5); p(0, 3, 4, 0, 0.45); p(0, 4, 5, 0, 0.4)
+    p(0, 2, 3, 1, 0.25); p(0, 4, 4, 1, 0.25); p(0, 4, 6, 1, 0.2)
+    -- 1: piedritas con luz arriba y sombra abajo
+    p(1, 2, 3, 1, 0.35); p(1, 2, 4, 0, 0.45); p(1, 3, 4, 0, 0.35)
+    p(1, 5, 2, 1, 0.3); p(1, 5, 3, 0, 0.4)
+    -- 2: montoncito de nieve (se pone 3 pixeles arriba del cuadro)
+    for x = 1, 6 do p(2, x, 2, 1, 1) end
+    for x = 2, 5 do p(2, x, 1, 1, 1) end
+    p(2, 3, 0, 1, 1); p(2, 4, 0, 1, 0.8)
+    p(2, 2, 1, 1, 1); p(2, 5, 2, 0.75, 1); p(2, 6, 2, 0.75, 1)
+    -- 3: carambano (o gota de lava) que cuelga abajo del cuadro
+    p(3, 2, 0, 1, 0.95); p(3, 3, 0, 1, 0.95); p(3, 2, 1, 1, 0.9); p(3, 2, 2, 1, 0.75); p(3, 2, 3, 1, 0.5)
+    p(3, 3, 1, 0.7, 0.8); p(3, 5, 0, 1, 0.9); p(3, 5, 1, 1, 0.6)
+    -- 4: brillo chiquito (cristal o hielo)
+    p(4, 3, 2, 1, 0.9); p(4, 2, 2, 1, 0.35); p(4, 4, 2, 1, 0.35); p(4, 3, 1, 1, 0.35); p(4, 3, 3, 1, 0.35)
+    T.img = lg.newImage(d)
+    T.img:setFilter("nearest", "nearest")
+    T.q = {}
+    for n = 0, 4 do T.q[n] = lg.newQuad(n * 8, 0, 8, 8, 40, 8) end
+    T.lote = lg.newSpriteBatch(T.img, 400, "static")
+end
+-- (texturas) el gancho del escenario (lo llama Nivel.construirCanvas, una vez por piso)
+function ARTE.TEX.decorar(z)
+    local T = ARTE.TEX
+    if not T.lote then return end
+    local L = T.lote
+    L:clear()
+    local gota, nieve = T.GOTA[z], T.TINTE_NIEVE[z]
+    for r = 1, FILAS do
+        local fila, arriba, abajo = mapa[r], mapa[r - 1], mapa[r + 1]
+        for c = 1, COLS do
+            if fila[c] > 0 then
+                local h = T.hash(c, r)
+                local x, y = (c - 1) * TS, topFila(r)
+                local k = h % 31
+                L:setColor(1, 1, 1, 1)
+                if k < 2 then L:add(T.q[0], x, y)
+                elseif k < 4 then L:add(T.q[1], x, y)
+                elseif k == 4 and (z == 6 or z == 2) then L:add(T.q[4], x, y) end
+                local pared = c == 1 or c == COLS
+                if not pared then
+                    local h2 = (c * c * 31 + r * 17 + c * r * 7) % 11   -- otro hash (cuadrado: no hace filas seguidas)
+                    if nieve and arriba and arriba[c] == 0 and h2 == 0 then
+                        L:setColor(nieve[1], nieve[2], nieve[3], 1); L:add(T.q[2], x, y - 3)
+                    end
+                    if gota and abajo and abajo[c] == 0 and (h2 == 3 or h2 == 7) then
+                        L:setColor(gota[1], gota[2], gota[3], 1); L:add(T.q[3], x, y + 8)
+                    end
+                end
+            end
+        end
+    end
+    lg.setColor(1, 1, 1, 1)
+    lg.draw(L)
+end
+-- (texturas) los fondos de cada zona con mas detalle (se hacen una vez al cargar)
+ARTE.TEX.fondoBase = ARTE.fondo
+function ARTE.fondo(z)
+    local cv = ARTE.TEX.fondoBase(z)
+    lg.setCanvas(cv)
+    local g = love.math.newRandomGenerator(z * 977 + 3)
+    local function px(x, y, r, gg, b, a, w, hh) lg.setColor(r, gg, b, a); lg.rectangle("fill", x, y, w or 1, hh or 1) end
+    if z == 1 then
+        -- aurora tenue, nieve del suelo con montoncitos y brillitos
+        for i = 0, 39 do
+            local y = 26 + math.sin(i * 0.45) * 5
+            px(i * 5, y, 0.4, 1, 0.75, 0.06, 5, 10); px(i * 5, y + 3, 0.5, 1, 0.85, 0.05, 5, 4)
+        end
+        for i = 1, 14 do local x = g:random(0, 196); px(x, 185, 1, 1, 1, 0.55, g:random(4, 9), 2); px(x + 1, 187, 0.55, 0.62, 0.85, 0.35, 5, 1) end
+        for i = 1, 30 do px(g:random(0, 199), g:random(186, 199), 1, 1, 1, 0.8) end
+    elseif z == 2 then
+        -- ladrillos con luz arriba, sombra abajo y algunas grietas
+        for y = 16, H, 8 do
+            for x = 0, W, 16 do
+                local ox = ((y / 8) % 2 == 0) and 0 or 8
+                px(x + ox, y, 1, 0.9, 1, 0.05, 15, 1)
+                px(x + ox, y + 6, 0, 0, 0, 0.12, 15, 1)
+                if g:random(1, 9) == 1 then px(x + ox + g:random(3, 10), y + 2, 0, 0, 0, 0.25, 1, 3) end
+            end
+        end
+    elseif z == 3 then
+        -- brasas que suben y la roca de los volcanes con motitas
+        for i = 1, 140 do px(g:random(0, 199), g:random(70, 185), 0, 0, 0, 0.18) end
+        for i = 1, 40 do px(g:random(0, 199), g:random(16, 180), 1, 0.7, 0.2, 0.25 + g:random() * 0.4) end
+        for x = 0, W, 4 do px(x, 184 + (x / 4) % 2, 1, 0.85, 0.3, 0.35, 2, 1) end
+    elseif z == 4 then
+        -- rayos de sol y franjas de bruma
+        for i = 0, 5 do
+            local a = i * 0.5 + 0.2
+            lg.setColor(1, 1, 0.85, 0.05)
+            lg.polygon("fill", 40, 40, 40 + math.cos(a) * 220, 40 + math.sin(a) * 220, 40 + math.cos(a + 0.12) * 220, 40 + math.sin(a + 0.12) * 220)
+        end
+        for i = 0, 4 do px(0, 120 + i * 14, 1, 1, 1, 0.05, W, 3) end
+    elseif z == 6 then
+        -- destellos en los cristales y polvito brillante
+        for i = 1, 18 do
+            local x, y = g:random(4, 196), g:random(120, 186)
+            px(x, y, 1, 1, 1, 0.7); px(x - 1, y, 1, 1, 1, 0.25); px(x + 1, y, 1, 1, 1, 0.25); px(x, y - 1, 1, 1, 1, 0.25); px(x, y + 1, 1, 1, 1, 0.25)
+        end
+        for i = 1, 40 do px(g:random(0, 199), g:random(20, 180), 0.6, 0.9, 1, 0.3) end
+    else
+        -- espacio: estrellas que brillan en cruz y una nebulosa de puntitos
+        for i = 1, 10 do
+            local x, y = g:random(4, 196), g:random(20, 180)
+            px(x, y, 1, 1, 1, 0.9); px(x - 1, y, 0.8, 0.85, 1, 0.35); px(x + 1, y, 0.8, 0.85, 1, 0.35); px(x, y - 1, 0.8, 0.85, 1, 0.35); px(x, y + 1, 0.8, 0.85, 1, 0.35)
+        end
+        for i = 1, 120 do
+            local a = g:random() * math.pi * 2
+            local d = g:random() * 38
+            px(60 + math.cos(a) * d, 120 + math.sin(a) * d * 0.7, 0.75, 0.45, 1, 0.12)
+        end
+    end
+    lg.setCanvas()
+    lg.setColor(1, 1, 1, 1)
+    return cv
+end
+-- (texturas) fin
+
+-- =====================================================================
+-- (logros) (idea de Maximo) LOGROS: GANA PUNTOS MAXIMOT
+--   El modulo comun es logros.lua (el mismo en todos los juegos). Aqui esta la lista de
+--   Nevabot y donde se ganan. Los 6 LOGROS de la 3.0 siguen igual (abren la SKIN CRISTAL)
+--   y ahora tambien son logros nuevos con su cartel. Todo vive en Juego.LG y Juego.LGX.
+-- =====================================================================
+Juego.LGX = {prevK = 0, prevMon = nil}
+Juego.LGX.LISTA = {
+    -- tumbar enemigos (con la bola, la bomba o el globo)
+    {id = "primer_tumbo",  nombre = "PRIMERA BOLA",       txt = "VENCE A TU PRIMER ENEMIGO",        pts = 10,  cuenta = "tumbar", meta = 1},
+    {id = "tumbar_100",    nombre = "QUITANIEVES",        txt = "VENCE A 100 ENEMIGOS",             pts = 25,  cuenta = "tumbar", meta = 100},
+    {id = "tumbar_1000",   nombre = "TORMENTA BLANCA",    txt = "VENCE A 1000 ENEMIGOS",            pts = 50,  cuenta = "tumbar", meta = 1000},
+    {id = "tumbar_5000",   nombre = "ERA DE HIELO",       txt = "VENCE A 5000 ENEMIGOS",            pts = 100, cuenta = "tumbar", meta = 5000},
+    {id = "combo_3",       nombre = "TRIPLE CHUZA",       txt = "HAZ UN COMBO X3 CON UNA BOLA",     pts = 10},
+    {id = "combo_5",       nombre = "BOLA IMPARABLE",     txt = "HAZ UN COMBO X5 CON UNA BOLA",     pts = 25},
+    {id = "bomba",         nombre = "BOMBA DE NIEVE",     txt = "USA UNA BOMBA DE NIEVE",           pts = 10},
+    {id = "pocion",        nombre = "QUIMICO",            txt = "TOMA TU PRIMERA POCION",           pts = 10},
+    {id = "frio",          nombre = "F R I O",            txt = "JUNTA LAS LETRAS F R I O",         pts = 25},
+    -- monedas y TALLER
+    {id = "monedas_50",    nombre = "ALCANCIA",           txt = "JUNTA 50 MONEDAS",                 pts = 10,  cuenta = "monedas", meta = 50},
+    {id = "monedas_500",   nombre = "BOLSA DE MONEDAS",   txt = "JUNTA 500 MONEDAS EN TOTAL",       pts = 25,  cuenta = "monedas", meta = 500},
+    {id = "primera_mejora", nombre = "MEJORADO",          txt = "COMPRA ALGO EN EL TALLER",         pts = 10},
+    {id = "arma_nueva",    nombre = "NUEVA ARMA",         txt = "COMPRA UN ARMA NUEVA",             pts = 25},
+    {id = "armas_4",       nombre = "ARSENAL HELADO",     txt = "TEN LAS 4 ARMAS NUEVAS",           pts = 50,  meta = 4},
+    {id = "mejora_max",    nombre = "AL MAXIMO",          txt = "SUBE UNA MEJORA HASTA EL TOPE",    pts = 50},
+    -- avance, estrellas y jefes
+    {id = "piso_30",       nombre = "MEDIO CAMINO",       txt = "LLEGA AL PISO 30",                 pts = 25,  meta = 30},
+    {id = "estrellas_3",   nombre = "PERFECTO",           txt = "SACA 3 ESTRELLAS EN UN PISO",      pts = 10},
+    {id = "estrellas_100", nombre = "CIELO ESTRELLADO",   txt = "JUNTA 100 ESTRELLAS",              pts = 50,  meta = 100},
+    {id = "jefe_1",        nombre = "ADIOS TRONCOLOSO",   txt = "VENCE A TRONCOLOSO",               pts = 25},
+    {id = "jefes_3",       nombre = "CAZAJEFES",          txt = "VENCE A 3 JEFES DISTINTOS",        pts = 50,  meta = 3},
+    {id = "platillo",      nombre = "INVASION FRUSTRADA", txt = "VENCE A PLATILLO X",               pts = 50},
+    {id = "cristalon",     nombre = "ROMPECRISTALES",     txt = "VENCE A CRISTALON",                pts = 100},
+    {id = "final",         nombre = "FIN DE LA AVENTURA", txt = "TERMINA EL JUEGO",                 pts = 100},
+    {id = "sinfin",        nombre = "SIN FIN",            txt = "ABRE EL MODO SIN FIN",             pts = 25},
+    {id = "sinfin_20",     nombre = "INFINITO Y MAS",     txt = "LLEGA AL PISO 20 EN SIN FIN",      pts = 50,  meta = 20},
+    {id = "pts_100k",      nombre = "CIEN MIL",           txt = "HAZ 100000 PUNTOS",                pts = 25,  meta = 100000},
+    -- DOOMSDAY (los 6 LOGROS de la 3.0)
+    {id = "doom_1",        nombre = "SOBREVIVIENTE",      txt = "SOBREVIVE A UN DOOMSDAY",          pts = 25},
+    {id = "rey_3",         nombre = "REY DESTRONADO",     txt = "VENCE AL REY DEL FIN 3 VECES",     pts = 100, meta = 3},
+    {id = "ds_25",         nombre = "CAZADOR DE DOOMSITA", txt = "JUNTA 25 DOOMSITA",               pts = 25,  meta = 25},
+    {id = "capa",          nombre = "CAPA REAL",          txt = "COMPRA LA CAPA DOOMSDAY",          pts = 50},
+    {id = "copo",          nombre = "COPO DORADO",        txt = "ATRAPA UN COPO DORADO",            pts = 25},
+    {id = "yeti",          nombre = "YETI DERRETIDO",     txt = "VENCE AL YETI ROBOT",              pts = 50},
+    -- secretos (salen como ??? hasta que los ganas)
+    {id = "congelado",     nombre = "CONGELADO",          txt = "PIERDE TODAS TUS VIDAS",           pts = 10,  secreto = true},
+    {id = "vidas_9",       nombre = "GATO DE NIEVE",      txt = "TEN 9 VIDAS A LA VEZ",             pts = 50,  secreto = true},
+    {id = "skins",         nombre = "DESFILE DE MODA",    txt = "ABRE TODAS LAS SKINS",             pts = 100, secreto = true},
+}
+-- eventos que el juego no cuenta (una sola linea en cada lugar)
+function Juego.LGX.evento(que, t)
+    local LG = Juego.LG
+    if not LG then return end
+    if que == "frio" then LG.ganar("frio")
+    elseif que == "bomba" then LG.ganar("bomba")
+    elseif que == "pocion" then LG.ganar("pocion")
+    elseif que == "compra" then
+        LG.ganar("primera_mejora")
+        if t and t.arma then LG.ganar("arma_nueva") end
+    end
+end
+-- cada medio segundo: los contadores que el juego ya guarda
+function Juego.LGX.revisar()
+    local LG, X = Juego.LG, Juego.LGX
+    if not save then return end
+    -- enemigos tumbados: G.knocks vuelve a 0 en cada piso, se suma lo que subio
+    if G.knocks < X.prevK then X.prevK = 0 end
+    if G.knocks > X.prevK then LG.sumar("tumbar", G.knocks - X.prevK); X.prevK = G.knocks end
+    -- monedas ganadas: lo que sube save.monedas (el TALLER solo las baja)
+    if not X.prevMon then X.prevMon = save.monedas end
+    if save.monedas > X.prevMon then LG.sumar("monedas", save.monedas - X.prevMon) end
+    X.prevMon = save.monedas
+    if G.estado == "juego" or G.estado == "pausa" then
+        if G.comboMax >= 3 then LG.ganar("combo_3") end
+        if G.comboMax >= 5 then LG.ganar("combo_5") end
+        if G.vidas >= 9 then LG.ganar("vidas_9") end
+    end
+    if G.estado == "gameover" then LG.ganar("congelado") end
+    -- TALLER
+    local na, tope = 0, false
+    for _, t in ipairs(TALLER) do
+        local nv = save[t.id] or 0
+        if t.arma and nv >= 1 then na = na + 1 end
+        if not t.consumible and t.precios and #t.precios > 1 and nv >= #t.precios then tope = true end
+    end
+    if na >= 1 then LG.ganar("arma_nueva") end
+    LG.progreso("armas_4", na)
+    if tope then LG.ganar("mejora_max") end
+    -- avance
+    LG.progreso("piso_30", save.maxPiso or 1)
+    local est, tres = 0, false
+    for i = 1, NPISOS do local e = save.est[i] or 0; est = est + e; if e >= 3 then tres = true end end
+    if tres then LG.ganar("estrellas_3") end
+    LG.progreso("estrellas_100", est)
+    local nj = 0
+    for i = 1, NZONAS do if save.jefes[i] then nj = nj + 1 end end
+    if save.jefes[1] then LG.ganar("jefe_1") end
+    LG.progreso("jefes_3", nj)
+    if save.jefes[5] then LG.ganar("platillo") end
+    if save.jefes[6] then LG.ganar("cristalon") end
+    if (save.finales or 0) >= 1 then LG.ganar("final") end
+    if save.sinFin then LG.ganar("sinfin") end
+    LG.progreso("sinfin_20", save.recordSF or 0)
+    local pts = save.recordPts or 0
+    if (G.estado == "juego" or G.estado == "pausa") and G.puntos > pts then pts = G.puntos end
+    LG.progreso("pts_100k", pts)
+    -- los 6 LOGROS de la 3.0 (Juego.V3.LOGROS) tambien dan su logro nuevo
+    if (save.doomsday or 0) >= 1 then LG.ganar("doom_1") end
+    LG.progreso("rey_3", save.doomsday or 0)
+    LG.progreso("ds_25", save.dsTotal or 0)
+    if (save.capa or 0) >= 1 then LG.ganar("capa") end
+    if (save.copos or 0) >= 1 then LG.ganar("copo") end
+    if (save.yetis or 0) >= 1 then LG.ganar("yeti") end
+    -- secreto: todas las skins abiertas
+    local todas = true
+    for _, sk in ipairs(Juego.V3.SKINS) do if not sk.abierta() then todas = false; break end end
+    if todas then LG.ganar("skins") end
+end
+Juego.LG = require("logros")
+Juego.LG.iniciar({
+    juego = "nevabot", ancho = W, alto = H,
+    lista = Juego.LGX.LISTA,
+    fondo = function() Dibujo.fondoMenu() end,   -- el mismo fondo del titulo (la luna y la nieve que cae)
+    actualizarFondo = function(dt) tiempo = tiempo + dt; Juego.actualizarAmbiente(dt) end,
+    revisar = Juego.LGX.revisar,
+    sonarMenu = function() sonar(SFX.menu) end,
+    colores = {amarillo = C.amarillo, panel = C.panel, oscuro = C.oscuro, fondo = {0.03, 0.04, 0.1}},
+})
+Juego.LG.enganchar()
+-- la opcion LOGROS en el TITULO (antes de SALIR) y en la PAUSA (antes de SALIR AL MENU)
+table.insert(OPCIONES, #OPCIONES, "LOGROS")
+table.insert(PAUSA_OPS, #PAUSA_OPS, "LOGROS")
+-- (logros) fin
 
 -- MaximotOS: MENU RAPIDO (SELECT en la consola, F1 en la PC): seguir, guardar, cargar, brillo, volumen, salir, apagar
 require("menurapido").poner({nombre = "NEVABOT", guardar = function() guardar() end})

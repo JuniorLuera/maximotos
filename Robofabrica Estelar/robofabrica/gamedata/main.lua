@@ -1437,6 +1437,7 @@ function Dib.robot(x, y, col, fase, trabajando, mira, moda)
     -- cuerpo
     color(mezcla(col, C.negro, 0.25)); lg.rectangle("fill", x + 1, y + 7, 6, 4)
     color(C.amarillo); lg.rectangle("fill", x + 3, y + 8, 2, 1)
+    if V3 and V3.TEX then V3.TEX.robot(x, y) end   -- (texturas) brillo arriba a la izquierda y sombra a la derecha
     -- brazos
     local brazo = trabajando and floor(sin(tiempo * 14 + fase) * 2) or 0
     color(col); lg.rectangle("fill", x - 1, y + 7 + brazo, 1, 3); lg.rectangle("fill", x + 8, y + 7 - brazo, 1, 3)
@@ -1514,6 +1515,7 @@ function Dib.maquina(i, x, y, compra)
     color(cuerpo); lg.rectangle("fill", x, top, 44, 40)
     color(claro); lg.rectangle("fill", x, top, 44, 3)
     color(mezcla(cuerpo, C.negro, 0.3)); lg.rectangle("fill", x, y - 4, 44, 4)
+    if V3 and V3.TEX then V3.TEX.maquina(x, top, m) end   -- (texturas) uniones, brillo, sombra y rejilla del metal
     -- remaches
     color(claro, 0.7)
     -- (antes) for _, r in ipairs({{2, 5}, {40, 5}, {2, 33}, {40, 33}}) do lg.rectangle("fill", x + r[1], top + r[2], 2, 2) end
@@ -1551,6 +1553,7 @@ function Dib.escena()
     local y0, y1 = 34, 148
     -- pared
     color(Z.pared); lg.rectangle("fill", 0, y0, W, y1 - y0)
+    if V3 and V3.TEX then V3.TEX.pared(z) end   -- (texturas) la pared con paneles, remaches y rejillas (hecha una vez)
     -- ventanas al espacio
     for k = 0, 2 do
         local wx = 12 + k * 78
@@ -1574,6 +1577,7 @@ function Dib.escena()
     -- piso
     color(Z.piso); lg.rectangle("fill", 0, Fab.PISO, W, y1 - Fab.PISO)
     color(mezcla(Z.piso, C.blanco, 0.15)); lg.rectangle("fill", 0, Fab.PISO, W, 1)
+    if V3 and V3.TEX then V3.TEX.piso(z) end    -- (texturas) el piso de placas con relieve (hecho una vez)
 
     local bloqueada = z > save.zonas
     -- maquinas
@@ -1892,6 +1896,7 @@ function Dib.popup()
 end
 
 -- ------------------------------------------------------------------ titulo
+--[[ (antes) el titulo sencillo: logo, cinta y "APRIETA A"
 function Dib.titulo()
     Dib.estrellas(tiempo * 4)
     -- planeta y estacion
@@ -1935,6 +1940,114 @@ function Dib.titulo()
     textoCentro("VERSION " .. NV.TXT, 230, 1, C.oscuro)
     -- (3.0) cuantos DOOMSDAY sobreviviste
     if save and save.doomsday > 0 then textoCentro(V3.memo("tdoom", save.doomsday, V3.fTDoom), 210, 1, C.rojo) end
+end
+]]
+
+-- (menu) TITULO NUEVO, como el de Excavabot: estrellas, un cohete que despega, planetas,
+-- la maquina grande con chispas que giran, logo que baila con sombra, subtitulo en una franja,
+-- la opcion en su panel con flechas, la cinta con robots, barra de dinero y zonas y la version
+-- arriba. Lo nuevo vive en la tabla MENU3 (asi no se pasa el limite de locales de Lua).
+-- Las opciones no cambian: A o START entran a tu estacion, como antes.
+MENU3 = MENU3 or {}
+MENU3.ESTELAR = {"E", "S", "T", "E", "L", "A", "R"}
+MENU3.SUB = "TYCOON DE ROBOTS ESPACIALES"
+MENU3.BOT = {{"A", "JUGAR"}, {"START", "MENU"}}
+MENU3.VER = "VERSION " .. NV.TXT
+MENU3.fDin = function(v) return "DINERO " .. dinero(v) end
+MENU3.fZon = function(v) return "ZONAS " .. v .. "/" .. #ZONAS end
+MENU3.COL_CHISPA = {C.amarillo, C.naranja, C.cian, C.blanco}
+MENU3.COHETE_A, MENU3.COHETE_B = {0.95, 0.95, 1}, {1, 0.3, 0.3}   -- los colores de la TORRE DE COHETES
+-- un panel de opcion con flechas > < que se mueven (el elegido brilla)
+function MENU3.opcion(x, y, w, h, txt, elegido)
+    local b = floor(tiempo * 4) % 2
+    local ty = y + floor((h - 5) / 2)
+    if elegido then
+        color(C.amarillo, 0.18 + 0.1 * sin(tiempo * 6)); lg.rectangle("fill", x - 2, y - 2, w + 4, h + 4)
+        color(C.panel2, 0.97); lg.rectangle("fill", x, y, w, h)
+        color(C.amarillo); lg.rectangle("line", x + 0.5, y + 0.5, w - 1, h - 1)
+        texto(">", x + 4 + b, ty, 1, C.amarillo); texto("<", x + w - 7 - b, ty, 1, C.amarillo)
+    else
+        color(C.panel, 0.92); lg.rectangle("fill", x, y, w, h)
+        color(C.oscuro); lg.rectangle("line", x + 0.5, y + 0.5, w - 1, h - 1)
+    end
+    texto(txt, floor(x + (w - textoAncho(txt)) / 2), ty, 1, elegido and C.amarillo or C.blanco)
+end
+function Dib.titulo()
+    Dib.estrellas(tiempo * 4)
+    -- (menu) un cohete que despega de vez en cuando (formula fija: no se guarda nada)
+    local ct = tiempo % 7
+    local cx = 18 + (floor(tiempo / 7) * 67) % 200
+    local cy = 250 - ct * 45
+    for k = 1, 5 do
+        color((k % 2 == 0) and C.amarillo or C.naranja, 0.8 - k * 0.14)
+        lg.rectangle("fill", cx + 5 + (k % 3) - 1, cy + 13 + k * 3 + floor(sin(tiempo * 30 + k) * 1), 2, 2)
+    end
+    icono("cohete", cx, cy, 2, MENU3.COHETE_A, MENU3.COHETE_B)
+    -- planeta y estacion
+    color({0.35, 0.2, 0.6}); lg.circle("fill", 206, 92, 24)
+    color({0.5, 0.3, 0.8}); lg.circle("fill", 201, 87, 17)
+    color(C.blanco, 0.2); lg.circle("fill", 195, 81, 5)
+    color({0.75, 0.6, 1}, 0.5); lg.ellipse("line", 206, 92, 36, 7)
+    color(C.cian); lg.circle("fill", 34, 88, 8)
+    color(C.azul); lg.circle("fill", 37, 91, 5)
+    color(C.blanco, 0.5); lg.circle("fill", 34 + cos(tiempo) * 13, 88 + sin(tiempo) * 4, 1.5)   -- (menu) su lunita
+    -- (menu) logo que baila, ESTELAR con sombra y la franja con el subtitulo
+    textoArcoiris("ROBOFABRICA", 12, 3, true)
+    local x = floor((W - textoAncho("ESTELAR", 2)) / 2)
+    for i = 1, #MENU3.ESTELAR do
+        local ch = MENU3.ESTELAR[i]
+        local dy = floor(sin(tiempo * 3 + i * 0.6 + 2) * 1.5)
+        texto(ch, x + 2, 33 + dy + 2, 2, C.negro, 0.6)
+        texto(ch, x, 33 + dy, 2, C.amarillo)
+        x = x + (#glifo(ch)[1] + 1) * 2
+    end
+    local sw = textoAncho(MENU3.SUB)
+    color(C.negro, 0.6); lg.rectangle("fill", floor((W - sw) / 2) - 5, 49, sw + 10, 9)
+    textoCentro(MENU3.SUB, 51, 1, C.cian)
+    -- (menu) la maquina grande con chispas que giran
+    if save then
+        color(C.blanco, 0.12 + 0.08 * sin(tiempo * 3)); lg.circle("fill", 118, 82, 21)
+        icono("engrane", 104, 68, 4, C.naranja)
+        for k = 1, 8 do
+            local an = tiempo * 1.6 + k * 0.785
+            local cc = MENU3.COL_CHISPA[k % 4 + 1]
+            color(cc, 0.5 + 0.4 * sin(tiempo * 5 + k))
+            lg.rectangle("fill", floor(118 + cos(an) * 25), floor(82 + sin(an) * 25), 1, 1)
+        end
+    end
+    -- (menu) la opcion en su panel (A o START entran, como antes)
+    -- (antes) MENU3.opcion(60, 113, 120, 15, G.tienePartida and "CONTINUAR" or "EMPEZAR", true)
+    MENU3.opcion(60, 105, 120, 12, G.tienePartida and "CONTINUAR" or "EMPEZAR", MENU3.selT ~= 2)   -- (logros) 2 opciones, un poco mas juntas
+    MENU3.opcion(60, 120, 120, 12, V3.LG and V3.LG.textoMenu() or "LOGROS", MENU3.selT == 2)       -- (logros) "LOGROS  120 PM"
+    -- cinta con robots y cosas
+    local y = 150
+    color(C.oscuro); lg.rectangle("fill", 0, y, W, 6)
+    color(C.negro, 0.5)
+    for x2 = -6 + floor(tiempo * 30) % 6, W, 6 do lg.rectangle("fill", x2, y + 1, 2, 4) end
+    local ics = V3.ICS
+    for k = 1, 8 do
+        local x2 = (k * 34 + tiempo * 30) % (W + 20) - 10
+        local zz = (k - 1) % 6 + 1
+        icono(ics[k], floor(x2), y - 7, 1, ZONAS[zz].maq[(k - 1) % 4 + 1].a, ZONAS[zz].maq[(k - 1) % 4 + 1].b)
+    end
+    for k = 0, 3 do Dib.robot(30 + k * 55, y - 13, ZONAS[k + 1].col, k * 1.7, true, (k % 2 == 0) and 1 or -1) end
+    -- (menu) barra de dinero y zonas (los textos se arman solo cuando cambian)
+    color(C.negro, 0.7); lg.rectangle("fill", 0, 162, W, 11)
+    if G.tienePartida then
+        local td, tz = V3.memo("mDin", save.dinero, MENU3.fDin), V3.memo("mZon", save.zonas, MENU3.fZon)
+        local wd, wz = textoAncho(td), textoAncho(tz)
+        local x0 = floor((W - (wd + 14 + wz)) / 2)
+        texto(td, x0, 165, 1, C.amarillo)
+        texto(tz, x0 + wd + 14, 165, 1, C.cian)
+    else
+        textoCentro("ARMA TU ESTACION ESPACIAL", 165, 1, C.gris)
+    end
+    -- cuantos DOOMSDAY sobreviviste
+    if save and save.doomsday > 0 then textoCentro(V3.memo("tdoom", save.doomsday, V3.fTDoom), 179, 1, C.rojo) end
+    Dib.botones(MENU3.BOT, 194)
+    textoCentro("IDEA DE MAXIMO - MAXIMOTO GAMES", 222, 1, C.gris, 0.8)
+    -- la version, chiquita arriba a la derecha (el mismo texto de siempre)
+    texto(MENU3.VER, W - 2 - textoAncho(MENU3.VER), 2, 1, C.gris, 0.8)
 end
 
 -- ------------------------------------------------------------------ menu de la estacion (START)
@@ -2277,7 +2390,8 @@ function Dib.menu()
         Dib.botones(V3.M.bCambiar, H - 16)   -- (3.0) (antes) {{"A", "CAMBIAR"}, {"B", "VOLVER"}}
     elseif M.tab == Menu.LOG then
         local n = Calc.logros()
-        textoCentro(n .. " DE " .. #LOGROS .. " LOGROS  (+" .. n * 5 .. "% DINERO)", y0, 1, C.amarillo)
+        -- (antes) textoCentro(n .. " DE " .. #LOGROS .. " LOGROS  (+" .. n * 5 .. "% DINERO)", y0, 1, C.amarillo)
+        textoCentro(V3.LGX.cabecera(n), y0, 1, C.amarillo)   -- (logros) los PUNTOS MAXIMOT y el bono de dinero
         for k = 1, 9 do
             local i = M.s + k
             local L = LOGROS[i]
@@ -2318,7 +2432,8 @@ function Dib.menu()
         local ops = Menu.ajustes()
         for k, op in ipairs(ops) do
             -- (antes) local y = y0 + 2 + (k - 1) * 14
-            local paso = (#ops > 7) and 12 or 14   -- (3.0) con la TIENDA DOOMSITA son 8 filas
+            -- (antes) local paso = (#ops > 7) and 12 or 14   -- (3.0) con la TIENDA DOOMSITA son 8 filas
+            local paso = (#ops > 8) and 11 or ((#ops > 7) and 12 or 14)   -- (logros) con LOGROS son 9 filas: un poco mas juntas
             local y = y0 + 2 + (k - 1) * paso
             local sel = k == M.sel
             -- (antes) color(sel and C.panel2 or C.panel); lg.rectangle("fill", 30, y, W - 60, 12)
@@ -2327,6 +2442,10 @@ function Dib.menu()
             color(sel and C.panel2 or C.panel); lg.rectangle("fill", 30, y, W - 60, paso - 2)
             if sel then color(C.amarillo); lg.rectangle("line", 30.5, y + 0.5, W - 61, paso - 3) end
             textoCentro(op.n, y + paso / 2 - 3, 1, sel and C.amarillo or (op.col or C.blanco))
+            if sel then   -- (menu) flechas que se mueven, como en Excavabot
+                local b = floor(tiempo * 4) % 2
+                texto(">", 34 + b, y + paso / 2 - 3, 1, C.amarillo); texto("<", W - 37 - b, y + paso / 2 - 3, 1, C.amarillo)
+            end
         end
         -- tu robot con su sombrero y su color
         local zc = ZONAS[save.zona].col
@@ -3383,7 +3502,10 @@ local function accion(a)
         return
     end
     if G.estado == "titulo" then
-        if a == "a" or a == "start" then entrarAlJuego() end
+        -- (antes) if a == "a" or a == "start" then entrarAlJuego() end
+        if a == "arriba" or a == "abajo" then MENU3.selT = (MENU3.selT == 2) and 1 or 2; sonar(SFX.menu)   -- (logros) 2 opciones
+        elseif a == "a" and MENU3.selT == 2 and V3.LG then V3.LG.pantalla()                              -- (logros) la pantalla de LOGROS
+        elseif a == "a" or a == "start" then entrarAlJuego() end
         return
     end
     if G.estado == "menu" then return Menu.accion(a) end
@@ -3605,6 +3727,531 @@ function love.update(dt)
     if G.estado == "juego" and not G.popup and not G.nuevo then V3.actualizar(min(dt, 1 / 15)) else V3.actualizarCris(dt) end
     if G.estado ~= "menu" then V3.ajLista = nil end   -- (3.0) al volver al menu se arma la lista otra vez
 end
+
+-- ===== (musica doom) INICIO =====
+-- =====================================================================
+-- (musica doom) (idea de Maximo) MUSICA NUEVA DEL DOOMSDAY
+--   Cuando llega el Doomsday la musica de siempre se apaga despacito y entra
+--   una cancion epica (rapida, con tambores). Cuando sale el REY DEL FIN suena
+--   otra mas fuerte, la del jefe. Al terminar regresa la musica de siempre.
+--   Las dos canciones son originales y se arman aqui mismo con ondas:
+--   se van armando poquito a poco en cada cuadro para no trabar el juego.
+--   Si el Doomsday llega antes de que esten listas, sigue la musica de siempre
+--   y se arman mas rapido (pero sin congelar la consola) hasta que esten.
+--   Todo vive en la tabla global DMus (no agrega locales de arriba).
+-- =====================================================================
+DMus = {listas = false, pistas = {}, SR = 22050, VOL = 0.8, POR_CUADRO = 2000, RAPIDO = 12000,
+    factor = 1, m = nil, base = nil, puesto = nil, sem = 20261218,
+    medida = {ms = 0, cuadros = 0, max = 0, listoEn = nil, t0 = nil}}
+-- ---- lo de este juego (Robofabrica Estelar) ----
+DMus.TONO, DMus.PULSO = -2, 0.45
+DMus.BPM_DOOM, DMus.BPM_JEFE = 154, 176
+DMus.ORDEN_DOOM, DMus.ORDEN_JEFE = {1, 3, 4, 2}, {1, 2, 4, 3}
+DMus.CAMBIOS_DOOM, DMus.CAMBIOS_JEFE = {}, {}
+-- el Doomsday vive en V3.d: fases "aviso" y "meteoros"; EL REY DEL FIN pelea en la fase "jefe".
+-- La escena "final" sigue con la del jefe solo si ese Doomsday ya tuvo al rey
+-- (si se rompen todas las maquinas antes, el final es sin rey).
+function DMus.quiere()
+    local d = V3 and V3.d
+    if not d then return nil end
+    if d.fase == "jefe" then DMus.conRey = d; return DMus.jefe end
+    if d.fase == "final" and DMus.conRey == d then return DMus.jefe end
+    return DMus.doom
+end
+-- la musica de siempre es MUSICA.src (una sola cancion)
+function DMus.normal() return MUSICA.src end
+-- AJUSTES: MUSICA SI / NO
+function DMus.ajuste() return (save and save.musica) and 1 or 0 end
+-- en el menu de la partida (START) el Doomsday se congela; en la pantalla de titulo se sale
+function DMus.pausado()
+    if G.estado == "menu" or (G.estado == "juego" and (G.popup or G.nuevo)) then return "pausa" end
+    if G.estado ~= "juego" then return "menu" end
+end
+-- notas MIDI; 0 = silencio, -1 = la nota de antes sigue sonando
+DMus.MEL_DOOM = {
+    74, 0, 74, 72, 70, 0, 69, 0,     70, 70, 69, 67, 69, -1, -1, 0,
+    74, 0, 74, 77, 76, 0, 74, 73,    74, -1, -1, -1, 0, 0, 69, 0,
+    77, 0, 77, 76, 74, 0, 72, 0,     70, 0, 72, 74, 73, -1, 69, 0,
+    74, 76, 77, 79, 81, -1, 79, 77,  76, -1, 73, -1, 74, -1, 0, 0,
+}
+DMus.BAJO_DOOM = {38, 34, 38, 33, 41, 31, 38, 33}
+DMus.MEL_JEFE = {
+    62, 0, 62, 65, 64, 0, 62, 0,     69, 0, 68, 0, 67, 0, 66, 65,
+    62, 0, 62, 65, 64, 0, 62, 0,     70, -1, 69, -1, 68, -1, 67, -1,
+    74, 0, 74, 77, 76, 0, 74, 0,     81, 0, 80, 0, 79, 0, 78, 77,
+    74, 77, 81, 77, 74, 77, 81, 77,  82, -1, 81, -1, 80, -1, 74, 0,
+}
+DMus.BAJO_JEFE = {38, 38, 38, 34, 38, 38, 38, 34}
+
+-- ruido propio (no usa math.random para no cambiar los numeros del juego)
+function DMus.ruido()
+    DMus.sem = (DMus.sem * 16807) % 2147483647
+    return DMus.sem / 1073741823.5 - 1
+end
+-- lee una variable local del juego escondida dentro de una funcion (por ejemplo musicaActual)
+function DMus.leerLocal(fn, nombre)
+    if type(fn) ~= "function" then return nil end
+    local i = 1
+    while true do
+        local n, v = debug.getupvalue(fn, i)
+        if not n then return nil end
+        if n == nombre then return v end
+        i = i + 1
+    end
+end
+function DMus.hz(m) return 440 * 2 ^ ((m - 69) / 12) end
+-- cada juego cambia un poquito la cancion: otro tono, otro orden de frases y otros cambios de notas
+function DMus.variar(mel, orden, tono, cambios)
+    local r = {}
+    for f = 1, 4 do
+        local de = (orden[f] - 1) * 16
+        for k = 1, 16 do r[#r + 1] = mel[de + k] end
+    end
+    for k, v in pairs(cambios or {}) do r[k] = v end
+    for k = 1, #r do if r[k] > 0 then r[k] = r[k] + tono end end
+    return r
+end
+function DMus.nueva(nombre, bpm, mel, bajos, fuerte, tono)
+    local paso = 60 / bpm / 2
+    local n = math.floor(#mel * paso * DMus.SR)
+    -- se calcula una vez cual nota suena en cada paso, desde cuando y su frecuencia
+    local fm, ini, fb = {}, {}, {}
+    local ult, desde = 0, 0
+    for k = 1, #mel do
+        local m = mel[k]
+        if m ~= -1 then ult = m; desde = k - 1 end
+        fm[k] = (ult > 0) and DMus.hz(ult) or 0; ini[k] = desde
+        local r = bajos[math.floor((k - 1) / 8) % #bajos + 1] + tono
+        if (k - 1) % 4 == 2 then r = r + 12 end
+        fb[k] = DMus.hz(r)
+    end
+    local p = {nombre = nombre, paso = paso, n = n, i = 0, sd = love.sound.newSoundData(n, DMus.SR, 16, 1),
+        fm = fm, ini = ini, fb = fb, fuerte = fuerte, largo = #mel, vol = 0}
+    DMus.pistas[#DMus.pistas + 1] = p
+    return p
+end
+function DMus.muestra(p, t)
+    local paso = p.paso
+    local k = math.floor(t / paso)
+    if k >= p.largo then k = p.largo - 1 end
+    local tt = t - k * paso
+    local v = 0
+    -- la melodia: onda de pulso + una voz mas grave para que suene gorda
+    local f = p.fm[k + 1]
+    if f > 0 then
+        local dt = t - p.ini[k + 1] * paso
+        local env = math.max(0.35, 1 - dt / (paso * 3))
+        if dt < 0.01 then env = env * dt / 0.01 end
+        local ph = (t * f) % 1
+        v = v + ((ph < DMus.PULSO) and 1 or -1) * 0.055 * env
+        local ph2 = (t * f * 0.5) % 1
+        v = v + (math.abs(ph2 * 4 - 2) - 1) * 0.035 * env
+    end
+    -- el bajo: diente de sierra que salta de octava
+    local tb = p.fuerte and (tt % (paso / 2)) or tt
+    v = v + (((t * p.fb[k + 1]) % 1) * 2 - 1) * 0.05 * math.max(0, 1 - tb / paso * 0.9)
+    -- tambores: bombo en cada tiempo, tarola en el 2 y el 4, platillito siempre
+    if k % 2 == 0 and tt < 0.13 then
+        v = v + math.sin(2 * math.pi * (150 * tt - 380 * tt * tt)) * (1 - tt / 0.13) * 0.13
+    end
+    if p.fuerte and k % 8 == 7 and tt < 0.1 then
+        v = v + math.sin(2 * math.pi * (140 * tt - 350 * tt * tt)) * (1 - tt / 0.1) * 0.1
+    end
+    if k % 4 == 2 and tt < 0.11 then v = v + DMus.ruido() * (1 - tt / 0.11) * 0.065 end
+    if tt < 0.025 then v = v + DMus.ruido() * (1 - tt / 0.025) * 0.022 end
+    -- al empezar la cancion: un golpe de aviso
+    if k == 0 and tt < 0.3 then v = v + DMus.ruido() * (1 - tt / 0.3) * 0.04 end
+    return math.max(-1, math.min(1, v))
+end
+-- arma un pedacito de las canciones (primero la que se necesita ya)
+function DMus.armar(cuantos, primero)
+    local p = (primero and not primero.src) and primero or nil
+    if not p then
+        for _, q in ipairs(DMus.pistas) do if not q.src then p = q; break end end
+    end
+    if not p then DMus.listas = true; return end
+    local md = DMus.medida
+    local t0 = love.timer.getTime()
+    if not md.t0 then md.t0 = t0 end
+    local hasta = math.min(p.n - 1, p.i + cuantos - 1)
+    local sd, sr = p.sd, DMus.SR
+    for i = p.i, hasta do sd:setSample(i, DMus.muestra(p, i / sr)) end
+    p.i = hasta + 1
+    if p.i >= p.n then
+        p.src = love.audio.newSource(p.sd, "static")
+        p.src:setLooping(true); p.src:setVolume(0); p.vol = 0
+    end
+    local ms = (love.timer.getTime() - t0) * 1000
+    md.ms = md.ms + ms; md.cuadros = md.cuadros + 1
+    if ms > md.max then md.max = ms end
+    local pt = md[cuantos] or {ms = 0, n = 0, max = 0}
+    md[cuantos] = pt
+    pt.ms, pt.n = pt.ms + ms, pt.n + 1
+    if ms > pt.max then pt.max = ms end
+    if p.src then
+        local todas = true
+        for _, q in ipairs(DMus.pistas) do if not q.src then todas = false end end
+        if todas then md.listoEn = love.timer.getTime() - md.t0 end
+    end
+end
+DMus.doom = DMus.nueva("doom", DMus.BPM_DOOM, DMus.variar(DMus.MEL_DOOM, DMus.ORDEN_DOOM, DMus.TONO, DMus.CAMBIOS_DOOM), DMus.BAJO_DOOM, false, DMus.TONO)
+DMus.jefe = DMus.nueva("jefe", DMus.BPM_JEFE, DMus.variar(DMus.MEL_JEFE, DMus.ORDEN_JEFE, DMus.TONO, DMus.CAMBIOS_JEFE), DMus.BAJO_JEFE, true, DMus.TONO)
+
+function DMus.update(dt)
+    local fuera = DMus.pausado()       -- nil, "pausa" o "menu"
+    local q = (fuera ~= "menu") and DMus.quiere() or nil
+    if not DMus.listas then
+        -- (antes) DMus.armar(DMus.quiere() and 10000000 or DMus.POR_CUADRO)  -- congelaba la consola
+        DMus.armar(q and DMus.RAPIDO or DMus.POR_CUADRO, q)
+    end
+    if q and not q.src then q = nil end   -- todavia no esta lista: sigue sonando la de siempre
+    DMus.q = q
+    -- la musica de siempre baja cuando hay Doomsday y sube al terminar
+    local m = DMus.normal()
+    if m ~= DMus.m then
+        if DMus.m and DMus.base then DMus.m:setVolume(DMus.base) end   -- la de antes recupera su volumen
+        DMus.m = m
+        DMus.base = m and m:getVolume() or nil
+        DMus.puesto = DMus.base
+    end
+    local obj = (q and fuera == nil) and 0 or 1
+    if DMus.factor ~= obj then
+        local d = dt * ((obj == 0) and 1.5 or 0.5)
+        DMus.factor = (DMus.factor < obj) and math.min(obj, DMus.factor + d) or math.max(obj, DMus.factor - d)
+    end
+    if m then
+        local v = m:getVolume()
+        if math.abs(v - DMus.puesto) > 0.001 then DMus.base = v end   -- el juego le cambio el volumen
+        local nv = DMus.base * DMus.factor
+        if math.abs(nv - v) > 0.0005 then m:setVolume(nv) end
+        DMus.puesto = nv
+    end
+    local aj = DMus.ajuste()
+    for _, p in ipairs(DMus.pistas) do
+        if p.src then
+            if fuera == "menu" then
+                -- se salio al menu: la del Doomsday se calla de una vez
+                p.vol = 0; p.src:setVolume(0)
+                if p.src:isPlaying() then p.src:stop() end
+            elseif fuera == "pausa" then
+                -- en pausa se queda quieta y sigue donde iba al volver
+                if p.src:isPlaying() then p.src:pause() end
+            else
+                local o = (p == q) and DMus.VOL * aj or 0
+                if p.vol ~= o then
+                    local d = dt * ((p == q) and 1.2 or 0.8)
+                    p.vol = (p.vol < o) and math.min(o, p.vol + d) or math.max(o, p.vol - d)
+                    p.src:setVolume(p.vol)
+                end
+                if p.vol > 0 and not p.src:isPlaying() then p.src:play() end
+                if p.vol <= 0 and p.src:isPlaying() then p.src:stop() end
+            end
+        end
+    end
+end
+DMus._update = love.update
+function love.update(dt)
+    DMus._update(dt)
+    DMus.update(math.min(dt, 0.1))
+end
+-- (musica doom) fin
+
+-- =====================================================================
+-- (texturas) (idea de Maximo) TEXTURAS NUEVAS
+--   La pared (paneles de metal, uniones, remaches, rejillas y franja de peligro), el piso
+--   (placas con relieve) se hornean UNA vez por zona en una ImageData (la primera vez que
+--   se ve esa zona) y luego es un solo dibujo por cuadro. Las maquinas llevan una calcomania
+--   de metal (blanco y negro con transparencia, hecha al cargar) y los robots brillo y sombra.
+--   Todo vive en V3.TEX (asi no se pasa el limite de locales de Lua).
+-- =====================================================================
+V3.TEX = {zonas = {}}
+-- un numero fijo por lugar (no parpadea ni hace diagonales repetidas)
+function V3.TEX.hash(c, r) return (c * 92821 + r * 68917 + (c * r) % 13 * 7919) % 997 end
+V3.TEX.Y0, V3.TEX.Y1 = 34, 148
+V3.TEX.SEAMS = {[3] = true, [81] = true, [159] = true, [237] = true}   -- uniones entre las ventanas
+V3.TEX.MEDIAS = {[42] = true, [120] = true, [198] = true}              -- uniones de abajo (entre las maquinas)
+function V3.TEX.pixelPared(x, y)
+    local T = V3.TEX
+    local f = 0.86 + 0.2 * (y - 34) / 88          -- arriba mas oscuro (la sombra del techo)
+    local h = T.hash(x, y)
+    if h % 23 == 0 then f = f * 1.1 elseif h % 29 == 0 then f = f * 0.88 end   -- motitas
+    local seam = T.SEAMS[x] or (T.MEDIAS[x] and y >= 70)
+    local seam1 = T.SEAMS[x - 1] or (T.MEDIAS[x - 1] and y >= 70)
+    if seam then f = f * 0.55 elseif seam1 then f = f * 1.2 end
+    if y == 94 then f = f * 0.6 elseif y == 95 then f = f * 1.18 end            -- union de en medio
+    -- remaches junto a las uniones
+    local rv = (y - 37) % 12
+    for s, _ in pairs(T.SEAMS) do
+        if x == s - 3 or x == s + 3 then
+            if rv == 0 then f = f * 1.4 elseif rv == 1 then f = f * 0.72 end
+        end
+    end
+    -- manchas que escurren de los remaches
+    if y > 70 and y < 114 and T.hash(x, 7) % 41 == 0 then f = f * (0.9 + 0.04 * ((y % 5) / 4)) end
+    -- rejillas de ventilacion (en algunos paneles, con semilla fija)
+    for k = 0, 2 do
+        local px = 3 + k * 78 + 46
+        if x >= px and x <= px + 22 and y >= 100 and y <= 109 then
+            if x == px or x == px + 22 or y == 100 or y == 109 then f = f * 0.7
+            elseif y % 2 == 0 then f = f * 0.5 else f = f * 1.15 end
+        end
+    end
+    return f
+end
+function V3.TEX.pintar(z)
+    local T = V3.TEX
+    local Z = ZONAS[z]
+    local pa, pi, zc = Z.pared, Z.piso, Z.col
+    local id = love.image.newImageData(W, T.Y1 - T.Y0)
+    for y = T.Y0, T.Y1 - 1 do
+        for x = 0, W - 1 do
+            local r, g, b
+            if y < Fab.PISO then
+                if y >= 115 and y <= 120 then   -- franja de peligro al pie de la pared
+                    if y == 115 then r, g, b = pa[1] * 1.3, pa[2] * 1.3, pa[3] * 1.3
+                    elseif floor((x + y) / 3) % 2 == 0 then r, g, b = pa[1] + (zc[1] - pa[1]) * 0.35, pa[2] + (zc[2] - pa[2]) * 0.35, pa[3] + (zc[3] - pa[3]) * 0.35
+                    else r, g, b = pa[1] * 0.6, pa[2] * 0.6, pa[3] * 0.6 end
+                    if y == 120 then r, g, b = r * 0.7, g * 0.7, b * 0.7 end
+                else
+                    local f = T.pixelPared(x, y)
+                    r, g, b = pa[1] * f, pa[2] * f, pa[3] * f
+                end
+            else
+                local f = 1.05 - 0.15 * (y - Fab.PISO) / 26   -- el frente del piso mas oscuro
+                if y == Fab.PISO then f = 1.3 end
+                local sx = (x + 6) % 24
+                if sx == 0 then f = f * 0.6 elseif sx == 1 then f = f * 1.15 end      -- placas
+                if y == 139 then f = f * 0.6 elseif y == 140 then f = f * 1.12 end
+                -- relieve de diamantitos: luz arriba a la izquierda y sombra a la derecha
+                local mx, my = x % 4, y % 4
+                if (mx == 1 and my == 1) or (mx == 3 and my == 3) then f = f * 1.2
+                elseif (mx == 2 and my == 1) or (mx == 0 and my == 3) then f = f * 0.8 end
+                if T.hash(x, y) % 19 == 0 then f = f * 0.88 end                       -- rayones
+                r, g, b = pi[1] * f, pi[2] * f, pi[3] * f
+            end
+            id:setPixel(x, y - T.Y0, min(1, r), min(1, g), min(1, b), 1)
+        end
+    end
+    local img = lg.newImage(id)
+    img:setFilter("nearest", "nearest")
+    T.zonas[z] = img
+    return img
+end
+function V3.TEX.pared(z)
+    local T = V3.TEX
+    local img = T.zonas[z] or T.pintar(z)
+    lg.setColor(1, 1, 1, 1)
+    lg.draw(img, T.qPared, 0, T.Y0)
+end
+function V3.TEX.piso(z)
+    local T = V3.TEX
+    local img = T.zonas[z] or T.pintar(z)
+    lg.setColor(1, 1, 1, 1)
+    lg.draw(img, T.qPiso, 0, Fab.PISO)
+end
+V3.TEX.qPared = lg.newQuad(0, 0, W, Fab.PISO - V3.TEX.Y0, W, V3.TEX.Y1 - V3.TEX.Y0)
+V3.TEX.qPiso = lg.newQuad(0, Fab.PISO - V3.TEX.Y0, W, V3.TEX.Y1 - Fab.PISO, W, V3.TEX.Y1 - V3.TEX.Y0)
+-- la calcomania de metal de las maquinas (4 formas, una por maquina de la zona)
+V3.TEX.maq = {}
+for m = 1, 4 do
+    local id = love.image.newImageData(44, 40)
+    for py = 0, 39 do
+        for px = 0, 43 do
+            local v, a = 1, 0           -- v: 1 blanco (luz) o 0 negro (sombra); a: cuanto se nota
+            local h = V3.TEX.hash(px + m * 50, py)
+            if px <= 1 then v, a = 1, 0.14                 -- luz del lado izquierdo
+            elseif px >= 42 then v, a = 0, 0.28            -- sombra del lado derecho
+            elseif py == 3 then v, a = 0, 0.18             -- bisel bajo la orilla de arriba
+            elseif py == 27 then v, a = 0, 0.3             -- union de en medio
+            elseif py == 28 then v, a = 1, 0.1
+            elseif (px == 6 or px == 37) and py >= 4 and py <= 26 then v, a = 0, 0.22   -- uniones de los lados
+            elseif (px == 7 or px == 38) and py >= 4 and py <= 26 then v, a = 1, 0.08
+            elseif py >= 32 and py <= 35 then v, a = 0, 0.05 * (py - 31)               -- se oscurece abajo
+            elseif h % 17 == 0 then v, a = 1, 0.08
+            elseif h % 13 == 0 then v, a = 0, 0.1 end
+            -- rejilla de un lado (izquierda o derecha segun la maquina)
+            local rx = (m % 2 == 0) and 2 or 39
+            if px >= rx and px <= rx + 2 and py >= 10 and py <= 22 and py % 2 == 0 then v, a = 0, 0.32 end
+            -- un rayon diagonal con semilla fija
+            local sx, sy = 8 + (m * 7) % 20, 29 + m % 3
+            if py == sy and px >= sx and px <= sx + 3 then v, a = 1, 0.16 end
+            id:setPixel(px, py, v, v, v, a)
+        end
+    end
+    V3.TEX.maq[m] = lg.newImage(id)
+    V3.TEX.maq[m]:setFilter("nearest", "nearest")
+end
+function V3.TEX.maquina(x, top, m)
+    lg.setColor(1, 1, 1, 1)
+    lg.draw(V3.TEX.maq[m] or V3.TEX.maq[1], x, top)
+end
+-- el robot: brillo arriba a la izquierda, sombra a la derecha y un remache (4 cuadritos)
+function V3.TEX.robot(x, y)
+    lg.setColor(1, 1, 1, 0.35); lg.rectangle("fill", x, y + 2, 4, 1); lg.rectangle("fill", x, y + 3, 1, 2)
+    lg.setColor(0, 0, 0, 0.3); lg.rectangle("fill", x + 7, y + 3, 1, 4); lg.rectangle("fill", x + 6, y + 7, 1, 4)
+end
+-- (texturas) fin
+
+-- =====================================================================
+-- (logros) (idea de Maximo) LOGROS: GANA PUNTOS MAXIMOT
+--   El modulo comun es logros.lua (el mismo en todos los juegos). Los 44 LOGROS viejos
+--   siguen igual (cada uno +5% de dinero, sombreros y colores) y los importantes ahora tambien
+--   dan su logro nuevo con su cartel (sin el aviso viejo, para que no salgan dos).
+--   Todo vive en V3.LG y V3.LGX (asi no se pasa el limite de locales de Lua).
+-- =====================================================================
+V3.LGX = {}
+V3.LGX.LISTA = {
+    -- fabricar y apretar
+    {id = "primera_tuerca", nombre = "PRIMERA TUERCA",     txt = "FABRICA TU PRIMERA COSA",         pts = 10,  viejo = "uno"},
+    {id = "dedo_veloz",     nombre = "DEDO VELOZ",         txt = "APRIETA A 100 VECES",             pts = 10,  viejo = "toques"},
+    {id = "dedo_acero",     nombre = "DEDO DE ACERO",      txt = "APRIETA A 1000 VECES",            pts = 25,  viejo = "toq1k"},
+    -- robots
+    {id = "primer_robot",   nombre = "PRIMER ROBOT",       txt = "CONTRATA UN ROBOT",               pts = 10,  viejo = "robot1"},
+    {id = "robots_10",      nombre = "EQUIPO DE ROBOTS",   txt = "TEN 10 ROBOTS TRABAJANDO",        pts = 25,  viejo = "rob10", meta = 10},
+    {id = "robots_40",      nombre = "TODOS LOS ROBOTS",   txt = "TEN LOS 40 ROBOTS",               pts = 100, viejo = "rob40", meta = 40},
+    {id = "moda",           nombre = "ROBOT A LA MODA",    txt = "PONLE SOMBRERO A TUS ROBOTS",     pts = 10,  viejo = "moda"},
+    -- dinero
+    {id = "mil",            nombre = "MIL MONEDAS",        txt = "GANA $1K EN TOTAL",               pts = 10,  viejo = "mil"},
+    {id = "millon",         nombre = "MILLONARIO",         txt = "GANA $1M EN TOTAL",               pts = 25,  viejo = "millon"},
+    {id = "billon",         nombre = "BILLONARIO ESTELAR", txt = "GANA $1B EN TOTAL",               pts = 50,  viejo = "billon"},
+    {id = "trillon",        nombre = "TRILLONARIO",        txt = "GANA $1T EN TOTAL",               pts = 100, viejo = "trillon"},
+    -- zonas y maquinas
+    {id = "zona_chips",     nombre = "ESTACION GRANDE",    txt = "ABRE LA FABRICA DE CHIPS",        pts = 10,  viejo = "zona2"},
+    {id = "zona_nucleo",    nombre = "CORAZON GALACTICO",  txt = "ABRE EL NUCLEO ESTELAR",          pts = 25,  viejo = "zona6"},
+    {id = "zona_portal",    nombre = "VIAJERO CUANTICO",   txt = "ABRE EL PORTAL CUANTICO",         pts = 100, viejo = "zona10"},
+    {id = "nivel_25",       nombre = "MAQUINA FUERTE",     txt = "SUBE UNA MAQUINA A NIVEL 25",     pts = 25,  viejo = "nv25"},
+    {id = "nivel_200",      nombre = "MAQUINA MAXIMA",     txt = "SUBE UNA MAQUINA A NIVEL 200",    pts = 100, viejo = "nv200"},
+    {id = "coleccion",      nombre = "COLECCIONISTA",      txt = "COMPRA LAS 40 MAQUINAS",          pts = 100, viejo = "todas", meta = 40},
+    -- cajas, encargos e inventos
+    {id = "cajas_5",        nombre = "ATRAPACAJAS",        txt = "ATRAPA 5 CAJAS ESPACIALES",       pts = 10,  viejo = "caja5", meta = 5},
+    {id = "cajas_100",      nombre = "LLUVIA DE CAJAS",    txt = "ATRAPA 100 CAJAS ESPACIALES",     pts = 50,  viejo = "caja100", meta = 100},
+    {id = "caja_oro",       nombre = "CAJA DE ORO",        txt = "ATRAPA UNA CAJA DORADA",          pts = 25,  viejo = "dorada"},
+    {id = "encargo_1",      nombre = "PRIMER ENCARGO",     txt = "COMPLETA UN ENCARGO",             pts = 10,  viejo = "enc1"},
+    {id = "encargo_100",    nombre = "EMPRESA GALACTICA",  txt = "COMPLETA 100 ENCARGOS",           pts = 50,  viejo = "enc100", meta = 100},
+    {id = "inventor",       nombre = "INVENTOR",           txt = "COMPRA TU PRIMER INVENTO",        pts = 10,  viejo = "inv1"},
+    {id = "miau",           nombre = "MIAU ROBOTICO",      txt = "INVENTA EL GATO ROBOT",           pts = 25,  viejo = "miau"},
+    {id = "cometa",         nombre = "CAZACOMETAS",        txt = "ATRAPA UN COMETA DORADO CON B",   pts = 25,  viejo = "cometa"},
+    -- supernova
+    {id = "supernova",      nombre = "SUPERNOVA!",         txt = "HAZ TU PRIMERA SUPERNOVA",        pts = 50,  viejo = "nova"},
+    {id = "estrellas_25",   nombre = "CIELO ESTRELLADO",   txt = "JUNTA 25 ESTRELLAS",              pts = 100, viejo = "estr25", meta = 25},
+    -- DOOMSDAY y EL REY DEL FIN
+    {id = "doom_1",         nombre = "SOBREVIVIENTE",      txt = "SOBREVIVE A UN DOOMSDAY",         pts = 25,  viejo = "doom1"},
+    {id = "doom_3",         nombre = "HEROE DEL DOOMSDAY", txt = "SOBREVIVE A 3 DOOMSDAY",          pts = 100, viejo = "doom3", meta = 3},
+    {id = "rey",            nombre = "ADIOS, REY DEL FIN", txt = "DERROTA AL REY DEL FIN",          pts = 100, viejo = "rey"},
+    {id = "laser_100",      nombre = "LASER CERTERO",      txt = "ROMPE 100 METEORITOS CON LASER",  pts = 50,  cuenta = "laser", meta = 100},
+    {id = "torreta",        nombre = "TORRETA DOOMSDAY",   txt = "COMPRA LA TORRETA CON DOOMSITA",  pts = 25},
+    -- secretos (salen como ??? hasta que los ganas)
+    {id = "alien",          nombre = "AMIGO ALIEN",        txt = "SALUDA A UNA NAVE ALIEN CON B",   pts = 25,  viejo = "alien", secreto = true},
+    {id = "fiesta",         nombre = "FIESTA ROBOT",       txt = "VIVE UNA FIESTA ROBOT",           pts = 25,  viejo = "fiesta", secreto = true},
+    {id = "estatua",        nombre = "EL REY EN LA PARED", txt = "COMPRA LA ESTATUA DEL REY",       pts = 50,  secreto = true},
+}
+-- de cada LOGRO viejo (su id) al logro nuevo, y el numero del viejo en la lista LOGROS
+V3.LGX.DE_VIEJO, V3.LGX.PARES = {}, {}
+for _, l in ipairs(V3.LGX.LISTA) do
+    if l.viejo then
+        V3.LGX.DE_VIEJO[l.viejo] = l.id
+        for i, o in ipairs(LOGROS) do if o.id == l.viejo then V3.LGX.PARES[#V3.LGX.PARES + 1] = {i, l.id} end end
+    end
+end
+-- cuando se gana un LOGRO viejo que tiene logro nuevo: sale solo el cartel nuevo (sin el aviso viejo)
+V3.LGX.darBase = Logro.dar
+function Logro.dar(id)
+    local r = V3.LGX.darBase(id)
+    local nuevo = V3.LGX.DE_VIEJO[id]
+    if r and nuevo and V3.LG then
+        G.logroCola[#G.logroCola] = nil   -- (el aviso viejo "LOGRO! ..." ya no sale: el bono +5% si se queda)
+        V3.LG.ganar(nuevo)
+    end
+    return r
+end
+-- cada medio segundo: los LOGROS viejos ya ganados y los contadores que el juego ya guarda
+function V3.LGX.revisar()
+    local LG = V3.LG
+    if not save or not save.logro then return end
+    for _, p in ipairs(V3.LGX.PARES) do
+        if save.logro[p[1]] then LG.ganar(p[2]) end
+    end
+    -- barras de avance de los que se cuentan
+    LG.progreso("robots_10", Calc.robots())
+    LG.progreso("robots_40", Calc.robots())
+    local compradas = 0
+    for i = 1, NMAQ do if save.nv[i] > 0 then compradas = compradas + 1 end end
+    LG.progreso("coleccion", compradas)
+    LG.progreso("cajas_5", save.cajas)
+    LG.progreso("cajas_100", save.cajas)
+    LG.progreso("encargo_100", save.encHechos)
+    LG.progreso("estrellas_25", save.estrellas)
+    LG.progreso("doom_3", save.doomsday)
+    if save.doomCompras >= 1 then LG.ganar("torreta") end
+    if save.doomCompras >= 2 then LG.ganar("estatua") end
+end
+-- cada meteorito que rompe el LASER (el amarillo; los del escudo, la torreta o los que pegan no cuentan)
+V3.LGX.romperBase = V3.romperMet
+function V3.romperMet(q, col)
+    if col == C.amarillo and V3.LG then V3.LG.sumar("laser", 1) end
+    return V3.LGX.romperBase(q, col)
+end
+-- el letrero de la pestana LOGROS del menu: los PUNTOS MAXIMOT y el bono de los logros viejos
+V3.LGX.cab = {k = -1, s = ""}
+function V3.LGX.cabecera(n)
+    local pm = V3.LG and V3.LG.puntos() or 0
+    local k = pm * 1000 + n
+    if V3.LGX.cab.k ~= k then V3.LGX.cab.k = k; V3.LGX.cab.s = "LOGROS " .. pm .. " PM  (+" .. n * 5 .. "% DINERO)" end
+    return V3.LGX.cab.s
+end
+-- el fondo de la pantalla de LOGROS: el espacio del titulo con la cinta de robots
+function V3.LGX.fondo()
+    lg.clear(C.fondo[1], C.fondo[2], C.fondo[3], 1)
+    Dib.estrellas(tiempo * 4)
+    color({0.35, 0.2, 0.6}); lg.circle("fill", 206, 40, 24)
+    color({0.5, 0.3, 0.8}); lg.circle("fill", 201, 35, 17)
+    color({0.75, 0.6, 1}, 0.5); lg.ellipse("line", 206, 40, 36, 7)
+    local y = 226
+    color(C.oscuro); lg.rectangle("fill", 0, y, W, 6)
+    color(C.negro, 0.5)
+    for x2 = -6 + floor(tiempo * 30) % 6, W, 6 do lg.rectangle("fill", x2, y + 1, 2, 4) end
+    for k = 0, 3 do Dib.robot(30 + k * 55, y - 13, ZONAS[k + 1].col, k * 1.7, true, (k % 2 == 0) and 1 or -1) end
+end
+V3.LG = require("logros")
+V3.LG.iniciar({
+    juego = "robofabrica", ancho = W, alto = H,
+    lista = V3.LGX.LISTA,
+    fondo = V3.LGX.fondo,
+    actualizarFondo = function(dt) tiempo = tiempo + dt end,   -- las estrellas y los robots del fondo se mueven
+    revisar = V3.LGX.revisar,
+    sonarMenu = function() sonar(SFX.menu) end,
+    colores = {amarillo = C.amarillo, panel = C.panel, oscuro = C.oscuro, fondo = C.fondo},
+})
+V3.LG.enganchar()
+-- con la pantalla de LOGROS abierta el stick no mueve el juego de atras
+V3.LGX.ejeBase = love.gamepadaxis
+function love.gamepadaxis(...)
+    if V3.LG.estaAbierta() then return end
+    if V3.LGX.ejeBase then return V3.LGX.ejeBase(...) end
+end
+-- LOGROS en el menu de la estacion (START): en AJUSTES antes de IR A LA PANTALLA DE TITULO
+V3.LGX.ajustesBase = Menu.ajustes
+function Menu.ajustes()
+    local ops = V3.LGX.ajustesBase()
+    if not ops.lgPuesto then
+        ops.lgPuesto = true
+        table.insert(ops, #ops, {n = "LOGROS", col = C.amarillo, f = function() V3.LG.pantalla() end})
+    end
+    ops[#ops - 1].n = V3.LG.textoMenu()   -- "LOGROS  120 PM"
+    return ops
+end
+-- y en la pestana LOGROS: A abre la pantalla de LOGROS
+V3.LGX.accionBase = Menu.accion
+function Menu.accion(a)
+    if a == "a" and not G.confirma and G.menu.tab == Menu.LOG then V3.LG.pantalla(); return end
+    return V3.LGX.accionBase(a)
+end
+V3.M.bVerMas = {{"A", "PUNTOS MAXIMOT"}, {"^ V", "VER MAS"}, {"B", "VOLVER"}}   -- (antes) {{"^ V", "VER MAS"}, {"B", "VOLVER"}}
+-- novedades: LOGROS y TEXTURAS NUEVAS (arriba de todo; salen otra vez una sola vez)
+NV.VER = 4   -- (antes) 3 (lo de la 3.0 sigue en la lista)
+table.insert(NV.LISTA, 1, {v = 4, col = C.verde, t = "TEXTURAS NUEVAS", d = "PAREDES DE METAL, PISO CON RELIEVE, MAQUINAS Y ROBOTS CON MAS DETALLE", i = function(x, y) icono("engrane", x - 3, y - 3, 1, C.verde) end})
+table.insert(NV.LISTA, 1, {v = 4, col = C.amarillo, t = "LOGROS", d = #V3.LGX.LISTA .. " LOGROS CON PUNTOS MAXIMOT (PM). VELOS EN EL TITULO O EN AJUSTES", i = function(x, y) icono("sol", x - 3, y - 3, 1, C.amarillo) end})
+-- (logros) fin
 
 -- MaximotOS: MENU RAPIDO (SELECT en la consola, F1 en la PC): seguir, guardar, cargar, brillo, volumen, salir, apagar
 require("menurapido").poner({nombre = "ROBOFABRICA ESTELAR", guardar = function() guardar() end})

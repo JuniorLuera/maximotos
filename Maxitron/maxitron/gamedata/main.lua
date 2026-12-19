@@ -482,8 +482,11 @@ local function medalla(id)
     for i, m in ipairs(MEDALLAS) do
         if m.id == id and not save.medallas[i] then
             save.medallas[i] = true
-            avisar("MEDALLA: " .. m.nombre, C.amarillo, 3)
-            SND.tocar("vida")
+            -- avisar("MEDALLA: " .. m.nombre, C.amarillo, 3)   (antes)
+            -- SND.tocar("vida")   (antes)
+            -- (logros) ahora cada medalla tambien es un LOGRO: sale su cartel con PUNTOS MAXIMOT (sin aviso doble)
+            if G.LG and G.LG.porId[id] then G.LG.ganar(id)
+            else avisar("MEDALLA: " .. m.nombre, C.amarillo, 3); SND.tocar("vida") end
         end
     end
 end
@@ -526,6 +529,7 @@ function Lz.espejo(g)
     for y = 0, g.h - 1 do for x = 0, floor(g.w / 2) - 1 do g[y * g.w + (g.w - 1 - x) + 1] = g[y * g.w + x + 1] end end
 end
 function Lz.borde(g, c)
+    if ART.TEX and ART.TEX.on then ART.TEX.sombrear(g) end   -- (texturas) luz arriba a la izquierda y sombra abajo a la derecha (personajes)
     c = c or C.oscuro
     local w, h, marcar = g.w, g.h, {}
     for y = 0, h - 1 do for x = 0, w - 1 do
@@ -1236,10 +1240,25 @@ function ART.tiles(i, tm)
         else -- ladrillo (fortaleza)
             Lz.r(g, 0, 3, 8, 1, os); Lz.r(g, 0, 7, 8, 1, os); Lz.r(g, 3, 0, 1, 3, os); Lz.r(g, 6, 4, 1, 3, os); Lz.p(g, 1, 1, cla(me, 0.25))
         end
+        if ART.TEX then ART.TEX.base(g, k, i, tm) end   -- (texturas) motitas, piedritas, grietas y bisel en cada cuadro
     end
     local pre = "t" .. i .. "_"
     local g = Lz.nuevo(8, 8); base(g, 0); ART.poner(pre .. "fill", g)
-    g = Lz.nuevo(8, 8); base(g, 1); Lz.r(g, 0, 0, 8, 2, cl); Lz.r(g, 0, 2, 8, 1, os); Lz.p(g, 2, 2, cl); Lz.p(g, 6, 2, cl); ART.poner(pre .. "top", g)
+    g = Lz.nuevo(8, 8); base(g, 1); Lz.r(g, 0, 0, 8, 2, cl); Lz.r(g, 0, 2, 8, 1, os); Lz.p(g, 2, 2, cl); Lz.p(g, 6, 2, cl)
+    if ART.TEX then ART.TEX.top(g, 0, tm) end   -- (texturas) la orilla de arriba con brillo y bordecito irregular
+    ART.poner(pre .. "top", g)
+    -- g = Lz.nuevo(8, 8); base(g, 1); Lz.r(g, 0, 0, 8, 2, cl); Lz.r(g, 0, 2, 8, 1, os); Lz.p(g, 2, 2, cl); Lz.p(g, 6, 2, cl); ART.poner(pre .. "top", g)   (antes)
+    -- (texturas) 2 dibujos mas de relleno y de orilla: cada cuadro escoge uno con una semilla fija (no parpadea)
+    if ART.TEX then
+        for v = 2, 3 do
+            local kb = (tm.estilo == "juguete") and 0 or (v + 1)   -- (el juguete escoge su color con k: se queda igual)
+            ART.TEX.deco = v - 1
+            g = Lz.nuevo(8, 8); base(g, kb); ART.poner(pre .. "fill" .. v, g)
+            g = Lz.nuevo(8, 8); base(g, (tm.estilo == "juguete") and 1 or (v + 3)); Lz.r(g, 0, 0, 8, 2, cl); Lz.r(g, 0, 2, 8, 1, os); Lz.p(g, 2, 2, cl); Lz.p(g, 6, 2, cl)
+            ART.TEX.top(g, v - 1, tm); ART.poner(pre .. "top" .. v, g)
+            ART.TEX.deco = nil
+        end
+    end
     g = Lz.nuevo(8, 8); Lz.r(g, 0, 0, 8, 3, cl); Lz.r(g, 0, 3, 8, 1, os); Lz.r(g, 1, 4, 1, 2, os); Lz.r(g, 6, 4, 1, 2, os); Lz.p(g, 3, 1, C.blanco); ART.poner(pre .. "plat", g)
     g = Lz.nuevo(8, 8); Lz.r(g, 1, 0, 1, 8, ac); Lz.r(g, 6, 0, 1, 8, ac); Lz.r(g, 1, 1, 6, 1, cla(ac, 0.3)); Lz.r(g, 1, 5, 6, 1, cla(ac, 0.3)); Lz.r(g, 2, 2, 4, 1, osc(ac)); Lz.r(g, 2, 6, 4, 1, osc(ac)); ART.poner(pre .. "esc", g)
     g = Lz.nuevo(8, 8); Lz.r(g, 0, 6, 8, 2, C.grisO)
@@ -1275,6 +1294,7 @@ function ART.fondo(tm)
         lg.setColor(a[1] + (b[1] - a[1]) * t, a[2] + (b[2] - a[2]) * t, a[3] + (b[3] - a[3]) * t, 1)
         lg.rectangle("fill", 0, y, 256, 4)
     end
+    if ART.TEX then ART.TEX.cielo(tm) end   -- (texturas) el cielo con tramado entre franjas (sin escalones)
     local d = tm.deco
     local function siluetas(y0, alto, col, n, picos)
         lg.setColor(col)
@@ -1402,6 +1422,7 @@ function ART.fondo(tm)
         lg.setColor(0.25, 0.18, 0.32); lg.rectangle("fill", 0, 110, 256, 5); lg.rectangle("fill", 120, 0, 6, 200)
         for k = 1, 30 do lg.setColor(1, 0.3, 0.3, r:random() * 0.6); lg.rectangle("fill", r:random(0, 255), r:random(0, 199), 1, 1) end
     end
+    if ART.TEX then ART.TEX.fondo(tm) end   -- (texturas) neblina abajo y sombra arriba (da profundidad al fondo)
     lg.pop()
 end
 
@@ -2369,6 +2390,7 @@ function HE.actualizar(dt)
         if G.dios then HE.rescatar(nil)
         elseif save.dif == 1 then HE.rescatar(6)
         elseif HE.helice then HE.helice = false; avisar("LA HELICE TE RESCATO!", C.cian, 1.5); HE.rescatar(4)
+            if G.LG then G.LG.ganar("helice") end   -- (logros) secreto: la HELICE te salvo
         else HE.hp = 0; HE.morir() end
     end
     -- animacion
@@ -2451,6 +2473,7 @@ function BL.dispararHeroe(tipo)
         SND.tocar("cargaG")
     end
     HE.dispT = 0.18
+    if G.LGX then G.LGX.disparo() end   -- (logros) cuenta los disparos del MAXI CANON
 end
 -- local MAXARMA = {2, 2, 1, 1, 2, 1, 1, 3} (antes)
 local MAXARMA = {2, 2, 1, 1, 2, 1, 1, 3, 2, 4, 1, 2}
@@ -3772,7 +3795,10 @@ function N.rehacerChunk(k)
         for r = 1, FILAS do
             local t = col[r]
             local q
-            if t == 1 then q = (r == 1 or SOLIDO_T[col[r - 1]] or col[r - 1] == 11) and qFill or qTop
+            -- if t == 1 then q = (r == 1 or SOLIDO_T[col[r - 1]] or col[r - 1] == 11) and qFill or qTop   (antes)
+            if t == 1 then
+                q = (r == 1 or SOLIDO_T[col[r - 1]] or col[r - 1] == 11) and qFill or qTop
+                if ART.TEX and ART.TEX.listo then q = ART.TEX.variante(pre, q == qFill, c, r) or q end   -- (texturas) cada cuadro su dibujo (semilla fija)
             elseif t == 2 then q = qPin elseif t == 3 then q = qEsc elseif t == 4 then q = qPlat
             elseif t == 8 then q = qHie elseif t == 9 then q = qRom end
             if q then l:add(q, (c - 1) * T, (r - 1) * T) end
@@ -4556,7 +4582,7 @@ function DIB.fondoMenu(c1, c2)
         lg.rectangle("fill", (s[1] - G.t * s[3] * 3) % W, s[2], 1, 1)
     end
 end
-function DIB.titulo()
+function DIB.titulo()   -- (antes) este titulo ya no se usa: el nuevo esta al final, en (menu)
     DIB.fondoMenu({0.06, 0.03, 0.14}, {0.25, 0.08, 0.12})
     -- engranes del fondo
     lg.setColor(0.35, 0.15, 0.3, 0.5)
@@ -4808,16 +4834,21 @@ end
 function DIB.ajustes()
     for i, op in ipairs(M.AJUSTES) do
         -- local y = 20 + (i - 1) * 17   (antes)
-        local y = 20 + (i - 1) * ((#M.AJUSTES > 7) and 15 or 17)   -- (3.0) una opcion mas: TRAJE
+        -- local y = 20 + (i - 1) * ((#M.AJUSTES > 7) and 15 or 17)   -- (3.0) una opcion mas: TRAJE   (antes)
+        local paso = (#M.AJUSTES > 8) and 13 or ((#M.AJUSTES > 7) and 15 or 17)   -- (logros) una opcion mas: LOGROS
+        local y = 20 + (i - 1) * paso
         local sel = i == G.asel
-        panel(10, y, 180, 14, sel and C.panel3 or C.panel, sel and C.amarillo or nil)
+        -- panel(10, y, 180, 14, sel and C.panel3 or C.panel, sel and C.amarillo or nil)   (antes)
+        panel(10, y, 180, min(14, paso - 1), sel and C.panel3 or C.panel, sel and C.amarillo or nil)   -- (logros)
         local txt = op
         if op == "DIFICULTAD" then txt = "DIFICULTAD: < " .. DIFS[save.dif].nombre .. " >"
         elseif op == "SONIDO" then txt = "SONIDO: " .. (save.sonido and "SI" or "NO")
         elseif op == "MUSICA" then txt = "MUSICA: " .. (save.musica and "SI" or "NO")
         elseif op == "TRAJE" then txt = (save.doomsday > 0) and ("TRAJE: " .. ((save.trajeOn == 1) and "DOOMSDAY" or "NORMAL")) or "TRAJE DOOMSDAY: BLOQUEADO"   -- (3.0)
-        elseif op == "BORRAR PARTIDA" and G.confirmar == "borrar" then txt = "SEGURO? A OTRA VEZ PARA BORRAR" end
-        F.texto(txt, 16, y + 5, sel and C.amarillo or C.blanco)
+        elseif op == "BORRAR PARTIDA" and G.confirmar == "borrar" then txt = "SEGURO? A OTRA VEZ PARA BORRAR"
+        elseif op == "LOGROS" then txt = G.LG.textoMenu() end   -- (logros) "LOGROS  120 PM"
+        -- F.texto(txt, 16, y + 5, sel and C.amarillo or C.blanco)   (antes)
+        F.texto(txt, 16, y + floor((min(14, paso - 1) - 5) / 2) + 1, sel and C.amarillo or C.blanco)   -- (logros)
     end
     if M.AJUSTES[G.asel] == "DIFICULTAD" then
         local ls = F.lineas(DIFS[save.dif].txt, 180)
@@ -4880,7 +4911,8 @@ function DIB.pausa()
     panel(14, 14, 172, 172, C.panel, C.naranja)
     F.centroS("PAUSA - ARMAS", 20, C.amarillo)
     local ops = G.pausaOps
-    local paso = (#ops > 12) and 9 or 12
+    -- local paso = (#ops > 12) and 9 or 12   (antes)
+    local paso = (#ops > 16) and 8 or ((#ops > 12) and 9 or 12)   -- (logros) con LOGROS caben 17 opciones
     for i, o in ipairs(ops) do
         -- local y = 30 + (i - 1) * 12 (antes)
         local y = 29 + (i - 1) * paso
@@ -4896,6 +4928,7 @@ function DIB.pausa()
             local txt
             if o == "bateria" then txt = "USAR BATERIA (" .. save.baterias .. ")"
             elseif o == "bateriaArma" then txt = "BATERIA DE ARMAS (" .. save.bateriasArma .. ")"
+            elseif o == "logros" then txt = G.LG.textoMenu()   -- (logros) "LOGROS  120 PM"
             else txt = (G.confirmar == "salir") and "SEGURO? A PARA SALIR" or "SALIR DEL NIVEL" end
             F.texto(txt, 32, y + 2, sel and C.amarillo or C.grisC)
         end
@@ -5472,6 +5505,7 @@ do
             local n = (save.tornDoble > 0) and 50 or 25
             save.tornillos = min(9999, save.tornillos + n); save.total = save.total + n
             SND.tocar("vida"); avisar("TORNILLO ARCOIRIS! +" .. n, C.cian, 1.4)
+            if G.LG then G.LG.ganar("arcoiris") end   -- (logros) secreto: TORNILLO ARCOIRIS
             return
         end
         V3.recogerBase(it)
@@ -6127,6 +6161,653 @@ function love.quit()
     if save then S.guardar() end
 end
 
+
+-- ===================================================================== (menu) MENUS COMO EL DE EXCAVABOT
+-- Titulo: MAXITRON dispara a robots que llegan caminando y explotan, logo con letras que suben y bajan
+-- y un brillo que las recorre, subtitulo en una franja, "PRESIONA A" en un panel con flechas,
+-- barra de jefes, estrellas y tornillos, y ayuda de botones.
+-- Dificultad, ajustes, pausa y "sin vidas": la opcion elegida tiene flechas que se mueven.
+-- Optimizado: no se crean tablas ni textos nuevos en cada cuadro (la barra se arma solo si cambia).
+DIB.M3 = DIB.M3 or {}
+do
+    local M3 = DIB.M3
+    M3.LOGO = {"M", "A", "X", "I", "T", "R", "O", "N"}   -- (menu)
+    M3.ENEMIGOS = {"brasa", "pingu", "anguila", "brasa"}   -- (menu) robots que caminan hacia MAXITRON
+    -- (menu) flechas que se mueven a los lados de la opcion elegida
+    function M3.flechas(x, y, w, h)
+        local b = floor(G.t * 4) % 2
+        local ty = y + floor((h - 5) / 2)
+        F.texto(">", x - 6 + b, ty, C.amarillo)
+        F.texto("<", x + w + 3 - b, ty, C.amarillo)
+    end
+    -- (menu) un boton de ayuda: cuadrito de color con la letra y su texto
+    function M3.boton(letra, txt, y)
+        local wl = F.ancho(letra) + 4
+        local total = wl + 3 + F.ancho(txt)
+        local x = floor((W - total) / 2)
+        color(C.verde); lg.rectangle("fill", x, y - 1, wl, 7)
+        F.texto(letra, x + 2, y, C.oscuro)
+        F.sombra(txt, x + wl + 3, y, C.blanco)
+    end
+    -- (menu) barra de abajo (el texto se arma solo si cambia)
+    function M3.txtBarra()
+        local j, e, t = S.numJefes(), S.numEstrellas(), save.tornillos or 0
+        if j ~= M3.bJ or e ~= M3.bE or t ~= M3.bT or not M3.barra then
+            M3.bJ, M3.bE, M3.bT = j, e, t
+            M3.barra = "JEFES " .. j .. "/8   ESTRELLAS " .. e .. "/" .. (NIVELES * 3) .. "   TORNILLOS " .. t
+        end
+        return M3.barra
+    end
+    -- (antes) DIB.titulo de arriba (se queda como estaba, ya no se usa)
+    M3.tituloAntes = DIB.titulo
+    function DIB.titulo()
+        DIB.fondoMenu({0.06, 0.03, 0.14}, {0.25, 0.08, 0.12})
+        local t = G.t
+        -- engranes del fondo (como antes)
+        lg.setColor(0.35, 0.15, 0.3, 0.5)
+        for k = 0, 1 do
+            local x, y = (k == 0) and 30 or 172, (k == 0) and 100 or 62
+            lg.circle("fill", x, y, 22)
+            for j = 0, 7 do local a = j * PI / 4 + t * ((k == 0) and 0.4 or -0.4); lg.rectangle("fill", x + cos(a) * 22 - 4, y + sin(a) * 22 - 4, 8, 8) end
+        end
+        -- logo: letras que suben y bajan con sombra y un brillo que las recorre
+        if not M3.logoX then
+            M3.logoX = {}
+            local x = 0
+            for i = 1, #M3.LOGO do M3.logoX[i] = x; x = x + F.fuente:getWidth(M3.LOGO[i]) * 4 end
+            M3.logoW = x - 4
+        end
+        local x0 = floor((W - M3.logoW) / 2)
+        local brillo = floor(t * 8) % (#M3.LOGO + 8)
+        for i = 1, #M3.LOGO do
+            local dy = floor(sin(t * 3 + i * 0.8) * 2 + 0.5)
+            local x = x0 + M3.logoX[i]
+            local ch = M3.LOGO[i]
+            F.grande(ch, x + 2, 19 + dy + 2, 4, C.verdeO)
+            F.grande(ch, x, 19 + dy, 4, (i == brillo) and C.amarillo or ((i == brillo - 1) and C.naranjaC or C.naranja))
+        end
+        -- subtitulo en una franja oscura
+        lg.setColor(0, 0, 0, 0.5); lg.rectangle("fill", 34, 44, 132, 9)
+        F.centroS("CONTRA EL PROFESOR TORNILLO", 46, C.verdeC)
+        -- el profesor mirando desde arriba (como antes)
+        lg.setColor(1, 1, 1, 1)
+        sprite("tornillo_cara", 162, 60, 1.5)
+        F.texto("?", 156, 64, C.amarillo)
+        -- piso de metal
+        color(C.panel2); lg.rectangle("fill", 0, 128, W, 10)
+        color(C.grisO); lg.rectangle("fill", 0, 128, W, 1)
+        color(C.panel); for k = 0, 12 do lg.rectangle("fill", (k * 16 - floor(t * 20) % 16), 131, 1, 7) end
+        -- un robot llega caminando y MAXITRON le dispara hasta que explota
+        local P = 2.6
+        local ciclo = floor(t / P)
+        local f = (t % P) / P
+        local id = M3.ENEMIGOS[ciclo % #M3.ENEMIGOS + 1]
+        local d = ENE[id]
+        local ex = floor(205 - min(f, 0.75) * 100)
+        local ey = 128 - d.h * 2
+        lg.setColor(1, 1, 1, 1)
+        if f < 0.75 then
+            local s = d.sprs[floor(t * 6) % 2 + 1]
+            lg.draw(ART.atlas, s.q, ex, ey, 0, 2, 2)
+        else
+            local k = min(3, floor((f - 0.75) / 0.25 * 4) + 1)
+            lg.draw(ART.atlas, DIB.qBoom[k], ex, ey - 4, 0, 2, 2)
+        end
+        -- balas (salen del canon cada 0.4 s y se acaban al llegar al robot)
+        local hx, hy = 24, 68 + floor(sin(t * 2) * 1.5)
+        if f < 0.75 then
+            for k = 0, 3 do
+                local bx = 70 + ((t + k * 0.4) % 1.6) * 110
+                if bx < ex then lg.draw(ART.atlas, SPR.b_bala.q, floor(bx), 92 + hy - 68, 0, 1.5, 1.5) end
+            end
+        end
+        -- sombra y MAXITRON
+        lg.setColor(0, 0, 0, 0.35); lg.ellipse("fill", hx + 24, 128, 22, 3)
+        lg.setColor(1, 1, 1, 1)
+        local hs = ART.heroeF[0].parado
+        lg.draw(ART.atlas, hs.q, hx, hy, 0, 3, 3)
+        -- "PRESIONA A" en su panel con flechas
+        local bord = (floor(t * 4) % 2 == 0) and C.amarillo or C.naranja
+        panel(45, 142, 110, 14, C.panel3, bord)
+        M3.flechas(45, 142, 110, 14)
+        F.centroS("PRESIONA A", 147, C.amarillo)
+        -- barra de jefes, estrellas y tornillos
+        if save then
+            lg.setColor(0, 0, 0, 0.6); lg.rectangle("fill", 0, 160, W, 10)
+            F.centro(M3.txtBarra(), 163, C.dorado)
+        end
+        M3.boton("A", "EMPEZAR", 176)
+        F.centro("MAXIMOTO GAMES", 190, C.gris)
+        F.texto("V3.0", W - 4 - F.ancho("V3.0"), 3, C.cian)   -- (3.0)
+        if save and (save.doomsday or 0) > 0 then local tx = "DOOMSDAY x" .. NUM[save.doomsday]; F.texto(tx, W - 4 - F.ancho(tx), 10, C.rojo) end   -- (3.0)
+    end
+    -- (menu) dificultad: flechas en la elegida
+    M3.difBase = DIB.dificultad
+    function DIB.dificultad()
+        M3.difBase()
+        M3.flechas(20, 44 + (G.dsel - 1) * 42, 160, 36)
+    end
+    -- (menu) ajustes: flechas en la elegida
+    M3.ajuBase = DIB.ajustes
+    function DIB.ajustes()
+        M3.ajuBase()
+        -- M3.flechas(10, 20 + (G.asel - 1) * ((#M.AJUSTES > 7) and 15 or 17), 180, 14)   (antes)
+        local paso = (#M.AJUSTES > 8) and 13 or ((#M.AJUSTES > 7) and 15 or 17)   -- (logros)
+        M3.flechas(10, 20 + (G.asel - 1) * paso, 180, min(14, paso - 1))
+    end
+    -- (menu) sin vidas: flechas en la elegida
+    M3.goBase = DIB.gameover
+    function DIB.gameover()
+        M3.goBase()
+        M3.flechas(40, 100 + (G.menu.go - 1) * 20, 120, 15)
+    end
+    -- (menu) pausa: la opcion elegida tiene borde que parpadea y flecha
+    M3.pausaBase = DIB.pausa
+    function DIB.pausa()
+        M3.pausaBase()
+        local ops = G.pausaOps
+        if not ops then return end
+        -- local paso = (#ops > 12) and 9 or 12   (antes)
+        local paso = (#ops > 16) and 8 or ((#ops > 12) and 9 or 12)   -- (logros)
+        local y = 29 + (G.psel - 1) * paso
+        local b = floor(G.t * 4) % 2
+        color((b == 0) and C.amarillo or C.naranja)
+        lg.rectangle("line", 19.5, y - 0.5, 162, paso - 2)
+        F.texto("<", 189 - b, y + 2, C.amarillo)
+    end
+end
+
+-- ===== (musica doom) INICIO =====
+-- =====================================================================
+-- (musica doom) (idea de Maximo) MUSICA NUEVA DEL DOOMSDAY
+--   Cuando llega el Doomsday la musica de siempre se apaga despacito y entra
+--   una cancion epica (rapida, con tambores). Cuando sale el REY DEL FIN suena
+--   otra mas fuerte, la del jefe. Al terminar regresa la musica de siempre.
+--   Las dos canciones son originales y se arman aqui mismo con ondas:
+--   se van armando poquito a poco en cada cuadro para no trabar el juego.
+--   Si el Doomsday llega antes de que esten listas, sigue la musica de siempre
+--   y se arman mas rapido (pero sin congelar la consola) hasta que esten.
+--   Todo vive en la tabla global DMus (no agrega locales de arriba).
+-- =====================================================================
+DMus = {listas = false, pistas = {}, SR = 22050, VOL = 0.8, POR_CUADRO = 2000, RAPIDO = 12000,
+    factor = 1, m = nil, base = nil, puesto = nil, sem = 20261218,
+    medida = {ms = 0, cuadros = 0, max = 0, listoEn = nil, t0 = nil}}
+-- ---- lo de este juego (Maxitron) ----
+DMus.TONO, DMus.PULSO = 1, 0.2
+DMus.BPM_DOOM, DMus.BPM_JEFE = 152, 178
+DMus.ORDEN_DOOM, DMus.ORDEN_JEFE = {1, 2, 4, 3}, {3, 2, 1, 4}
+DMus.CAMBIOS_DOOM, DMus.CAMBIOS_JEFE = {}, {}
+-- el Doomsday vive en V3.doom; al sobrevivir la cuenta se pone V3.doom.rey y baja EL REY DEL FIN.
+-- Al ganarle se borra el Doomsday pero sigue su escena final (V3.cine "fin"): esa tambien es del jefe
+function DMus.quiere()
+    local d = V3.doom
+    if not d then
+        if V3.cine and V3.cine.tipo == "fin" then return DMus.jefe end
+        return nil
+    end
+    if d.rey then return DMus.jefe end
+    return DMus.doom
+end
+-- la musica de siempre es MUS.actual (la pone MUS.tocar)
+function DMus.normal() return MUS.actual end
+-- AJUSTES: MUSICA SI / NO
+function DMus.ajuste() return (save and save.musica) and 1 or 0 end
+function DMus.pausado()
+    if G.estado == "pausa" then return "pausa" end
+    if G.estado ~= "juego" then return "menu" end
+end
+-- notas MIDI; 0 = silencio, -1 = la nota de antes sigue sonando
+DMus.MEL_DOOM = {
+    74, 0, 74, 72, 70, 0, 69, 0,     70, 70, 69, 67, 69, -1, -1, 0,
+    74, 0, 74, 77, 76, 0, 74, 73,    74, -1, -1, -1, 0, 0, 69, 0,
+    77, 0, 77, 76, 74, 0, 72, 0,     70, 0, 72, 74, 73, -1, 69, 0,
+    74, 76, 77, 79, 81, -1, 79, 77,  76, -1, 73, -1, 74, -1, 0, 0,
+}
+DMus.BAJO_DOOM = {38, 34, 38, 33, 41, 31, 38, 33}
+DMus.MEL_JEFE = {
+    62, 0, 62, 65, 64, 0, 62, 0,     69, 0, 68, 0, 67, 0, 66, 65,
+    62, 0, 62, 65, 64, 0, 62, 0,     70, -1, 69, -1, 68, -1, 67, -1,
+    74, 0, 74, 77, 76, 0, 74, 0,     81, 0, 80, 0, 79, 0, 78, 77,
+    74, 77, 81, 77, 74, 77, 81, 77,  82, -1, 81, -1, 80, -1, 74, 0,
+}
+DMus.BAJO_JEFE = {38, 38, 38, 34, 38, 38, 38, 34}
+
+-- ruido propio (no usa math.random para no cambiar los numeros del juego)
+function DMus.ruido()
+    DMus.sem = (DMus.sem * 16807) % 2147483647
+    return DMus.sem / 1073741823.5 - 1
+end
+-- lee una variable local del juego escondida dentro de una funcion (por ejemplo musicaActual)
+function DMus.leerLocal(fn, nombre)
+    if type(fn) ~= "function" then return nil end
+    local i = 1
+    while true do
+        local n, v = debug.getupvalue(fn, i)
+        if not n then return nil end
+        if n == nombre then return v end
+        i = i + 1
+    end
+end
+function DMus.hz(m) return 440 * 2 ^ ((m - 69) / 12) end
+-- cada juego cambia un poquito la cancion: otro tono, otro orden de frases y otros cambios de notas
+function DMus.variar(mel, orden, tono, cambios)
+    local r = {}
+    for f = 1, 4 do
+        local de = (orden[f] - 1) * 16
+        for k = 1, 16 do r[#r + 1] = mel[de + k] end
+    end
+    for k, v in pairs(cambios or {}) do r[k] = v end
+    for k = 1, #r do if r[k] > 0 then r[k] = r[k] + tono end end
+    return r
+end
+function DMus.nueva(nombre, bpm, mel, bajos, fuerte, tono)
+    local paso = 60 / bpm / 2
+    local n = math.floor(#mel * paso * DMus.SR)
+    -- se calcula una vez cual nota suena en cada paso, desde cuando y su frecuencia
+    local fm, ini, fb = {}, {}, {}
+    local ult, desde = 0, 0
+    for k = 1, #mel do
+        local m = mel[k]
+        if m ~= -1 then ult = m; desde = k - 1 end
+        fm[k] = (ult > 0) and DMus.hz(ult) or 0; ini[k] = desde
+        local r = bajos[math.floor((k - 1) / 8) % #bajos + 1] + tono
+        if (k - 1) % 4 == 2 then r = r + 12 end
+        fb[k] = DMus.hz(r)
+    end
+    local p = {nombre = nombre, paso = paso, n = n, i = 0, sd = love.sound.newSoundData(n, DMus.SR, 16, 1),
+        fm = fm, ini = ini, fb = fb, fuerte = fuerte, largo = #mel, vol = 0}
+    DMus.pistas[#DMus.pistas + 1] = p
+    return p
+end
+function DMus.muestra(p, t)
+    local paso = p.paso
+    local k = math.floor(t / paso)
+    if k >= p.largo then k = p.largo - 1 end
+    local tt = t - k * paso
+    local v = 0
+    -- la melodia: onda de pulso + una voz mas grave para que suene gorda
+    local f = p.fm[k + 1]
+    if f > 0 then
+        local dt = t - p.ini[k + 1] * paso
+        local env = math.max(0.35, 1 - dt / (paso * 3))
+        if dt < 0.01 then env = env * dt / 0.01 end
+        local ph = (t * f) % 1
+        v = v + ((ph < DMus.PULSO) and 1 or -1) * 0.055 * env
+        local ph2 = (t * f * 0.5) % 1
+        v = v + (math.abs(ph2 * 4 - 2) - 1) * 0.035 * env
+    end
+    -- el bajo: diente de sierra que salta de octava
+    local tb = p.fuerte and (tt % (paso / 2)) or tt
+    v = v + (((t * p.fb[k + 1]) % 1) * 2 - 1) * 0.05 * math.max(0, 1 - tb / paso * 0.9)
+    -- tambores: bombo en cada tiempo, tarola en el 2 y el 4, platillito siempre
+    if k % 2 == 0 and tt < 0.13 then
+        v = v + math.sin(2 * math.pi * (150 * tt - 380 * tt * tt)) * (1 - tt / 0.13) * 0.13
+    end
+    if p.fuerte and k % 8 == 7 and tt < 0.1 then
+        v = v + math.sin(2 * math.pi * (140 * tt - 350 * tt * tt)) * (1 - tt / 0.1) * 0.1
+    end
+    if k % 4 == 2 and tt < 0.11 then v = v + DMus.ruido() * (1 - tt / 0.11) * 0.065 end
+    if tt < 0.025 then v = v + DMus.ruido() * (1 - tt / 0.025) * 0.022 end
+    -- al empezar la cancion: un golpe de aviso
+    if k == 0 and tt < 0.3 then v = v + DMus.ruido() * (1 - tt / 0.3) * 0.04 end
+    return math.max(-1, math.min(1, v))
+end
+-- arma un pedacito de las canciones (primero la que se necesita ya)
+function DMus.armar(cuantos, primero)
+    local p = (primero and not primero.src) and primero or nil
+    if not p then
+        for _, q in ipairs(DMus.pistas) do if not q.src then p = q; break end end
+    end
+    if not p then DMus.listas = true; return end
+    local md = DMus.medida
+    local t0 = love.timer.getTime()
+    if not md.t0 then md.t0 = t0 end
+    local hasta = math.min(p.n - 1, p.i + cuantos - 1)
+    local sd, sr = p.sd, DMus.SR
+    for i = p.i, hasta do sd:setSample(i, DMus.muestra(p, i / sr)) end
+    p.i = hasta + 1
+    if p.i >= p.n then
+        p.src = love.audio.newSource(p.sd, "static")
+        p.src:setLooping(true); p.src:setVolume(0); p.vol = 0
+    end
+    local ms = (love.timer.getTime() - t0) * 1000
+    md.ms = md.ms + ms; md.cuadros = md.cuadros + 1
+    if ms > md.max then md.max = ms end
+    local pt = md[cuantos] or {ms = 0, n = 0, max = 0}
+    md[cuantos] = pt
+    pt.ms, pt.n = pt.ms + ms, pt.n + 1
+    if ms > pt.max then pt.max = ms end
+    if p.src then
+        local todas = true
+        for _, q in ipairs(DMus.pistas) do if not q.src then todas = false end end
+        if todas then md.listoEn = love.timer.getTime() - md.t0 end
+    end
+end
+DMus.doom = DMus.nueva("doom", DMus.BPM_DOOM, DMus.variar(DMus.MEL_DOOM, DMus.ORDEN_DOOM, DMus.TONO, DMus.CAMBIOS_DOOM), DMus.BAJO_DOOM, false, DMus.TONO)
+DMus.jefe = DMus.nueva("jefe", DMus.BPM_JEFE, DMus.variar(DMus.MEL_JEFE, DMus.ORDEN_JEFE, DMus.TONO, DMus.CAMBIOS_JEFE), DMus.BAJO_JEFE, true, DMus.TONO)
+
+function DMus.update(dt)
+    local fuera = DMus.pausado()       -- nil, "pausa" o "menu"
+    local q = (fuera ~= "menu") and DMus.quiere() or nil
+    if not DMus.listas then
+        -- (antes) DMus.armar(DMus.quiere() and 10000000 or DMus.POR_CUADRO)  -- congelaba la consola
+        DMus.armar(q and DMus.RAPIDO or DMus.POR_CUADRO, q)
+    end
+    if q and not q.src then q = nil end   -- todavia no esta lista: sigue sonando la de siempre
+    DMus.q = q
+    -- la musica de siempre baja cuando hay Doomsday y sube al terminar
+    local m = DMus.normal()
+    if m ~= DMus.m then
+        if DMus.m and DMus.base then DMus.m:setVolume(DMus.base) end   -- la de antes recupera su volumen
+        DMus.m = m
+        DMus.base = m and m:getVolume() or nil
+        DMus.puesto = DMus.base
+    end
+    local obj = (q and fuera == nil) and 0 or 1
+    if DMus.factor ~= obj then
+        local d = dt * ((obj == 0) and 1.5 or 0.5)
+        DMus.factor = (DMus.factor < obj) and math.min(obj, DMus.factor + d) or math.max(obj, DMus.factor - d)
+    end
+    if m then
+        local v = m:getVolume()
+        if math.abs(v - DMus.puesto) > 0.001 then DMus.base = v end   -- el juego le cambio el volumen
+        local nv = DMus.base * DMus.factor
+        if math.abs(nv - v) > 0.0005 then m:setVolume(nv) end
+        DMus.puesto = nv
+    end
+    local aj = DMus.ajuste()
+    for _, p in ipairs(DMus.pistas) do
+        if p.src then
+            if fuera == "menu" then
+                -- se salio al menu: la del Doomsday se calla de una vez
+                p.vol = 0; p.src:setVolume(0)
+                if p.src:isPlaying() then p.src:stop() end
+            elseif fuera == "pausa" then
+                -- en pausa se queda quieta y sigue donde iba al volver
+                if p.src:isPlaying() then p.src:pause() end
+            else
+                local o = (p == q) and DMus.VOL * aj or 0
+                if p.vol ~= o then
+                    local d = dt * ((p == q) and 1.2 or 0.8)
+                    p.vol = (p.vol < o) and math.min(o, p.vol + d) or math.max(o, p.vol - d)
+                    p.src:setVolume(p.vol)
+                end
+                if p.vol > 0 and not p.src:isPlaying() then p.src:play() end
+                if p.vol <= 0 and p.src:isPlaying() then p.src:stop() end
+            end
+        end
+    end
+end
+DMus._update = love.update
+function love.update(dt)
+    DMus._update(dt)
+    DMus.update(math.min(dt, 0.1))
+end
+-- (musica doom) fin
+
+-- =====================================================================
+-- (texturas) (idea de Maximo) TEXTURAS NUEVAS
+--   Todo se pinta UNA VEZ al cargar en el atlas (o en el fondo del nivel): no cuesta nada por cuadro.
+--   * suelos y paredes: motitas claras y oscuras, piedritas con luz y sombra, grietas con su orilla
+--     clara, bisel y remaches en el metal, y 3 dibujos de relleno y de orilla que cada cuadro escoge
+--     con una semilla fija (no parpadea ni hace diagonales repetidas)
+--   * fondos: el cielo con tramado entre franjas, sombra arriba y neblina abajo
+--   * MAXITRON, enemigos y jefes: luz arriba a la izquierda y sombra abajo a la derecha
+--   Vive en ART.TEX (no gasta locales de arriba).
+-- =====================================================================
+ART.TEX = {on = false, listo = true, deco = nil, cache = {}}
+do
+    local X = ART.TEX
+    local function mul(c, f)
+        if not c then return c end
+        return {min(1, c[1] * f), min(1, c[2] * f), min(1, c[3] * f), c[4]}
+    end
+    local function get(g, x, y) if x < 0 or y < 0 or x >= g.w or y >= g.h then return nil end return g[y * g.w + x + 1] end
+    local function put(g, x, y, c) if x >= 0 and y >= 0 and x < g.w and y < g.h then g[y * g.w + x + 1] = c end end
+    local function cambiar(g, x, y, f) local c = get(g, x, y); if c then put(g, x, y, mul(c, f)) end end
+    local function hash(x, y, s) return (x * 92821 + y * 68917 + ((x * y) % 13) * 7919 + s * 131) % 997 end
+    X.NATURAL = {roca = true, tierra = true, arena = true, luna = true, coral = true, hoja = true}
+    X.DECO = {[0] = 0, 0, -1, 1, 2, 1, 2}   -- k de cada dibujo -> su detalle (0 nada, 1 piedrita/remache, 2 grieta/raya)
+    -- el detalle de cada cuadro (se llama al final de base() en ART.tiles)
+    function X.base(g, k, i, tm)
+        local deco = X.deco or X.DECO[k] or 0
+        local e = tm.estilo
+        local s = i * 17 + k * 5
+        if X.NATURAL[e] then
+            for y = 0, 7 do for x = 0, 7 do
+                local v = hash(x, y, s) % 23
+                if v == 0 then cambiar(g, x, y, 1.14) elseif v == 1 or v == 2 then cambiar(g, x, y, 0.8) end
+            end end
+            if deco == 1 then   -- piedrita: luz arriba a la izquierda, sombra abajo a la derecha
+                local px, py = 1 + hash(1, 2, s) % 4, 1 + hash(3, 1, s) % 4
+                cambiar(g, px, py, 1.3); cambiar(g, px + 1, py, 1.12); cambiar(g, px, py + 1, 1.05)
+                cambiar(g, px + 1, py + 1, 0.72); cambiar(g, px + 2, py + 1, 0.62); cambiar(g, px + 1, py + 2, 0.62)
+            elseif deco == 2 then   -- grieta: raya oscura con su orilla clara justo abajo
+                local x0 = 1 + hash(2, 5, s) % 3
+                local pts = {{x0, 1}, {x0 + 1, 2}, {x0 + 1, 3}, {x0 + 2, 4}, {x0 + 3, 5}}
+                for _, p in ipairs(pts) do cambiar(g, p[1], p[2] + 1, 1.18) end
+                for _, p in ipairs(pts) do cambiar(g, p[1], p[2], 0.55) end
+            end
+        elseif e == "hielo" or e == "nube" then
+            for x = 0, 7 do cambiar(g, x, 6, 0.94); cambiar(g, x, 7, 0.88) end
+            if deco == 1 then   -- destello
+                local px, py = 2 + hash(4, 4, s) % 4, 2 + hash(5, 2, s) % 3
+                put(g, px, py, C.blanco); cambiar(g, px - 1, py, 1.25); cambiar(g, px + 1, py, 1.25); cambiar(g, px, py - 1, 1.25); cambiar(g, px, py + 1, 1.25)
+            elseif deco == 2 and e == "hielo" then   -- grieta del hielo
+                local x0 = 1 + hash(6, 1, s) % 3
+                for d = 0, 3 do cambiar(g, x0 + d, 2 + d, 0.7); cambiar(g, x0 + d, 3 + d, 1.2) end
+            end
+        else   -- metal, circuito, madera, ladrillo, juguete: bisel, desgaste y remaches
+            for x = 0, 7 do cambiar(g, x, 1, 1.06); cambiar(g, x, 6, 0.9) end
+            for y = 1, 6 do cambiar(g, 0, y, 1.05) end
+            for y = 0, 7 do for x = 0, 7 do if hash(x, y, s) % 41 == 0 then cambiar(g, x, y, 0.84) end end end
+            if deco == 1 then   -- remache con brillo y sombra
+                local px, py = (e == "ladrillo") and 4 or 5, (e == "ladrillo") and 1 or 3
+                cambiar(g, px, py, 1.4); cambiar(g, px + 1, py + 1, 0.62); cambiar(g, px + 1, py, 0.85); cambiar(g, px, py + 1, 0.85)
+            elseif deco == 2 then   -- rayon brillante
+                local py = 2 + hash(7, 3, s) % 3
+                for d = 0, 2 do cambiar(g, 1 + d, py + ((d == 2) and 1 or 0), 1.22) end
+            end
+        end
+    end
+    -- la orilla de arriba (pasto, nieve, borde de metal...): brillo arriba y bordecito irregular
+    function X.top(g, v, tm)
+        for x = 0, 7 do cambiar(g, x, 0, 1.1); cambiar(g, x, 1, 0.94) end
+        local px = 1 + (v * 3 + 2) % 6
+        cambiar(g, px, 0, 1.25)
+        if v == 1 then put(g, 4, 2, get(g, 4, 1)); put(g, 4, 3, mul(get(g, 4, 1), 0.85)); cambiar(g, 4, 4, 0.7)
+        elseif v == 2 then cambiar(g, 1, 1, 0.75); cambiar(g, 5, 1, 0.75); put(g, 3, 2, get(g, 3, 1)) end
+    end
+    -- cada cuadro de suelo escoge uno de 3 dibujos con una semilla fija por lugar
+    function X.variante(pre, esFill, c, r)
+        local v = ((c * 92821 + r * 68917 + ((c * r) % 13) * 7919) % 997) % 3
+        if v == 0 then return nil end
+        local ca = X.cache[pre]
+        if not ca then
+            ca = {fill = {}, top = {}}
+            for k = 2, 3 do
+                local a, b = SPR[pre .. "fill" .. k], SPR[pre .. "top" .. k]
+                ca.fill[k] = a and a.q; ca.top[k] = b and b.q
+            end
+            X.cache[pre] = ca
+        end
+        return (esFill and ca.fill or ca.top)[v + 1]
+    end
+    -- cielo: tramado de cuadritos entre una franja y la siguiente (se quitan los escalones)
+    function X.cielo(tm)
+        local a, b = tm.cielo[1], tm.cielo[2]
+        if not X.pts then
+            X.pts = {{}, {}}
+            for x = 0, 255, 2 do
+                local p1, p2 = X.pts[1], X.pts[2]
+                p1[#p1 + 1] = x + 0.5; p1[#p1 + 1] = 0.5
+                p2[#p2 + 1] = x + 1.5; p2[#p2 + 1] = 0.5
+            end
+        end
+        for y = 4, 199, 4 do
+            local t = y / 199
+            lg.setColor(a[1] + (b[1] - a[1]) * t, a[2] + (b[2] - a[2]) * t, a[3] + (b[3] - a[3]) * t, 1)
+            lg.push(); lg.translate(0, y - 2); lg.points(X.pts[1]); lg.pop()
+            lg.push(); lg.translate(0, y - 1); lg.points(X.pts[2]); lg.points(X.pts[1]); lg.pop()
+        end
+    end
+    -- sombra arriba y neblina abajo (con el color del horizonte)
+    function X.fondo(tm)
+        local b = tm.cielo[2]
+        for y = 0, 23, 2 do lg.setColor(0, 0, 0, 0.22 * (1 - y / 24)); lg.rectangle("fill", 0, y, 256, 2) end
+        for y = 150, 199, 2 do lg.setColor(b[1], b[2], b[3], 0.16 * ((y - 150) / 50)); lg.rectangle("fill", 0, y, 256, 2) end
+    end
+    -- personajes: antes de poner su borde, luz en las orillas de arriba e izquierda y sombra abajo y a la derecha
+    function X.sombrear(g)
+        local w, h = g.w, g.h
+        local o = {}
+        for i = 1, w * h do o[i] = g[i] end
+        for y = 0, h - 1 do for x = 0, w - 1 do
+            local c = o[y * w + x + 1]
+            if c then
+                local f = 1
+                if y == 0 or not o[(y - 1) * w + x + 1] then f = f * 1.2 elseif x == 0 or not o[y * w + x] then f = f * 1.1 end
+                if y == h - 1 or not o[(y + 1) * w + x + 1] then f = f * 0.74 elseif x == w - 1 or not o[y * w + x + 2] then f = f * 0.84 end
+                if f ~= 1 then g[y * w + x + 1] = mul(c, f) end
+            end
+        end end
+    end
+    -- solo a los personajes (MAXITRON, enemigos, mini jefes y jefes)
+    for _, n in ipairs({"heroe", "enemigos", "minis", "jefes", "final", "extra"}) do
+        local base = ART[n]
+        ART[n] = function(...) X.on = true; base(...); X.on = false end
+    end
+end
+-- (texturas) fin
+
+-- =====================================================================
+-- (logros) (idea de Maximo) LOGROS: GANA PUNTOS MAXIMOT
+--   El modulo comun es logros.lua (el mismo en todos los juegos). Aqui esta la lista de
+--   Maxitron y donde se ganan. Las 22 MEDALLAS siguen igual y ahora tambien son logros
+--   nuevos con su cartel (sin el aviso viejo). Todo vive en G.LG y G.LGX.
+-- =====================================================================
+G.LGX = {}
+G.LGX.LISTA = {
+    -- disparar
+    {id = "primer_disparo", nombre = "PRIMER DISPARO",     txt = "DISPARA TU MAXI CANON",           pts = 10,  cuenta = "disparos", meta = 1},
+    {id = "disparos_1000",  nombre = "GATILLO RAPIDO",     txt = "DISPARA 1000 VECES",              pts = 25,  cuenta = "disparos", meta = 1000},
+    {id = "disparos_10000", nombre = "LLUVIA DE BALAS",    txt = "DISPARA 10000 VECES",             pts = 50,  cuenta = "disparos", meta = 10000},
+    -- enemigos
+    {id = "ene_1",          nombre = "PRIMER ROBOT",       txt = "VENCE A TU PRIMER ENEMIGO",       pts = 10,  meta = 1},
+    {id = "cazador",        nombre = "CAZADOR",            txt = "VENCE A 200 ENEMIGOS",            pts = 25,  meta = 200},
+    {id = "ene_1000",       nombre = "CHATARRERO",         txt = "VENCE A 1000 ENEMIGOS",           pts = 50,  meta = 1000},
+    -- jefes
+    {id = "jefe1",          nombre = "PRIMER JEFE",        txt = "VENCE A TU PRIMER JEFE",          pts = 10,  meta = 1},
+    {id = "jefe4",          nombre = "MEDIO CAMINO",       txt = "VENCE A 4 JEFES",                 pts = 25,  meta = 4},
+    {id = "jefe8",          nombre = "LOS OCHO JEFES",     txt = "VENCE A LOS 8 JEFES",             pts = 50,  meta = 8},
+    {id = "debil",          nombre = "PUNTO DEBIL",        txt = "USA EL ARMA DEBIL DE UN JEFE",    pts = 10},
+    {id = "sindano",        nombre = "SIN UN RASGUNO",     txt = "VENCE UN JEFE SIN RECIBIR DANO",  pts = 50},
+    {id = "dificil",        nombre = "VALIENTE",           txt = "PASA UN NIVEL EN DIFICIL",        pts = 50},
+    {id = "armas12",        nombre = "ARSENAL COMPLETO",   txt = "CONSIGUE LAS 12 ARMAS",           pts = 50},
+    -- avance
+    {id = "fuerte1",        nombre = "A LA FORTALEZA",     txt = "SUPERA LA FORTALEZA 1",           pts = 25},
+    {id = "campeon",        nombre = "ADIOS TORNILLO",     txt = "VENCE AL PROFESOR TORNILLO",      pts = 100},
+    {id = "estelar",        nombre = "MUNDO ESTELAR",      txt = "VENCE AL REY COMETA",             pts = 100},
+    {id = "engrane",        nombre = "ENGRANE DORADO",     txt = "ENCUENTRA UN ENGRANE DORADO",     pts = 10},
+    {id = "estrellas",      nombre = "30 ESTRELLAS",       txt = "JUNTA 30 ESTRELLAS",              pts = 50,  meta = 30},
+    {id = "engranes",       nombre = "RELOJERO",           txt = "JUNTA TODOS LOS ENGRANES",        pts = 100},
+    -- tornillos y tienda
+    {id = "rico",           nombre = "AHORRADOR",          txt = "JUNTA 300 TORNILLOS",             pts = 25,  meta = 300},
+    {id = "total_5000",     nombre = "REY DE LOS TORNILLOS", txt = "JUNTA 5000 TORNILLOS EN TOTAL", pts = 50,  meta = 5000},
+    {id = "compra_1",       nombre = "PRIMERA COMPRA",     txt = "COMPRA ALGO EN LA TIENDA",        pts = 10,  meta = 1},
+    {id = "compras",        nombre = "CLIENTE FIEL",       txt = "HAZ 5 COMPRAS EN LA TIENDA",      pts = 25,  meta = 5},
+    {id = "combo_10",       nombre = "COMBO X10",          txt = "HAZ UN COMBO DE 10",              pts = 25,  meta = 10},
+    {id = "ladron5",        nombre = "ATRAPALADRONES",     txt = "ATRAPA 5 ROBO-LADRONES",          pts = 25,  meta = 5},
+    -- DOOMSDAY
+    {id = "doomsday",       nombre = "SOBREVIVIENTE",      txt = "SOBREVIVE A UN DOOMSDAY",         pts = 25},
+    {id = "antivirus",      nombre = "ANTIVIRUS",          txt = "VENCE AL VIRUS GIGANTE",          pts = 50},
+    {id = "reyfin",         nombre = "ADIOS REY DEL FIN",  txt = "VENCE AL REY DEL FIN",            pts = 50},
+    {id = "rey_3",          nombre = "REY DESTRONADO",     txt = "VENCE AL REY DEL FIN 3 VECES",    pts = 100, meta = 3},
+    {id = "lluvia",         nombre = "LLUVIA DORADA",      txt = "JUNTA 15 TORNILLOS DE LA LLUVIA", pts = 25},
+    {id = "corona",         nombre = "CORONA REAL",        txt = "COMPRA LA CORONA CON DOOMSITA",   pts = 25},
+    -- secretos (salen como ??? hasta que los ganas)
+    {id = "estrellaMaxi",   nombre = "ESTRELLA MAXI",      txt = "USA LA ESTRELLA MAXI",            pts = 25,  secreto = true},
+    {id = "helice",         nombre = "AL RESCATE",         txt = "LA HELICE TE SALVO DE UN HOYO",   pts = 10,  secreto = true},
+    {id = "arcoiris",       nombre = "ARCOIRIS",           txt = "ATRAPA UN TORNILLO ARCOIRIS",     pts = 25,  secreto = true},
+}
+-- cada disparo del MAXI CANON (lo llama BL.dispararHeroe)
+function G.LGX.disparo() if G.LG then G.LG.sumar("disparos", 1) end end
+-- cada medio segundo: los contadores y medallas que el juego ya guarda
+function G.LGX.revisar()
+    local LG = G.LG
+    if not save or not save.medallas then return end
+    for i, m in ipairs(MEDALLAS) do if save.medallas[i] and LG.porId[m.id] then LG.ganar(m.id) end end   -- partidas viejas
+    local v = save.vencidos or 0
+    LG.progreso("ene_1", v); LG.progreso("cazador", v); LG.progreso("ene_1000", v)
+    local nj = S.numJefes()
+    LG.progreso("jefe1", nj); LG.progreso("jefe4", nj); LG.progreso("jefe8", nj)
+    LG.progreso("estrellas", S.numEstrellas())
+    LG.progreso("rico", save.total or 0); LG.progreso("total_5000", save.total or 0)
+    LG.progreso("compra_1", save.compras or 0); LG.progreso("compras", save.compras or 0)
+    LG.progreso("combo_10", save.mejorCombo or 0)
+    LG.progreso("ladron5", save.ladrones or 0)
+    if (save.fortaleza or 0) >= 1 then LG.ganar("fuerte1") end
+    if save.final then LG.ganar("campeon") end
+    if (save.extra or 0) >= 4 then LG.ganar("estelar") end
+    if (save.doomsday or 0) >= 1 then LG.ganar("doomsday") end
+    if (save.virus or 0) >= 1 then LG.ganar("antivirus") end
+    if (save.reyes or 0) >= 1 then LG.ganar("reyfin") end
+    LG.progreso("rey_3", save.reyes or 0)
+    if (save.coronaReal or 0) >= 1 then LG.ganar("corona") end
+end
+-- el fondo de la pantalla de LOGROS: el del titulo (degradado, estrellas y engranes girando)
+function G.LGX.fondo()
+    DIB.fondoMenu({0.06, 0.03, 0.14}, {0.25, 0.08, 0.12})
+    local t = G.t
+    lg.setColor(0.35, 0.15, 0.3, 0.5)
+    for k = 0, 1 do
+        local x, y = (k == 0) and 30 or 172, (k == 0) and 100 or 62
+        lg.circle("fill", x, y, 22)
+        for j = 0, 7 do local a = j * PI / 4 + t * ((k == 0) and 0.4 or -0.4); lg.rectangle("fill", x + cos(a) * 22 - 4, y + sin(a) * 22 - 4, 8, 8) end
+    end
+end
+G.LG = require("logros")
+G.LG.iniciar({
+    juego = "maxitron", ancho = W, alto = H,
+    lista = G.LGX.LISTA,
+    fondo = G.LGX.fondo,
+    actualizarFondo = function(dt) G.t = G.t + dt end,   -- los engranes del fondo siguen girando
+    revisar = G.LGX.revisar,
+    sonarMenu = function() SND.tocar("menu") end,
+    colores = {amarillo = C.amarillo, panel = C.panel, oscuro = C.panel3, fondo = C.fondo},
+})
+G.LG.enganchar()
+-- la opcion LOGROS: en AJUSTES (antes de SALIR DEL JUEGO), con A en MEDALLAS y en la PAUSA (antes de SALIR DEL NIVEL)
+table.insert(M.AJUSTES, #M.AJUSTES, "LOGROS")
+G.LGX.opsBase = M.opcionesPausa
+M.opcionesPausa = function()
+    local ops = G.LGX.opsBase()
+    table.insert(ops, #ops, "logros")
+    return ops
+end
+G.LGX.accionBase = M.accion
+M.accion = function(a)
+    if G.estado == "pausa" and a == "a" and G.pausaOps and G.pausaOps[G.psel] == "logros" then
+        G.confirmar = nil; G.LG.pantalla(); return
+    end
+    return G.LGX.accionBase(a)
+end
+G.LGX.selBase = M.accionSel
+M.accionSel = function(a)
+    local tab = M.TABS[G.tab]
+    if a == "a" and ((tab == "AJUSTES" and M.AJUSTES[G.asel] == "LOGROS") or tab == "MEDALLAS") then
+        G.confirmar = nil; G.LG.pantalla(); return
+    end
+    return G.LGX.selBase(a)
+end
+G.LGX.medBase = DIB.medallas
+DIB.medallas = function()
+    G.LGX.medBase()
+    local s = G.LG.textoMenu()
+    if s ~= G.LGX.ultMenu then G.LGX.ultMenu = s; G.LGX.txtMed = "A: " .. s end
+    F.texto(G.LGX.txtMed, 120, 167, C.cian)
+end
+-- (logros) fin
 
 -- MaximotOS: MENU RAPIDO (SELECT en la consola, F1 en la PC): seguir, guardar, cargar, brillo, volumen, salir, apagar
 require("menurapido").poner({nombre = "MAXITRON", guardar = function() if save then S.guardar() end end})
