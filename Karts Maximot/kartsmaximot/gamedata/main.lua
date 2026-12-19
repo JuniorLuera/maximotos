@@ -9,6 +9,9 @@
 --
 -- Consola: cruceta/stick girar, A acelerar, B frenar, R1 o Y derrapar, L1 o X objeto, Start pausa
 -- PC: W acelerar, S frenar, A/D girar, ESPACIO o SHIFT derrapar, E objeto, ENTER pausa
+-- (4.0) ACTUALIZACION 4.0 DOOMSDAY, CHOQUE DE PLANETAS: FORJA, cofres, PEDRUSCO y COPA DOOMSDAY
+--       (bloque "ACTUALIZACION 4.0" al final, tabla MX.V4). Con cosas de la FORJA: X las usa (PC: E),
+--       ARRIBA cambia cual (PC: R) y L1 usa el objeto de las cajas (PC: Q).
 
 local W, H = 200, 200
 local HOR = 84                           -- altura del horizonte en la pantalla
@@ -210,12 +213,20 @@ local function texto(s, x, y, t, c, a)
 end
 ]]
 local byte = string.byte
+AT.anchos, AT.nAnchos = {}, 0   -- (4.0) el ancho de cada texto se mide una sola vez
 local function anchoTxt(s, t)
+    local w0 = AT.anchos[s]
+    if w0 then return w0 * punto(t) end   -- (antes) se contaba letra por letra en cada cuadro
+    local original = s
     s = tostring(s)
     local gly, n = AT.gly, 0
     for i = 1, #s do
         local g = gly[byte(s, i)]
         n = n + (g and g.w or 3) + 1
+    end
+    if original ~= nil and original == original then
+        if AT.nAnchos > 1500 then AT.anchos, AT.nAnchos = {}, 0 end
+        AT.anchos[original] = math.max(0, n - 1); AT.nAnchos = AT.nAnchos + 1
     end
     return math.max(0, n - 1) * punto(t)
 end
@@ -1108,6 +1119,27 @@ TEMAS.juguetes = {cielo = {{0.35, 0.7, 1}, {0.78, 0.93, 1}}, pasto = {{0.45, 0.8
     linea = {1, 1, 0.4}, niebla = {0.82, 0.93, 1}, monte1 = {1, 0.55, 0.65}, monte2 = {0.62, 0.72, 1},
     sol = {1, 1, 0.75}, deco = {"bloques", "bloques", "osito", "baston"}, dens = 0.5, lineas = true, clima = "confeti",
     obst = "cono", movil = "trompo"}
+-- (4.0) paisajes de la COPA DOOMSDAY (planetas = se ven los dos planetas a punto de chocar en el cielo)
+TEMAS.planetaRoto = {cielo = {{0.08, 0.01, 0.12}, {0.6, 0.16, 0.22}}, pasto = {{0.34, 0.16, 0.2}, {0.3, 0.13, 0.17}},
+    borde = {{1, 0.55, 0.15}, {0.3, 0.08, 0.3}}, ruta = {{0.36, 0.28, 0.36}, {0.33, 0.25, 0.33}},
+    linea = {1, 0.75, 0.3}, niebla = {0.42, 0.12, 0.2}, monte1 = {0.2, 0.06, 0.12}, monte2 = {0.38, 0.12, 0.2},
+    estrellas = true, deco = {"rocaLava", "cristalRosa", "roca", "rocaLava"}, dens = 0.4, lineas = true, clima = "brasas",
+    obst = "rocaLavaChica", movil = "rodante", planetas = true}
+TEMAS.minaDoomsita = {cielo = {{0.05, 0, 0.1}, {0.32, 0.08, 0.4}}, pasto = {{0.24, 0.12, 0.32}, {0.2, 0.1, 0.28}},
+    borde = {{1, 0.3, 0.6}, {0.55, 0.2, 0.9}}, ruta = {{0.3, 0.26, 0.38}, {0.27, 0.23, 0.35}},
+    linea = {1, 0.5, 0.8}, niebla = {0.2, 0.06, 0.28}, nieblaK = 1.3, monte1 = {0.14, 0.05, 0.2}, monte2 = {0.28, 0.1, 0.36},
+    estrellas = true, deco = {"cristalRosa", "cristal", "cristalRosa", "antorcha"}, dens = 0.6, lineas = false, clima = "cometas",
+    obst = "cristalChico", movil = "murcielago", planetas = true}
+TEMAS.ciudadRota = {cielo = {{0.14, 0.05, 0.06}, {0.95, 0.42, 0.16}}, pasto = {{0.26, 0.22, 0.24}, {0.23, 0.19, 0.21}},
+    borde = {{1, 0.85, 0.2}, {0.12, 0.1, 0.12}}, ruta = {{0.28, 0.27, 0.3}, {0.25, 0.24, 0.27}},
+    linea = {1, 0.85, 0.3}, niebla = {0.6, 0.28, 0.16}, monte1 = {0.18, 0.08, 0.08}, monte2 = {0.42, 0.16, 0.1},
+    deco = {"edificio1", "edificio2", "rocaLava", "edificio3"}, dens = 0.5, lineas = true, lejos = true, clima = "brasas",
+    obst = "cono", movil = "robot", planetas = true}
+TEMAS.trono = {cielo = {{0.01, 0.02, 0.12}, {0.14, 0.2, 0.55}}, pasto = {{0.1, 0.13, 0.28}, {0.08, 0.11, 0.24}},
+    borde = {{0.8, 0.85, 1}, {0.12, 0.28, 0.9}}, ruta = {{0.3, 0.32, 0.42}, {0.27, 0.29, 0.39}},
+    linea = {1, 0.3, 0.2}, niebla = {0.08, 0.1, 0.32}, monte1 = {0.05, 0.07, 0.2}, monte2 = {0.1, 0.14, 0.36},
+    estrellas = true, deco = {"torre", "antorcha", "cristal", "torre"}, dens = 0.5, lineas = true, clima = "cometas",
+    obst = "rocaLunaChica", movil = "geiser", planetas = true}
 
 local PISTAS_DEF = {
     {nombre = "VALLE VERDE", tema = "pradera", musica = 1, tramos = {
@@ -1250,8 +1282,26 @@ COPAS[7] = {nombre = "COPA LEYENDA", pistas = {28, 29, 30, 31}, col = {1, 0.72, 
 PISTAS_DEF[#PISTAS_DEF + 1] = {nombre = "VIAJE LEYENDA", tema = "templo", musica = 1, partes = unirPistas(COPAS[7].pistas), viaje = true, copa = 7}   -- 32
 -- EXPLORAR ahora pasa por las 24 pistas
 PISTAS_DEF[PISTA_EXPLORAR].partes = unirPistas({1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 18, 19, 20, 21, 22, 23, 24, 25, 28, 29, 30, 31})
-MX.LISTA_LIBRE = {1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 18, 19, 20, 21, 22, 23, 24, 25, 28, 29, 30, 31, 13, 14, 15, 26, 27, 32, 16}
-MX.LISTA_SOLO = {1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 18, 19, 20, 21, 22, 23, 24, 25, 28, 29, 30, 31}
+-- (antes) MX.LISTA_LIBRE = {1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 18, 19, 20, 21, 22, 23, 24, 25, 28, 29, 30, 31, 13, 14, 15, 26, 27, 32, 16}
+-- (antes) MX.LISTA_SOLO = {1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 18, 19, 20, 21, 22, 23, 24, 25, 28, 29, 30, 31}
+-- (4.0) COPA DOOMSDAY: 4 pistas nuevas (al final para no mover los records guardados). Se abre con un trofeo en la COPA TURBO.
+--       En sus pistas salen mas COFRES DOOMSITA.
+PISTAS_DEF[33] = {nombre = "PLANETA ROTO", tema = "planetaRoto", musica = 6, copa = 8, rasgos = {"rodantes", "rampas", "pads"}, tramos = {
+    {100, 0, 0}, {100, 3, 25}, {80, 0, -25}, {100, -4, 10}, {80, 5, -10}, {120, 0, 35}, {80, 0, -35}, {100, 4, 0},
+    {80, -5, 15}, {100, 0, -15}, {120, 3, 0}}}
+PISTAS_DEF[34] = {nombre = "MINA DE DOOMSITA", tema = "minaDoomsita", musica = 5, copa = 8, rasgos = {"murcielagos", "atajo", "estrecho", "pads"}, tramos = {
+    {80, 0, 0}, {60, 4, -10}, {80, -4, -5}, {100, 0, 15}, {60, 6, 0}, {80, -3, 10}, {100, 0, -10}, {60, -6, 0},
+    {120, 3, 5}, {80, 0, -5}, {60, 5, 0}, {100, -2, 0}}}
+PISTAS_DEF[35] = {nombre = "CIUDAD QUEBRADA", tema = "ciudadRota", musica = 4, copa = 8, rasgos = {"rampas", "moviles", "barro"}, tramos = {
+    {120, 0, 0}, {50, 7, 0}, {100, 0, 20}, {100, 0, -20}, {50, -7, 0}, {120, 0, 0}, {50, 7, 0}, {80, 0, 30},
+    {80, 0, -30}, {50, 7, 0}, {120, 0, 0}, {50, -6, 0}}}
+PISTAS_DEF[36] = {nombre = "TRONO DEL REY", tema = "trono", musica = 2, copa = 8, rasgos = {"geiseres", "rampas", "pads", "viento"}, tramos = {
+    {100, 0, 20}, {80, 5, 0}, {80, -5, 20}, {100, 0, -40}, {120, 6, 10}, {60, 0, 30}, {80, -4, -30}, {100, 0, 0},
+    {80, 6, 15}, {80, -6, -15}, {120, 0, 0}, {100, 4, -10}}}
+COPAS[8] = {nombre = "COPA DOOMSDAY", pistas = {33, 34, 35, 36}, col = C.rojo}
+PISTAS_DEF[PISTA_EXPLORAR].partes = unirPistas({1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 18, 19, 20, 21, 22, 23, 24, 25, 28, 29, 30, 31, 33, 34, 35, 36})   -- (4.0) EXPLORAR: 28 pistas
+MX.LISTA_LIBRE = {1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 18, 19, 20, 21, 22, 23, 24, 25, 28, 29, 30, 31, 33, 34, 35, 36, 13, 14, 15, 26, 27, 32, 16}
+MX.LISTA_SOLO = {1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 18, 19, 20, 21, 22, 23, 24, 25, 28, 29, 30, 31, 33, 34, 35, 36}
 local PISTAS = {}
 
 local function suave(a, b, p) return a + (b - a) * ((-math.cos(p * math.pi) / 2) + 0.5) end
@@ -1812,7 +1862,8 @@ function MX.validarGuardado()
     if type(save.auto) ~= "boolean" then save.auto = false end
     if type(save.copas) ~= "table" then save.copas = {} end
     -- (antes) for c = 1, 6 do
-    for c = 1, 7 do   -- MaximotOS (contenido nuevo): COPA LEYENDA
+    -- (antes) for c = 1, 7 do   -- MaximotOS (contenido nuevo): COPA LEYENDA
+    for c = 1, 8 do   -- (4.0) COPA DOOMSDAY
         if type(save.copas[c]) ~= "table" then save.copas[c] = {0, 0, 0} end
         for d = 1, 3 do save.copas[c][d] = entero(save.copas[c][d], 0, 0, 3) end
     end
@@ -1865,6 +1916,7 @@ local function mejorTrofeo(copa) local m = 0; for d = 1, 3 do m = math.max(m, sa
 function MX.copaReq(c)
     if c == 6 then return 1 end   -- la COPA SORPRESA se abre con un trofeo en la COPA TURBO
     if c == 7 then return 5 end   -- la COPA LEYENDA se abre con un trofeo en la COPA MISTERIO
+    if c == 8 then return 1 end   -- (4.0) la COPA DOOMSDAY se abre con un trofeo en la COPA TURBO
     return c - 1
 end
 local function copaAbierta(c)
@@ -1948,6 +2000,7 @@ local function dibujarCieloAtlas(tema, cx)
         lg.setColor(s[1], s[2], s[3], 0.3); dspr(S.disco, x, y, 0, (r + 4) / 8, (r + 4) / 8, 8, 8)
         lg.setColor(s[1], s[2], s[3], 1); dspr(S.disco, x, y, 0, r / 8, r / 8, 8, 8)
     end
+    if tema.planetas or (MX.V3.doom and G.pista and G.estado == "carrera") then MX.V4.planetas(cx) end   -- (4.0)
     for capa = 2, 1, -1 do
         local c = capa == 2 and tema.monte2 or tema.monte1
         if c then
@@ -2179,7 +2232,7 @@ local function dibujarKartNuevo(r, sx, sy, ss, clip, alfa)
         lg.setColor(1, 0.85, 0.2, 0.9 * a); dspr(S.disco, sx + 4 * ss, sy - 8 * ss - salto, 0, ss * 0.28, ss * 0.28, 8, 8)
     end
     -- MaximotOS (contenido nuevo): congelado (BOLA DE HIELO) y destello del PORTAL
-    if r.congelado or r.portalT then MX.efectosKart(r, sx, sy, ss, salto, a) end
+    if r.congelado or r.portalT or r.armado then MX.efectosKart(r, sx, sy, ss, salto, a) end
     -- ESCUDO (burbuja) y aro de la SUPER ESTRELLA
     if r.escudo > 0 then
         local pul = 0.6 + 0.4 * math.sin(G.reloj * 10)
@@ -3938,7 +3991,17 @@ local function dibujarCarrera()
     -- for _, o in ipairs(P.moviles or {}) do n = n + 1; cosasTmp[n] = o end
     -- for _, o in ipairs(G.monedasPista or {}) do if o.t <= 0 then n = n + 1; cosasTmp[n] = o end end
     if P.moviles then for _, o in ipairs(P.moviles) do n = n + 1; cosasTmp[n] = o end end   -- MaximotOS (optimizado): sin tablas vacias nuevas
-    if G.monedasPista then for _, o in ipairs(G.monedasPista) do if o.t <= 0 then n = n + 1; cosasTmp[n] = o end end end
+    -- if G.monedasPista then for _, o in ipairs(G.monedasPista) do if o.t <= 0 then n = n + 1; cosasTmp[n] = o end end end   (antes)
+    if G.monedasPista then   -- (4.0) optimizado: solo las monedas que quedan dentro de la vista (se ve igual)
+        local lejos, largo = (VISTA + 1) * SEG, P.largo
+        for _, o in ipairs(G.monedasPista) do
+            if o.t <= 0 then
+                local dz = o.z - camZ
+                if dz < 0 then dz = dz + largo end
+                if dz < lejos then n = n + 1; cosasTmp[n] = o end
+            end
+        end
+    end
     if G.fant and not G.fant.obj.oculto then n = n + 1; cosasTmp[n] = G.fant.obj end
     for i = n + 1, #cosasTmp do cosasTmp[i] = nil end
     dibujarRuta(P, camZ, camX, camY, cosasTmp)
@@ -4275,8 +4338,9 @@ local function titulo(s, y) centro(s, y or 8, 2, C.amarillo) end
 -- MaximotOS (contenido nuevo): opcion OBJETOS (para ver todos los objetos y cuales faltan)
 local MENU = {"GRAN PREMIO", "CARRERA LIBRE", "RETOS", "CONTRARRELOJ", "EXPLORAR", "GARAJE", "LOGROS", "OBJETOS", "AJUSTES", "SALIR"}
 MX.MENU_TXT = {"4 CARRERAS, PUNTOS Y TROFEO", "UNA CARRERA O UN VIAJE DE PISTAS", "ELIMINACION, MONEDAS Y JEFES",
-    "TU CONTRA EL RELOJ Y TU FANTASMA", "MANEJA LIBRE POR LAS 24 PISTAS", "PINTA TU KART CON TUS MONEDAS", "TUS PREMIOS Y RETOS",
+    "TU CONTRA EL RELOJ Y TU FANTASMA", "MANEJA LIBRE POR LAS 28 PISTAS", "PINTA TU KART CON TUS MONEDAS", "TUS PREMIOS Y RETOS",   -- (4.0) antes 24
     "MIRA TODOS LOS OBJETOS", "SONIDO, MUSICA Y CONTROLES", "CERRAR EL JUEGO"}
+table.insert(MENU, 7, "FORJA"); table.insert(MX.MENU_TXT, 7, "FABRICA CON TUERCAS Y DOOMSITA")   -- (4.0) despues del GARAJE
 MX.RETOS = {
     {id = "elim", nombre = "ELIMINACION", txt = {"CADA RATO SALE EL ULTIMO LUGAR", "AGUANTA HASTA EL FINAL!"}},
     {id = "monedas", nombre = "CAZA MONEDAS", txt = {"75 SEGUNDOS PARA JUNTAR MONEDAS", "SI TE PEGAN SE TE CAEN 2"}},
@@ -5366,6 +5430,7 @@ function MX.accion(a)
             elseif op == "GARAJE" then G.estado = "garaje"; G.garajePil = save.piloto; G.sel = save.pintura[save.piloto] or 1
             -- elseif op == "LOGROS" then G.estado = "logros"; G.sel = 1   (antes: la lista vieja)
             elseif op == "LOGROS" then if MX.LG then MX.LG.pantalla() else G.estado = "logros"; G.sel = 1 end   -- (logros)
+            elseif op == "FORJA" then MX.V4.FJ.pantalla()   -- (4.0)
             elseif op == "OBJETOS" then G.estado = "objetos"; G.sel = 1   -- MaximotOS (contenido nuevo)
             elseif op == "AJUSTES" then G.estado = "ajustes"; G.sel = 1
             else love.event.quit() end
@@ -5497,6 +5562,7 @@ function MX.accion(a)
             G.estado = "carrera"
             if G.musica and save.musica then G.musica:play() end
         elseif a == "aceptar" and MX.M3.PAUSA_OPS[pausaSel] == "LOGROS" then MX.LG.pantalla()   -- (logros)
+        elseif a == "aceptar" and MX.M3.PAUSA_OPS[pausaSel] == "FORJA" then MX.V4.FJ.pantalla()   -- (4.0)
         elseif a == "aceptar" then
             sonar("ok")
             MX.salirExplorar()   -- en EXPLORAR tus monedas se guardan
@@ -5726,6 +5792,8 @@ teclaReal = function(k)
     elseif k == "left" or k == "a" then accion("izq")
     elseif k == "right" or k == "d" then accion("der")
     elseif k == "space" or k == "z" or k == "j" then if not enCarrera then accion("aceptar") end
+    elseif k == "r" then MX.V4.cambiar()   -- (4.0) PC: cambia lo de la FORJA
+    elseif k == "e" and (G.estado == "garaje" or MX.V4.boton()) then if G.estado == "garaje" then accion("objeto") end   -- (4.0)
     elseif k == "e" or k == "q" or k == "l" then if enCarrera then accion("objeto") end
     elseif k == "return" or k == "kpenter" or k == "p" then accion("start")
     elseif k == "escape" then accion(enCarrera and "start" or "atras")
@@ -5743,7 +5811,10 @@ function love.gamepadpressed(js, b)
     end
     usaTeclado = false
     local enCarrera = G.estado == "carrera"
-    if b == "dpup" then accion("arriba")
+    if b == "dpup" and enCarrera then MX.V4.cambiar()   -- (4.0) ARRIBA en la carrera: cambia lo de la FORJA
+    elseif b == "x" and G.estado == "garaje" then accion("objeto")   -- (4.0) X en el GARAJE: FORJA
+    elseif b == "x" and enCarrera and MX.V4.boton() then return   -- (4.0) X usa lo de la FORJA (L1 usa el objeto)
+    elseif b == "dpup" then accion("arriba")
     elseif b == "dpdown" then accion("abajo")
     elseif b == "dpleft" then accion("izq")
     elseif b == "dpright" then accion("der")
@@ -5937,6 +6008,9 @@ do
     MX.PINTURAS[#MX.PINTURAS + 1] = {nombre = "REY AZUL", precio = 0, doomsita = 6, x = {0.14, 0.3, 0.8}, X = {1, 0.8, 0.2}}
     MX.PINTURAS[#MX.PINTURAS + 1] = {nombre = "CRISTAL DOOMSITA", precio = 0, doomsita = 4, x = {0.85, 0.1, 0.3}, X = {0.55, 0.12, 0.75}}
 
+    MX.PINTURAS[#MX.PINTURAS + 1] = {nombre = "LADRILLO", precio = 140, x = {0.8, 0.34, 0.24}, X = {0.42, 0.14, 0.1}}   -- (4.0)
+    MX.PINTURAS[#MX.PINTURAS + 1] = {nombre = "PLANETARIA", precio = 0, forja = true, x = {0.45, 0.2, 0.85}, X = {1, 0.45, 0.1}}   -- (4.0)
+
     -- ------------------------------------------------ objeto nuevo: METEORITO (cae sobre el de adelante)
     MAPAS_ICONO.meteorito = {
         "o..........", ".yo........", "..oyo......", "...oyNNN...", "....NnnnN..",
@@ -6081,7 +6155,7 @@ do
         V.doom = {t = V.DUR, cada = 0.6, sirena = false}
         V.doomEn = nil
         V.banner = nil
-        V.empezarCine("inicio", 4.6)
+        V.empezarCine("inicio", 5)   -- (4.0) antes 4.6
         G.temblor = math.max(G.temblor, 0.6)
         sonar("sirena")
     end
@@ -6295,8 +6369,13 @@ do
         local entra = math.min(1, paso * 3, c.t * 3)
         local bh = math.floor(28 * entra)
         if c.tipo == "inicio" then
-            lg.setColor(0.08, 0, 0.03, 0.55 * entra); rect(0, 0, W, H)
-            V.dibRey(W / 2 + ((math.floor(G.reloj * 20) % 3) - 1), 78, 1.6, entra, math.floor(G.reloj * 2) % 2 == 0)
+            -- lg.setColor(0.08, 0, 0.03, 0.55 * entra); rect(0, 0, W, H)   (antes)
+            -- V.dibRey(W / 2 + ((math.floor(G.reloj * 20) % 3) - 1), 78, 1.6, entra, math.floor(G.reloj * 2) % 2 == 0)   (antes)
+            MX.V4.EV.dibujarChoque(paso, 0, 0, W, H, 1); lg.setColor(1, 1, 1)   -- (4.0) DOOMSDAY 2: chocan dos planetas
+            if paso > 2.3 then
+                if MX.LG then MX.LG.ganar("choque") end
+                V.dibRey(W / 2 + ((math.floor(G.reloj * 20) % 3) - 1), 78, 1.6, math.min(1, (paso - 2.2) * 3), true)
+            end
             if paso > 2.2 then
                 if math.floor(G.reloj * 6) % 2 == 0 then centro("DOOMSDAY", 120, 2.2, C.rojo, entra) else centro("DOOMSDAY", 120, 2.2, C.amarillo, entra) end
             end
@@ -6317,7 +6396,7 @@ do
         local habla
         if c.tipo == "inicio" then
             habla = (paso < 2.2) and "SOY EL REY DEL FIN!" or "HA LLEGADO EL DOOMSDAY!"
-            centro("LLUEVEN METEORITOS", 9, 1, C.rosa)
+            centro("CHOCAN DOS PLANETAS", 9, 1, C.rosa)   -- (4.0) antes LLUEVEN METEORITOS
         elseif c.tipo == "llega" then
             habla = "NO LLEGARAS A LA META!"
             centro("JEFE FINAL", 9, 1, C.oro)
@@ -6435,8 +6514,10 @@ do
         for k, p in ipairs(MX.PINTURAS) do
             -- local col, fila = (k - 1) % 7, math.floor((k - 1) / 7)   (antes)
             -- local x, y = 14 + col * 26, 92 + fila * 20   (antes)
-            local col, fila = (k - 1) % 8, math.floor((k - 1) / 8)   -- (3.0) 16 pinturas: 2 filas de 8
-            local x, y = 7 + col * 24, 92 + fila * 20
+            -- local col, fila = (k - 1) % 8, math.floor((k - 1) / 8)   -- (3.0) 16 pinturas: 2 filas de 8   (antes)
+            -- local x, y = 7 + col * 24, 92 + fila * 20   (antes)
+            local col, fila = (k - 1) % 9, math.floor((k - 1) / 9)   -- (4.0) 18 pinturas: 2 filas de 9
+            local x, y = 8 + col * 21, 92 + fila * 20
             local sel = k == G.sel
             panel(x, y, 16, 16, sel and C.amarillo or ((p.doom or p.doomsita) and C.rojo or C.oscuro))
             color(p.x or PILOTOS[pi].x); rect(x + 3, y + 3, 10, 10)
@@ -6453,6 +6534,8 @@ do
         elseif pin.doomsita then
             centro("EXCLUSIVO: CUESTA " .. pin.doomsita .. " DOOMSITAS", 145, 0.9, (save.doomsitas or 0) >= pin.doomsita and C.rosa or C.rojo)
             centro((save.doomsitas or 0) >= pin.doomsita and "A: COMPRAR" or "JUNTALAS EN EL DOOMSDAY", 155, 0.8, (save.doomsitas or 0) >= pin.doomsita and C.verde or C.gris)
+        elseif pin.forja then   -- (4.0)
+            centro("SOLO SE FABRICA EN LA FORJA", 145, 0.85, C.naranja)
         elseif pin.doom then
             centro("SOLO SE GANA SOBREVIVIENDO", 145, 0.85, C.naranja)
             centro("AL DOOMSDAY EN UNA CARRERA", 154, 0.85, C.naranja)
@@ -6465,7 +6548,9 @@ do
         -- else centro("DOOMSDAY SOBREVIVIDOS: " .. (save.doomsday or 0), 165, 0.75, C.rojo) end   (antes)
         else centro("DOOMSDAY: " .. (save.doomsday or 0) .. "   DOOMSITAS: " .. (save.doomsitas or 0), 165, 0.75, C.rosa) end   -- (3.0)
         centro("ARRIBA Y ABAJO: CAMBIA DE PILOTO", 175, 0.75, C.gris)
-        botones({{"+", "ELEGIR"}, {"A", "OK"}, {"B", "ATRAS"}}, 186)
+        -- botones({{"+", "ELEGIR"}, {"A", "OK"}, {"B", "ATRAS"}}, 186)   (antes)
+        MX.V4.BOT_GARAJE = MX.V4.BOT_GARAJE or {{"A", "OK"}, {"X", "FORJA"}, {"B", "ATRAS"}}   -- (4.0)
+        botones(MX.V4.BOT_GARAJE, 186)
     end
     V.accionBase = MX.accion
     MX.accion = function(a)
@@ -6867,8 +6952,12 @@ do
         M3.logo("TURBO", 20, 5, t * 0.5, nil, 2.5)
         M3.logo("KARTS", 54, 3, 0, C.blanco, 1.5)
         -- subtitulo en una franja oscura
-        lg.setColor(0, 0, 0, 0.5); rect(28, 79, 144, 10)
-        centro("JUEGO ORIGINAL PARA MAXIMOTOS", 81, 0.85, C.cian)
+        -- lg.setColor(0, 0, 0, 0.5); rect(28, 79, 144, 10)   (antes)
+        -- centro("JUEGO ORIGINAL PARA MAXIMOTOS", 81, 0.85, C.cian)   (antes)
+        local lin, linC = MX.V4.lineaTitulo()   -- (4.0) cuanto le queda al DOOMSDAY y lo nuevo
+        local la = anchoTxt(lin, 0.85) + 10
+        lg.setColor(0, 0, 0, 0.65); rect(W / 2 - la / 2, 79, la, 10)
+        centro(lin, 81, 0.85, linC)
         -- el kart (como antes)
         local by = 140 + math.sin(t * 6)
         local img = MX.spritesKart(save.piloto or 1, save.pintura[save.piloto or 1] or 1)[MX.kartMenu(t * 0.7)]
@@ -6896,7 +6985,8 @@ do
         textoS(txt, x0 + wm + 8, 168, 0.85, C.amarillo)
         botones(M3.BOT_TITULO, 186)
         -- version y premios (como antes)
-        derecha("V3.0", W - 3, 3, 1, C.cian)   -- (3.0)
+        -- derecha("V3.0", W - 3, 3, 1, C.cian)   -- (3.0)   (antes)
+        derecha("V4.0", W - 3, 3, 1, C.naranja)   -- (4.0)
         if (save.doomsday or 0) > 0 then derecha("DOOMSDAY X" .. save.doomsday, W - 3, 12, 0.75, C.rojo) end   -- (3.0)
         if (save.racha or 0) >= 2 then derecha("RACHA X" .. save.racha, W - 3, 20, 0.75, C.oro) end   -- (3.0) racha de victorias
     end
@@ -6905,9 +6995,11 @@ do
         M3.logo("TURBO KARTS", 8, 2, G.reloj * 0.3, nil, 1.2)
         for i, op in ipairs(MENU) do
             local sel = i == G.sel
-            local y = 23 + (i - 1) * 14.8
-            panel(40, y, 120, 13.5, sel and C.amarillo or C.oscuro, sel and 0.95 or nil)
-            if sel then M3.brillo(40, y, 120, 13.5) end
+            -- local y = 23 + (i - 1) * 14.8   (antes: 10 opciones)
+            local y = 23 + (i - 1) * 13.4   -- (4.0) 11 opciones con la FORJA
+            panel(40, y, 120, 12.4, sel and C.amarillo or C.oscuro, sel and 0.95 or nil)
+            if sel then M3.brillo(40, y, 120, 12.4) end
+            if op == "FORJA" then op = MX.V4.FJ.textoMenu() end   -- (4.0)
             -- centro(op, y + 3, 1.1, sel and C.amarillo or C.blanco)   (antes)
             centro((op == "LOGROS" and MX.LG) and MX.LG.textoMenu() or op, y + 3, 1.1, sel and C.amarillo or C.blanco)   -- (logros) con sus PM
         end
@@ -6920,14 +7012,18 @@ do
     function M3.pausa(selP)
         for i = 1, #M3.PAUSA_OPS do
             local sel = i == selP
-            local y = 84 + (i - 1) * 22
-            panel(50, y, 100, 18, sel and C.amarillo or C.oscuro, sel and 0.95 or nil)
-            if sel then M3.brillo(50, y, 100, 18) end
+            -- local y = 84 + (i - 1) * 22   (antes: 4 opciones)
+            local y = 78 + (i - 1) * 18.5   -- (4.0) 5 opciones con la FORJA
+            panel(50, y, 100, 16, sel and C.amarillo or C.oscuro, sel and 0.95 or nil)
+            if sel then M3.brillo(50, y, 100, 16) end
             -- centro(M3.PAUSA_OPS[i], 90 + (i - 1) * 22, 1, sel and C.amarillo or C.blanco)   (antes)
             local op = M3.PAUSA_OPS[i]   -- (logros) LOGROS con sus PM
             if op == "LOGROS" and MX.LG then op = MX.LG.textoMenu() end
-            centro(op, 90 + (i - 1) * 22, 1, sel and C.amarillo or C.blanco)
+            if op == "FORJA" then op = MX.V4.FJ.textoMenu() end   -- (4.0)
+            -- centro(op, 90 + (i - 1) * 22, 1, sel and C.amarillo or C.blanco)   (antes)
+            centro(op, y + 5, 1, sel and C.amarillo or C.blanco)   -- (4.0)
         end
+        centro(MX.V4.EV.textoAviso(), 174, 0.85, MX.V4.EV.activo() and C.rojo or C.gris)   -- (4.0)
         botones(M3.BOT_PAUSA, 186)
     end
 end
@@ -7261,6 +7357,18 @@ for _, l in ipairs(MX.LOGROS) do
     MX.LGX.LISTA[#MX.LGX.LISTA + 1] = {id = "v_" .. l.id, nombre = l.nombre, txt = l.txt,
         pts = MX.LGX.PTS[l.id] or 25, secreto = MX.LGX.SECRETO[l.id]}
 end
+-- (4.0) CHOQUE DE PLANETAS, FORJA y COPA DOOMSDAY
+MX.LGX.NUEVOS4 = {
+    {id = "forja_1", nombre = "PRIMERA FORJA", txt = "FABRICA ALGO EN LA FORJA", pts = 10},
+    {id = "forja_10", nombre = "HERRERO DE KARTS", txt = "FABRICA 10 COSAS EN LA FORJA", pts = 25, meta = 10},
+    {id = "motor_ds", nombre = "MOTOR DEL FIN", txt = "FABRICA EL MOTOR DOOMSITA", pts = 50},
+    {id = "cofre_ds", nombre = "COFRE DEL FIN", txt = "ABRE UN COFRE DOOMSITA", pts = 25},
+    {id = "choque", nombre = "CHOQUE DE PLANETAS", txt = "VE CHOCAR LOS PLANETAS", pts = 25},
+    {id = "copa_ds", nombre = "CAMPEON DEL FIN", txt = "TROFEO EN COPA DOOMSDAY", pts = 50},
+    {id = "bloques_10", nombre = "CONSTRUCTOR", txt = "USA 10 BLOQUES O TORRETAS", pts = 25, cuenta = "bloques", meta = 10},
+    {id = "pedrusco_10", nombre = "ROMPE PLANETAS", txt = "ROMPE 10 PEDRUSCOS", pts = 50, secreto = true, cuenta = "pedrusco", meta = 10},
+}
+table.foreachi(MX.LGX.NUEVOS4, function(_, l) MX.LGX.LISTA[#MX.LGX.LISTA + 1] = l end)
 MX.LGX.LISTA[#MX.LGX.LISTA + 1] = {id = "ultimo", nombre = "EL QUE CIERRA", txt = "LLEGA EN ULTIMO LUGAR", pts = 10, secreto = true}
 -- cada medio segundo: los logros viejos dan su logro nuevo
 function MX.LGX.revisar()
@@ -7270,6 +7378,7 @@ function MX.LGX.revisar()
     for _, l in ipairs(MX.LOGROS) do
         if save.logros[l.id] then LG.ganar("v_" .. l.id) end
     end
+    if MX.V4 and MX.V4.revisarLogros then MX.V4.revisarLogros(LG) end   -- (4.0)
 end
 -- secreto: llegar en ultimo lugar
 MX.LGX.finBase = MX.finCarrera
@@ -7294,6 +7403,594 @@ MX.LG.enganchar()
 -- la opcion LOGROS en la PAUSA (antes de SALIR AL MENU); en el menu ya estaba
 table.insert(MX.M3.PAUSA_OPS, #MX.M3.PAUSA_OPS, "LOGROS")
 -- (logros) fin
+
+-- =====================================================================
+-- (4.0) ACTUALIZACION 4.0 "DOOMSDAY: CHOQUE DE PLANETAS"  (ideas de Maximo)
+--   * DOOMSDAY 2: en la escena de cine dos PLANETAS CHOCAN y el REY DEL FIN trae su MASCARA DE
+--     METAL y TRAJE AZUL (evento.lua, el mismo archivo en todos los juegos). Mientras dura se ven los
+--     planetas acercandose en el cielo, caen pedazos y ruedan PEDRUSCOS hacia ti (enemigo nuevo).
+--   * Evento por TIEMPO LIMITADO: hasta el 28 de febrero de 2027. Despues ya no llega.
+--   * LA FORJA (forja.lua): con TUERCAS (las dan las carreras, los cofres y los PEDRUSCOS), DOOMSITA y
+--     MONEDAS se fabrican motores, llantas, escudos, BOMBAS DOOMSITA, TURBOS, BLOQUES, TORRETAS y mas.
+--     Se abre en el MENU, en la PAUSA y en el GARAJE (boton X).
+--     En la carrera: X usa lo de la FORJA y ARRIBA cambia cual (L1 sigue usando el objeto de las cajas).
+--   * COFRES en la pista (MADERA, HIERRO, ORO y DOOMSITA) con texturas nuevas y tapa que se abre.
+--   * COPA DOOMSDAY: 4 pistas nuevas (estan arriba, junto a las demas pistas).
+--   Todo vive en MX.V4 (sin locales nuevas: por eso los bloques van adentro de funciones).
+-- =====================================================================
+MX.V4 = {sel = 1, animT = 9, torT = 0, torC = 0, pedT = 5, lluT = 0, escT = 0, cofreEn = 0, hudK = -1, hudS = "", cacheTit = -1}
+MX.V4.EV = require("evento")
+MX.V4.NOVEDADES = {"NUEVO 4.0: CHOQUE DE PLANETAS!", "NUEVO 4.0: LA FORJA Y COFRES!", "NUEVO 4.0: COPA DOOMSDAY!"}
+MX.V4.PAL_COFRE = {   -- o orilla, L tapa clara, S brillo, W madera, G veta, B fleje, R remache, K candado, k cerradura
+    {o = {0.16, 0.09, 0.04}, L = {0.82, 0.57, 0.28}, S = {1, 0.95, 0.8}, W = {0.62, 0.38, 0.16}, G = {0.42, 0.24, 0.09},
+     B = {0.52, 0.55, 0.6}, R = {0.88, 0.9, 0.95}, K = {1, 0.82, 0.2}, k = {0.35, 0.22, 0.05}},          -- MADERA
+    {o = {0.1, 0.08, 0.08}, L = {0.62, 0.47, 0.32}, S = {1, 1, 1}, W = {0.46, 0.33, 0.22}, G = {0.3, 0.2, 0.12},
+     B = {0.38, 0.43, 0.53}, R = {0.78, 0.84, 0.95}, K = {0.85, 0.88, 0.95}, k = {0.15, 0.15, 0.2}},      -- HIERRO
+    {o = {0.2, 0.1, 0.02}, L = {0.62, 0.25, 0.18}, S = {1, 1, 0.8}, W = {0.45, 0.15, 0.12}, G = {0.3, 0.08, 0.07},
+     B = {0.95, 0.72, 0.15}, R = {1, 0.95, 0.55}, K = {1, 0.2, 0.3}, k = {0.5, 0.05, 0.1}},               -- ORO
+    {o = {0.04, 0.01, 0.06}, L = {0.32, 0.13, 0.42}, S = {1, 0.85, 1}, W = {0.18, 0.07, 0.25}, G = {0.1, 0.03, 0.14},
+     B = {0.7, 0.2, 1}, R = {1, 0.65, 1}, K = {1, 0.15, 0.3}, k = {1, 0.8, 0.85}},                         -- DOOMSITA
+}
+MX.V4.DIB_COFRE = {   -- 12 x 10: la tapa son las 4 filas de arriba, el cuerpo las 6 de abajo
+    ".oooooooooo.",
+    "oSLLLLLLLLLo",
+    "oRWGWWWWGWRo",
+    "oBBBBKKBBBBo",
+    "oBWWWKkWWWBo",
+    "oBGWWkKWGWBo",
+    "oBWWGWWWWGBo",
+    "oRWWWWGWWWRo",
+    "oBBBBBBBBBBo",
+    ".oooooooooo.",
+}
+-- PEDRUSCO (pedazo de planeta con corazon de lava): letras de la paleta del juego
+MX.V4.DIB_PED = {
+    {"..kkkkkk..", ".kgssgggk.", "kgsggghggk", "kgwwggwwgk", "kgwkggwkgk", "kggggooggk", "khgoyyoghk", "khggooghhk", ".khhghhhk.", "..kk..kk.."},
+    {"..kkkkkk..", ".kgssgggk.", "kgsggghggk", "kgwwggwwgk", "kgkwggkwgk", "kgggoyoggk", "khgyyyyghk", "khgooooghk", ".khhghhhk.", ".kk....kk."},
+}
+MX.V4.PIN_FORJA = #MX.PINTURAS   -- la pintura PLANETARIA (la ultima)
+MX.V4.DIB_BLOQUE = {"rrrrkrrrrkrr", "RRRRkRRRRkRR", "kkkkkkkkkkkk", "rrkrrrrkrrrr", "RRkRRRRkRRRR", "kkkkkkkkkkkk", "rrrrkrrrrkrr", "RRRRkRRRRkRR"}
+;(function()
+    local V4, V, EV = MX.V4, MX.V3, MX.V4.EV
+
+    -- ------------------------------------------------ dibujos nuevos: van al mismo atlas (se pintan UNA vez al abrir)
+    V4.cerrarBase = AT.cerrar
+    function AT.cerrar()
+        V4.tapa, V4.cuerpo, V4.entero = {}, {}, {}
+        local d = V4.DIB_COFRE
+        for k = 1, 4 do
+            local pal = V4.PAL_COFRE[k]
+            V4.entero[k] = AT.poner(datosImagen(d, pal))
+            V4.tapa[k] = AT.poner(datosImagen({d[1], d[2], d[3], d[4]}, pal))
+            V4.cuerpo[k] = AT.poner(datosImagen({d[5], d[6], d[7], d[8], d[9], d[10]}, pal))
+        end
+        V4.ped = {crearImagen(V4.DIB_PED[1]), crearImagen(V4.DIB_PED[2])}
+        V4.bloque = crearImagen(V4.DIB_BLOQUE)
+        V4.cerrarBase()
+    end
+
+    -- ------------------------------------------------ los dos planetas en el cielo (COPA DOOMSDAY y durante el evento)
+    function V4.planetas(cx)
+        local cerca = 0.35 + 0.1 * math.sin(G.reloj * 0.3)
+        local d = V.doom
+        if d and G.estado ~= "titulo" and G.estado ~= "menu" then cerca = d.rey and 1 or (0.2 + 0.8 * (1 - d.t / V.DUR)) end
+        local sep = 78 - 52 * cerca
+        local x, y = W / 2 - (cx * 0.05) % 30 + 15, 32
+        for k = -1, 1, 2 do
+            local px, r = x + k * sep / 2, (k < 0) and 15 or 12
+            if k < 0 then lg.setColor(1, 0.35, 0.15, 0.25) else lg.setColor(0.4, 0.5, 1, 0.25) end
+            dspr(S.disco, px, y, 0, (r + 4) / 8, (r + 4) / 8, 8, 8)
+            if k < 0 then lg.setColor(0.62, 0.2, 0.14) else lg.setColor(0.2, 0.32, 0.72) end
+            dspr(S.disco, px, y, 0, r / 8, r / 8, 8, 8)
+            if k < 0 then lg.setColor(0.88, 0.42, 0.2) else lg.setColor(0.42, 0.62, 0.95) end
+            dspr(S.disco, px - k * r * 0.25, y - r * 0.25, 0, r * 0.6 / 8, r * 0.6 / 8, 8, 8)
+            lg.setColor(0, 0, 0, 0.25)   -- crateres
+            dspr(S.disco, px + r * 0.35, y + r * 0.3, 0, r * 0.2 / 8, r * 0.2 / 8, 8, 8)
+            dspr(S.disco, px - r * 0.3, y + r * 0.45, 0, r * 0.14 / 8, r * 0.14 / 8, 8, 8)
+        end
+        lg.setColor(1, 0.75, 0.3, 0.25 + 0.2 * cerca + 0.1 * math.sin(G.reloj * 7))   -- chispazo en medio
+        dspr(S.brillo, x, y, 0, 0.6 + 1.6 * cerca, 0.6 + 2.2 * cerca, 8, 8)
+    end
+
+    -- ------------------------------------------------ DOOMSDAY 2
+    V4.prepBase = MX.prepararCarrera
+    MX.prepararCarrera = function(P)
+        V4.prepBase(P)
+        if not EV.activo() then V.doomEn = nil end   -- (4.0) el evento termino el 28 de febrero de 2027
+        V4.empezarCarrera()
+    end
+    V4.empezarBase = V.empezar
+    V.empezar = function()
+        if not EV.activo() then V.doomEn = nil; return end
+        V4.empezarBase()
+        V4.pedT = 3
+        local j = G.jugador
+        for k = 1, 2 do V4.ponerCofre(4, j.dist + 9000 + k * 12000) end   -- 2 cofres DOOMSITA
+    end
+    V4.reyBase = V.ganarRey
+    V.ganarRey = function()
+        V4.reyBase()
+        V4.abrirCofre(4)
+    end
+    -- EL REY DEL FIN ahora es el de evento.lua (TRAJE AZUL, CAPA y MASCARA DE METAL)
+    V4.reyViejo = V.dibRey   -- (antes) el robot de rectangulos con corona dorada de la 3.0
+    V.dibRey = function(cx, cy, u, a, brazos)
+        if a < 0.15 then return end
+        local c = V.cine
+        local modo = brazos and "furia" or "parado"
+        if c then modo = (c.tipo == "inicio" and "risa") or (c.tipo == "fin" and "derrota") or "furia" end
+        EV.dibujarVillano(cx, cy - 23 * u, u * 1.05, G.reloj, modo, false)
+        lg.setColor(1, 1, 1)
+    end
+
+    -- ------------------------------------------------ PEDRUSCO: pedazo de planeta enojado que rueda hacia ti
+    function V4.romper(o, r)
+        o.vida = 0
+        sonar("boom")
+        local j = G.jugador
+        if not (r and r.humano) or G.autopiloto then return end
+        V4.darTuercas(2)
+        aviso("PEDRUSCO ROTO! +2 TUERCAS", C.naranja, 1)
+        if MX.LG then MX.LG.sumar("pedrusco", 1) end
+        for c = 1, 10 do
+            local an = c / 10 * 6.28
+            MX.particula(W / 2 + (o.x - j.x) * 40, 120, math.cos(an) * 70, math.sin(an) * 40 - 45, 0.6, 0.75, 0.6, 0.45, 2, 140)
+        end
+    end
+    MX.MOVER_OBJ.pedrusco = function(o, dt)
+        o.t = o.t + dt
+        o.dist = o.dist - 1500 * dt
+        local j = G.jugador
+        local d = o.dist - j.dist
+        if d > 0 and d < 6000 then o.x = o.x + clamp(j.x - o.x, -1, 1) * dt * 0.35 end
+        if d < -3000 then o.vida = 0 end
+        for _, q in ipairs(G.objs) do   -- un disparo, una bomba o un bloque lo rompen
+            local t = q.tipo
+            if (t == "plasma" or t == "hielo" or t == "boom" or t == "bloque") and q.vida > 0 and math.abs(q.x - o.x) < (t == "boom" and 0.9 or 0.3)
+                and math.abs(q.dist - o.dist) < (t == "boom" and 700 or 450) then
+                if t ~= "boom" then q.vida = 0 end
+                V4.romper(o, q.dueno)
+                return
+            end
+        end
+    end
+    MX.CHOQUE_OBJ.pedrusco = function(o)
+        if o.vida <= 0 then return end
+        for _, q in ipairs(G.corredores) do
+            if not q.fueraPos and math.abs(q.dist - o.dist) < 260 and math.abs(q.x - o.x) < 0.24 and (q.aire or 0) <= 0 then
+                if golpear(q, "giro") then
+                    o.vida = 0
+                    if q.humano then aviso("PEDRUSCO!", C.rojo, 0.8) end
+                else V4.romper(o, q) end   -- con escudo, cohete o estrella lo rompes tu
+                return
+            end
+        end
+    end
+    MX.DIBUJO_OBJ.pedrusco = function(o, sx, sy, ss, s, alfa)
+        if sy <= s.clip then
+            lg.setColor(0, 0, 0, 0.35 * alfa); dspr(S.sombra, sx, sy, 0, ss * 0.8, ss * 0.6, 12, 3)
+            lg.setColor(1, 0.5, 0.1, 0.4 * alfa); dspr(S.brillo, sx, sy - 7 * ss, 0, ss * 1.2, ss * 1.2, 8, 8)
+        end
+        local bote = math.abs(math.sin(o.t * 8)) * 3 * ss
+        dibujarSprite(V4.ped[math.floor(o.t * 6) % 2 + 1], sx, sy - bote, ss * 1.3, s.clip, alfa)
+    end
+
+    -- ------------------------------------------------ COFRES en la pista
+    V4.COFRES = {
+        {mon = 8, tu = 1, txt = "COFRE DE MADERA!", pre = "+8 MONEDAS Y 1 TUERCA"},
+        {mon = 15, tu = 3, txt = "COFRE DE HIERRO!", pre = "+15 MONEDAS Y 3 TUERCAS"},
+        {mon = 40, tu = 5, txt = "COFRE DE ORO!", pre = "+40 MONEDAS, 5 TUERCAS Y TURBO", turbo = true},
+        {mon = 25, tu = 4, txt = "COFRE DOOMSITA!", pre = "+25 MONEDAS, TUERCAS Y DOOMSITA", ds = true},
+    }
+    V4.COL = {C.naranja, C.blanco, C.oro, C.rosa}
+    function V4.tipoCofre()
+        local r = rnd()
+        if V.doom then return r < 0.4 and 4 or 3 end
+        if G.pista.tema.planetas and r < 0.25 then return 4 end   -- en la COPA DOOMSDAY salen mas
+        r = rnd()
+        return r < 0.12 and 3 or (r < 0.4 and 2 or 1)
+    end
+    function V4.ponerCofre(k, dist)
+        G.objs[#G.objs + 1] = {tipo = "cofre", k = k, dist = dist, x = (rnd(3) - 2) * 0.5, z = dist % G.pista.largo, vida = 120, t = 0}
+    end
+    function V4.pasoCofre() return (110000 + rnd() * 70000) * (V4.FJ.tiene("amuleto") and 0.5 or 1) end
+    MX.MOVER_OBJ.cofre = function(o, dt)
+        o.t = o.t + dt
+        if o.dist < G.jugador.dist - 4000 then o.vida = 0 end
+    end
+    MX.CHOQUE_OBJ.cofre = function(o)
+        local j = G.jugador
+        if o.vida > 0 and not j.fueraPos and math.abs(j.dist - o.dist) < 260 and math.abs(j.x - o.x) < 0.26 then
+            o.vida = 0
+            V4.abrirCofre(o.k)
+        end
+    end
+    MX.DIBUJO_OBJ.cofre = function(o, sx, sy, ss, s, alfa)
+        if sy <= s.clip then
+            local c = V4.COL[o.k]
+            lg.setColor(c[1], c[2], c[3], (0.35 + 0.15 * math.sin(o.t * 6)) * alfa); dspr(S.brillo, sx, sy - 6 * ss, 0, ss * 1.5, ss * 1.4, 8, 8)
+            lg.setColor(0, 0, 0, 0.35 * alfa); dspr(S.sombra, sx, sy, 0, ss * 0.7, ss * 0.5, 12, 3)
+        end
+        dibujarSprite(V4.entero[o.k], sx, sy - (2 + math.sin(o.t * 4)) * ss, ss * 1.2, s.clip, alfa)
+    end
+    function V4.darTuercas(n)
+        V4.FJ.agregar("tuercas", n)
+        V4.tuercasCarrera = (V4.tuercasCarrera or 0) + n
+    end
+    function V4.abrirCofre(k)
+        local c = V4.COFRES[k]
+        save.monedas = math.min(999999, save.monedas + c.mon)
+        MX.stat("monedasTot", c.mon)
+        V4.darTuercas(c.tu)
+        if c.turbo then G.jugador.turbo = math.max(G.jugador.turbo, 1.2) end
+        if c.ds then
+            V.darDoomsitas(rnd(3, 5))
+            if MX.LG then MX.LG.ganar("cofre_ds") end
+        end
+        V4.animT, V4.animK = 0, k
+        sonar("listo")
+    end
+    function V4.dibujarCofreAbierto()   -- la tapa se levanta y brincan las monedas
+        local p, k = V4.animT / 1.6, V4.animK
+        local c, t = V4.COL[k], 3
+        local x, y = W / 2 - 18, 92
+        local fin = p > 0.75 and (1 - p) * 4 or 1
+        local ab = math.min(1, p * 5)
+        lg.setColor(c[1], c[2], c[3], 0.5 * fin); dspr(S.brillo, W / 2, y + 12, 0, 4 * ab, 4.5 * ab, 8, 8)
+        for i = 0, 7 do
+            local an = i * 0.785 + p * 5
+            lg.setColor(c[1], c[2], c[3], fin * (1 - p))
+            rect(W / 2 + math.cos(an) * (10 + p * 34), y + 12 + math.sin(an) * (8 + p * 24), 1.6, 1.6)
+        end
+        lg.setColor(1, 1, 1, fin)
+        dspr(V4.cuerpo[k], x, y + 4 * t, 0, t, t)
+        dspr(V4.tapa[k], x, y + 4 * t, -ab * 1.2, t, t, 0, 4)
+        for i = -1, 1 do
+            local h = p * 1.5
+            dspr(S.moneda[1], W / 2 - 4 + i * 24 * p, y + 4 - (h - h * h) * 70, 0, 1, 1)
+        end
+        centro(V4.COFRES[k].txt, y + 33, 1, c, fin)
+        centro(V4.COFRES[k].pre, y + 43, 0.8, C.blanco, fin)
+    end
+
+    -- ------------------------------------------------ tu kart con lo de la FORJA (en CONTRARRELOJ no cuenta: los records son justos)
+    function V4.empezarCarrera()
+        local F, j = V4.FJ, G.jugador
+        V4.torT, V4.animT, V4.lluT, V4.escT, V4.pedT = 0, 9, 0, 0, 5
+        V4.tuercasCarrera = 0
+        V4.cofreEn = 14000 + rnd() * 20000
+        EV.limpiarLluvia()
+        j.armado = nil
+        V4.sirve = G.modo ~= "crono" and not G.autopiloto
+        if not V4.sirve then return end
+        if F.tiene("motor_ds") then j.skill = 1.05 elseif F.tiene("motor") then j.skill = 1.02 end
+        if F.tiene("llantas") then j.pil = setmetatable({man = j.pil.man + 1, acel = j.pil.acel + 1}, {__index = j.pil}) end
+        if F.tiene("defensa") then j.escudo = 9 end
+    end
+
+    -- ------------------------------------------------ X: BOMBA DOOMSITA, TURBO, BLOQUE y TORRETA
+    V4.USABLES = {"bomba_ds", "turbo", "bloque", "torreta"}
+    V4.NOMBRE_USO = {bomba_ds = "BOMBA DS", turbo = "TURBO", bloque = "BLOQUE", torreta = "TORRETA"}
+    function V4.elegido()
+        if not V4.sirve then return nil end
+        for k = 0, 3 do
+            local i = (V4.sel + k - 1) % 4 + 1
+            if V4.FJ.cantidad(V4.USABLES[i]) > 0 then V4.sel = i; return V4.USABLES[i] end
+        end
+        return nil
+    end
+    function V4.cambiar()
+        if G.estado ~= "carrera" or not V4.elegido() then return end
+        V4.sel = V4.sel % 4 + 1
+        V4.elegido()
+        sonar("mover")
+    end
+    -- boton X (o E en la PC): primero lo de la FORJA; si no tienes nada, usa el objeto como siempre
+    function V4.boton()
+        if G.estado == "carrera" and V4.elegido() then V4.usar(); return true end
+        return false
+    end
+    function V4.usar()
+        local id, j = V4.elegido(), G.jugador
+        if not id or G.cuenta > 0 or G.finT or V.cine or j.fin or j.fueraPos or j.giroGolpe > 0 then return end
+        if id == "bomba_ds" then
+            G.rayo, G.temblor = 0.35, 0.5
+            for _, q in ipairs(G.corredores) do
+                local d = q.dist - j.dist
+                if q ~= j and d > -2500 and d < 9000 then golpear(q, "giro") end
+            end
+            for _, o in ipairs(G.objs) do
+                if o.tipo == "pedrusco" and math.abs(o.dist - j.dist) < 12000 then V4.romper(o, j)
+                elseif o.tipo == "meteoro" or o.tipo == "crater" then o.vida = 0 end
+            end
+            sonar("boom")
+            aviso("BOMBA DOOMSITA!", C.rosa, 1)
+        elseif id == "turbo" then
+            j.turbo = math.max(j.turbo, 2)
+            sonar("turbo")
+        elseif id == "bloque" then
+            G.objs[#G.objs + 1] = {tipo = "bloque", dist = j.dist - 420, x = j.x, z = 0, vida = 40, t = 0, dueno = j}
+            sonar("soltar")
+            if MX.LG then MX.LG.sumar("bloques", 1) end
+        else
+            if V4.torT > 0 then sonar("no"); return end
+            V4.torT, V4.torC, j.armado = 15, 0.4, true
+            sonar("escudo")
+            if MX.LG then MX.LG.sumar("bloques", 1) end
+        end
+        V4.FJ.usar(id, 1)
+        V4.elegido()
+    end
+    -- BLOQUE: el que choque se da un giro
+    MX.MOVER_OBJ.bloque = function(o, dt) o.t = o.t + dt end
+    MX.CHOQUE_OBJ.bloque = function(o)
+        if o.vida <= 0 then return end
+        for _, q in ipairs(G.corredores) do
+            if not q.fueraPos and (q ~= o.dueno or o.t > 3) and math.abs(q.dist - o.dist) < 230 and math.abs(q.x - o.x) < 0.27 and (q.aire or 0) <= 0 then
+                golpear(q, "giro")
+                o.vida = 0
+                sonar("choque", q)
+                return
+            end
+        end
+    end
+    MX.DIBUJO_OBJ.bloque = function(o, sx, sy, ss, s, alfa)
+        if sy <= s.clip then lg.setColor(0, 0, 0, 0.35 * alfa); dspr(S.sombra, sx, sy, 0, ss * 0.9, ss * 0.5, 12, 3) end
+        dibujarSprite(V4.bloque, sx, sy, ss * 1.3, s.clip, alfa)
+    end
+    -- TORRETA montada en tu kart
+    V4.efKart = MX.efectosKart
+    MX.efectosKart = function(r, sx, sy, ss, salto, a)
+        V4.efKart(r, sx, sy, ss, salto, a)
+        if r.armado and not (V4.torT < 3 and math.floor(G.reloj * 8) % 2 == 0) then
+            local y = sy - salto - 25 * ss
+            lg.setColor(0.07, 0.07, 0.1, a); rect(sx - 6 * ss, y - 1 * ss, 12 * ss, 7 * ss); rect(sx - 2.5 * ss, y - 7 * ss, 5 * ss, 7 * ss)
+            lg.setColor(0.6, 0.62, 0.7, a); rect(sx - 5 * ss, y, 10 * ss, 5 * ss)
+            lg.setColor(0.62, 0.2, 0.9, a); rect(sx - 1.5 * ss, y - 6 * ss, 3 * ss, 8 * ss)
+            lg.setColor(1, 0.5, 0.8, a); rect(sx - 1 * ss, y + 2 * ss, 2 * ss, 2 * ss)
+        end
+    end
+    -- LLAVE DE REPARAR: el primer golpe se arregla solo
+    V4.golpearBase = golpear
+    golpear = function(r, tipo)
+        local pego = V4.golpearBase(r, tipo)
+        if pego and tipo == "giro" and r.humano and V4.sirve and V4.FJ.cantidad("reparar") > 0 then
+            V4.FJ.usar("reparar", 1)
+            r.giroGolpe = 0
+            r.v = math.max(r.v, VMAX * 0.75)
+            r.escudo = math.max(r.escudo, 1.5)
+            aviso("REPARADO!", C.verde, 0.9)
+            sonar("listo")
+        end
+        return pego
+    end
+
+    -- ------------------------------------------------ cada cuadro de la carrera
+    V4.actBase = actualizarCarrera
+    actualizarCarrera = function(dt)
+        V4.actBase(dt)
+        if G.estado ~= "carrera" or V.cine then return end
+        if V4.animT < 1.6 then V4.animT = V4.animT + dt end
+        local d = V.doom
+        if d then V4.lluT = 3 end
+        if V4.lluT > 0 then V4.lluT = V4.lluT - dt; EV.lluvia(dt, d and 14 or 0) end   -- (sin DOOMSDAY no se mueve nada)
+        if G.cuenta > 0 then return end
+        local j = G.jugador
+        if j.fin or j.fueraPos or G.finT then return end
+        if d then
+            V4.pedT = V4.pedT - dt
+            if V4.pedT <= 0 then
+                V4.pedT = 5 + rnd() * 3
+                G.objs[#G.objs + 1] = {tipo = "pedrusco", dist = j.dist + 17000, x = (rnd() - 0.5) * 1.4, z = 0, vida = 30, t = 0}
+            end
+        end
+        if G.modo ~= "crono" and j.dist > V4.cofreEn - 20000 then   -- el siguiente cofre (aparece lejos, en el horizonte)
+            V4.ponerCofre(V4.tipoCofre(), math.max(V4.cofreEn, j.dist + 9000))
+            V4.cofreEn = V4.cofreEn + V4.pasoCofre()
+        end
+        if V4.torT > 0 then
+            V4.torT, V4.torC = V4.torT - dt, V4.torC - dt
+            if V4.torT <= 0 then j.armado = nil end
+            if V4.torC <= 0 then
+                V4.torC = 2.5
+                G.objs[#G.objs + 1] = {tipo = "plasma", dist = j.dist + 380, x = j.x, v = math.max(j.v, VMAX * 0.5) + VMAX * 0.7,
+                    vida = 3.2, dueno = j, esc = 1.2, z = 0}
+                sonar("plasma")
+            end
+        end
+        if V4.sirve and V4.FJ.tiene("armadura_ds") then   -- ARMADURA DOOMSITA: escudo nuevo cada 25 segundos
+            if j.escudo > 0 then V4.escT = 0
+            else
+                V4.escT = V4.escT + dt
+                if V4.escT >= 25 then V4.escT = 0; j.escudo = 9; sonar("escudo"); aviso("ESCUDO DOOMSITA!", C.rosa, 0.9) end
+            end
+        end
+    end
+    V4.efBase = MX.dibujarEfectos
+    MX.dibujarEfectos = function(P, tema, j)
+        V4.efBase(P, tema, j)
+        if V4.lluT > 0 then EV.dibujarLluvia(W, H); lg.setColor(1, 1, 1) end
+    end
+    V4.hudBase = MX.hud
+    MX.hud = function(P, j)
+        V4.hudBase(P, j)
+        if V.cine or j.fin then return end
+        if V4.animT < 1.6 then V4.dibujarCofreAbierto() end
+        local id = V4.elegido()
+        if id then   -- que tienes listo para X
+            local n = V4.FJ.cantidad(id)
+            local k = V4.sel * 100 + n + (usaTeclado and 5000 or 0)
+            if k ~= V4.hudK then V4.hudK = k; V4.hudS = (usaTeclado and "E: " or "X: ") .. V4.NOMBRE_USO[id] .. " " .. n end
+            textoS(V4.hudS, 4, H - 44, 0.85, C.rosa)
+        end
+    end
+
+    -- ------------------------------------------------ fin de la carrera: TUERCAS para la FORJA
+    V4.finBase = MX.finCarrera
+    MX.finCarrera = function(res)
+        V4.finBase(res)
+        local l = G.lugarJugador or 8
+        local n = (G.modo == "crono") and 1 or (l == 1 and 4 or (l <= 3 and 3 or 2))
+        V4.darTuercas(n)
+        local nov = G.novedades or {}
+        G.novedades = nov
+        table.insert(nov, 1, "TUERCAS: +" .. V4.tuercasCarrera .. ". USALAS EN LA FORJA")
+    end
+    function V4.revisarLogros(LG)
+        local F = V4.FJ
+        if not F then return end
+        LG.progreso("forja_1", F.fabricadas or 0, 1)
+        LG.progreso("forja_10", F.fabricadas or 0)
+        if F.tiene("motor_ds") then LG.ganar("motor_ds") end
+        if (save.copas[8][1] or 0) + (save.copas[8][2] or 0) + (save.copas[8][3] or 0) > 0 then LG.ganar("copa_ds") end
+    end
+end)()
+
+-- ---------------------------------------------------------------- menus: renglon del titulo, PAUSA, GARAJE
+;(function()
+    local V4, EV = MX.V4, MX.V4.EV
+    table.insert(MX.M3.PAUSA_OPS, #MX.M3.PAUSA_OPS, "FORJA")   -- antes de SALIR AL MENU
+    -- en el titulo se turnan: cuanto le queda al DOOMSDAY, lo nuevo y lo de siempre
+    function V4.lineaTitulo()
+        local n = math.floor(G.reloj / 3) % 7
+        if n % 2 == 0 then return EV.textoAviso(), EV.activo() and C.rojo or C.gris end
+        return V4.NOVEDADES[(n + 1) / 2], C.naranja
+    end
+    V4.accionBase = MX.accion
+    MX.accion = function(a)
+        if G.estado == "garaje" then
+            if a == "objeto" then sonar("ok"); V4.FJ.pantalla(); return end
+            local pin = MX.PINTURAS[G.sel]
+            if (a == "aceptar" or a == "start") and pin and pin.forja and not save.pinturas[G.sel] then
+                sonar("no"); MX.msgGaraje = "OPRIME X: FORJA"; MX.msgGarajeT = G.reloj + 2.5
+                return
+            end
+        end
+        return V4.accionBase(a)
+    end
+end)()
+
+-- ---------------------------------------------------------------- LA FORJA: iconos y recetas
+MX.V4.ICONO = {}
+;(function()
+    local g, V4 = love.graphics, MX.V4
+    local I = V4.ICONO
+    local CH, DS, DS2 = {0.62, 0.64, 0.72}, {0.62, 0.2, 0.9}, {1, 0.2, 0.35}
+    local NEG, BLA, AMA = {0.16, 0.16, 0.22}, {1, 1, 1}, {1, 0.85, 0.3}
+    local function r(c, x, y, w, h) g.setColor(c[1], c[2], c[3]); g.rectangle("fill", x, y, w, h) end
+    local function motor(x, y, c1, c2)
+        r(NEG, x + 1, y + 4, 14, 10); r(c1, x + 2, y + 5, 12, 8); r(c2, x + 3, y + 2, 3, 4); r(c2, x + 7, y + 2, 3, 4); r(c2, x + 11, y + 2, 2, 4)
+        r(NEG, x + 4, y + 8, 8, 1); r(NEG, x + 4, y + 10, 8, 1); r(BLA, x + 2, y + 5, 12, 1)
+    end
+    I.motor = function(x, y) motor(x, y, CH, AMA) end
+    I.motor_ds = function(x, y)
+        g.setColor(0.8, 0.2, 1, 0.3 + 0.15 * math.sin(G.reloj * 5)); g.circle("fill", x + 8, y + 8, 8, 12)
+        motor(x, y, DS, DS2)
+    end
+    I.llantas = function(x, y)
+        g.setColor(0.16, 0.16, 0.22); g.circle("fill", x + 8, y + 8, 7, 14)
+        g.setColor(0.62, 0.64, 0.72); g.circle("fill", x + 8, y + 8, 4, 12)
+        g.setColor(1, 0.85, 0.3); g.circle("fill", x + 8, y + 8, 1.5, 8)
+        for k = 0, 3 do r(CH, x + 7 + ((k == 1 and 6) or (k == 3 and -6) or 0), y + 7 + ((k == 0 and -6) or (k == 2 and 6) or 0), 2, 2) end
+    end
+    local function escudo(x, y, c1, c2)
+        g.setColor(c1[1], c1[2], c1[3]); g.polygon("fill", x + 2, y + 2, x + 14, y + 2, x + 14, y + 9, x + 8, y + 15, x + 2, y + 9)
+        r(c2, x + 7, y + 4, 2, 8); g.setColor(1, 1, 1, 0.45); g.rectangle("fill", x + 3, y + 3, 2, 6)
+    end
+    I.defensa = function(x, y) escudo(x, y, CH, NEG) end
+    I.armadura_ds = function(x, y) escudo(x, y, DS, DS2) end
+    I.bomba_ds = function(x, y)
+        g.setColor(DS[1], DS[2], DS[3]); g.circle("fill", x + 8, y + 10, 5.5, 12)
+        r(NEG, x + 7, y + 2, 2, 3); r(AMA, x + 9, y + 1, 2, 2); g.setColor(1, 0.7, 1); g.rectangle("fill", x + 5, y + 7, 2, 2)
+    end
+    I.turbo = function(x, y)
+        r(DS2, x + 5, y + 4, 6, 9); r(CH, x + 6, y + 2, 4, 2); r(BLA, x + 6, y + 6, 4, 4); r(AMA, x + 6, y + 13, 4, 2)
+    end
+    I.reparar = function(x, y)
+        g.setColor(0.62, 0.64, 0.72); g.setLineWidth(3); g.line(x + 5, y + 12, x + 11, y + 5); g.setLineWidth(1)
+        r(CH, x + 9, y + 2, 2, 4); r(CH, x + 12, y + 4, 3, 2); r(CH, x + 2, y + 11, 4, 4); r(NEG, x + 3, y + 12, 2, 2)
+    end
+    I.bloque = function(x, y)
+        for f = 0, 2 do
+            for c = 0, 1 do r({0.8, 0.3, 0.2}, x + 1 + c * 7 + (f % 2) * 1, y + 3 + f * 4, 6, 3) end
+        end
+    end
+    I.torreta = function(x, y)
+        r(NEG, x + 2, y + 10, 12, 4); r(CH, x + 3, y + 8, 10, 4); r(DS, x + 5, y + 5, 6, 4); r(BLA, x + 7, y + 1, 2, 5)
+    end
+    I.amuleto = function(x, y)
+        g.setColor(1, 0.85, 0.3); g.line(x + 4, y + 1, x + 8, y + 6, x + 12, y + 1)
+        g.setColor(DS[1], DS[2], DS[3]); g.polygon("fill", x + 8, y + 5, x + 13, y + 10, x + 8, y + 15, x + 3, y + 10)
+        g.setColor(1, 0.7, 1); g.rectangle("fill", x + 7, y + 8, 2, 2)
+    end
+    I.pint_ds = function(x, y)
+        r(NEG, x + 3, y + 4, 10, 10); r(CH, x + 4, y + 5, 8, 8); r({1, 0.45, 0.1}, x + 4, y + 8, 8, 5); r({0.45, 0.2, 0.85}, x + 4, y + 8, 4, 5)
+        r(CH, x + 4, y + 2, 8, 1)
+    end
+    I.vender = function(x, y)
+        g.setColor(1, 0.85, 0.25); g.circle("fill", x + 10, y + 10, 5, 12)
+        r(BLA, x + 9, y + 7, 2, 6); r(CH, x + 1, y + 2, 6, 5); r(NEG, x + 3, y + 3, 2, 2)
+    end
+    V4.RECETAS = {
+        {id = "motor", nombre = "MOTOR DE TUERCAS", cat = "MOTORES", txt = "TU KART CORRE 2% MAS",
+         costo = {tuercas = 6, monedas = 60}},
+        {id = "motor_ds", nombre = "MOTOR DOOMSITA", cat = "MOTORES", txt = "TU KART CORRE 5% MAS",
+         costo = {doomsita = 30, tuercas = 12}, requiere = "motor"},
+        {id = "llantas", nombre = "LLANTAS CON PICOS", cat = "MOTORES", txt = "GIRA Y ARRANCA MEJOR",
+         costo = {tuercas = 5, monedas = 50}},
+        {id = "defensa", nombre = "DEFENSA DE METAL", cat = "ARMADURAS", txt = "EMPIEZAS CON ESCUDO",
+         costo = {tuercas = 5, monedas = 60}},
+        {id = "armadura_ds", nombre = "ARMADURA DOOMSITA", cat = "ARMADURAS", txt = "ESCUDO NUEVO CADA 25 SEG",
+         costo = {doomsita = 25, tuercas = 10}, requiere = "defensa"},
+        {id = "bomba_ds", nombre = "BOMBA DOOMSITA", cat = "MUNICION", txt = "X: TUMBA A TODOS LOS DE CERCA",
+         costo = {doomsita = 10, tuercas = 2}, cuantos = 3, max = 9},
+        {id = "turbo", nombre = "TANQUE DE TURBO", cat = "MUNICION", txt = "X: TURBO LARGO DE 2 SEG",
+         costo = {tuercas = 2, monedas = 30}, cuantos = 3, max = 9},
+        {id = "reparar", nombre = "LLAVE DE REPARAR", cat = "MUNICION", txt = "ARREGLA SOLA UN GOLPE",
+         costo = {tuercas = 3, monedas = 40}, cuantos = 2, max = 4},
+        {id = "bloque", nombre = "BLOQUES DE LADRILLO", cat = "BLOQUES", txt = "X: DEJA UN MURO ATRAS DE TI",
+         costo = {tuercas = 2, monedas = 20}, cuantos = 4, max = 12},
+        {id = "torreta", nombre = "TORRETA DE KART", cat = "BLOQUES", txt = "X: DISPARA SOLA 15 SEG",
+         costo = {tuercas = 8, monedas = 60}, cuantos = 2, max = 6},
+        {id = "amuleto", nombre = "AMULETO DE COFRES", cat = "OBJETOS", txt = "SALEN EL DOBLE DE COFRES",
+         costo = {doomsita = 15, tuercas = 5}},
+        {id = "pint_ds", nombre = "PINTURA PLANETARIA", cat = "OBJETOS", txt = "PINTURA QUE SOLO SE FABRICA",
+         costo = {doomsita = 20, tuercas = 6}},
+        {id = "vender", nombre = "VENDER 5 TUERCAS", cat = "OBJETOS", txt = "TE PAGAN 40 MONEDAS",
+         costo = {tuercas = 5}, repetir = true},
+    }
+    for _, rc in ipairs(V4.RECETAS) do rc.icono = I[rc.id] end
+    function V4.alFabricar(id)
+        if id == "vender" then
+            save.monedas = math.min(999999, save.monedas + 40)
+            MX.stat("monedasTot", 40)
+        elseif id == "pint_ds" then
+            save.pinturas[V4.PIN_FORJA] = true
+            save.pintura[save.piloto] = V4.PIN_FORJA
+        end
+        for k, u in ipairs(V4.USABLES) do if u == id then V4.sel = k end end   -- lo que acabas de hacer queda listo
+        guardar()
+    end
+    V4.FJ = require("forja")
+    V4.FJ.iniciar({
+        juego = "kartsmaximot", ancho = W, alto = H,
+        materiales = {
+            {id = "doomsita", nombre = "DOOMSITA", corto = "DOOMSITA", col = C.rosa,
+             tener = function() return save and save.doomsitas or 0 end,
+             gastar = function(n) save.doomsitas = math.max(0, (save.doomsitas or 0) - n) end},
+            {id = "tuercas", nombre = "TUERCAS", corto = "TUERCAS", col = {0.62, 0.64, 0.72}},   -- las guarda la FORJA
+            {id = "monedas", nombre = "MONEDAS", corto = "MONEDAS", col = C.oro,
+             tener = function() return save and save.monedas or 0 end,
+             gastar = function(n) save.monedas = math.max(0, save.monedas - n) end},
+        },
+        recetas = V4.RECETAS,
+        sonarMenu = function() sonar("mover") end,
+        alFabricar = V4.alFabricar,
+        colores = {amarillo = C.amarillo, panel = C.panel, oscuro = C.oscuro, fondo = C.fondo},
+    })
+    V4.FJ.enganchar()
+end)()
+-- (4.0) fin
 
 -- MaximotOS: MENU RAPIDO (SELECT en la consola, F1 en la PC): seguir, guardar, cargar, brillo, volumen, salir, apagar
 require("menurapido").poner({nombre = "KARTS MAXIMOT", guardar = function() if save then guardar() end end})

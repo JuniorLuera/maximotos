@@ -1305,6 +1305,7 @@ local function porDefecto()
     s.doomsday, s.skin = 0, 1   -- (3.0) DOOMSDAY sobrevividos y la skin del robot
     s.doomsita = 0              -- (3.0) cristales DOOMSITA
     s.dsTotal, s.meteoros = 0, 0   -- (3.0) DOOMSITA juntadas en total y de METEORITO (para los LOGROS)
+    s.cobreSem = ""             -- (4.0) en que minas ya se sembro el COBRE ESPECIAL ("|1|3|")
     -- PAISES: el pais donde estas, los boletos comprados y lo de cada pais (record, puestos, reliquias, si ya fuiste)
     s.pais = 1
     s.boletos = {true}
@@ -1357,6 +1358,7 @@ local function guardar()
     poner("doomsday", save.doomsday or 0); poner("skin", save.skin or 1)   -- (3.0)
     poner("doomsita", save.doomsita or 0)   -- (3.0)
     poner("dsTotal", save.dsTotal or 0); poner("meteoros", save.meteoros or 0)   -- (3.0) LOGROS
+    poner("cobreSem", save.cobreSem or "")   -- (4.0) minas que ya tienen COBRE ESPECIAL
     local mt = {}
     for nombre, n in pairs(save.mat or {}) do if n > 0 then mt[#mt + 1] = nombre .. "=" .. n end end
     table.sort(mt)
@@ -1859,7 +1861,9 @@ function MUNDO.mapaDeTexto(s)
     -- if type(s) ~= "string" or (#s ~= COLS * PROF and #s ~= COLS * MUNDO.base) or s:find("[^%.trp~gcnbm123456789ABCakowlisvexyzufh]") then return false end   (antes)
     -- ZONA MAXI: los mapas de antes (con 4 zonas ultra) se quedan con la mina de siempre y se les rehacen las zonas ultra
     -- if type(s) ~= "string" or s:find("[^%.trp~gcnbm123456789ABCDakowlisvexyzufhq]") then return false end   (antes, sin el HONGO "j")
-    if type(s) ~= "string" or s:find("[^%.trp~gcnbm123456789ABCDakowlisvexyzufhqj]") then return false end
+    -- if type(s) ~= "string" or s:find("[^%.trp~gcnbm123456789ABCDakowlisvexyzufhqj]") then return false end   (antes, sin los cuadros de la 4.0)
+    -- (4.0) + E COBRE ESPECIAL, L ESCALERA, T ANTORCHA, S SOPORTE y Z COFRE DOOMSITA
+    if type(s) ~= "string" or s:find("[^%.trp~gcnbm123456789ABCDakowlisvexyzufhqjELTSZ]") then return false end
     local vieja = MUNDO.base + PAISES[MUNDO.pais].ultra.filasViejas
     if #s == COLS * vieja then s = s:sub(1, COLS * MUNDO.base) end
     -- y los de las versiones de la ZONA MAXI mas corta: tambien se quedan con su mina y se rehacen las zonas ultra
@@ -2255,6 +2259,8 @@ local function cargarGuardado()
         save.doomsita = entero(d.doomsita, 0, 99999, 0)   -- (3.0) DOOMSITA (las viejas: 0)
         save.dsTotal = entero(d.dsTotal, 0, 9999999, 0)   -- (3.0) LOGROS
         save.meteoros = entero(d.meteoros, 0, 9999999, 0)
+        -- (4.0) las partidas de antes no lo traen: sus minas reciben el COBRE ESPECIAL una vez
+        save.cobreSem = (type(d.cobreSem) == "string" and d.cobreSem:match("^[%d|]*$")) and d.cobreSem or ""
         -- save.puestos = entero(d.puestos, 0, 4, 0)   (antes: 4 puestos; ahora hay uno en el MANTO PROFUNDO)
         save.puestos = entero(d.puestos, 0, #PUESTOS, 0)
         save.medallas = entero(d.medallas, 0, 999, 0)
@@ -3441,7 +3447,11 @@ local function actualizarRobot(dt)
     elseif j.vx > objetivo then j.vx = math.max(objetivo, j.vx - acel * dt) end
     if dir ~= 0 then gasto = 0.1 end
     local maxSube = valorDe("helice")
-    if e.volar and not e.abajo then
+    -- if e.volar and not e.abajo then   (antes)
+    if MUNDO.V4.enEscalera() then   -- (4.0) ESCALERA: ARRIBA o A sube, ABAJO baja, sin gastar gasolina de la helice
+        j.vy = (e.volar and not e.abajo) and -46 or (e.abajo and 46 or 0)
+        j.helice = j.helice + dt * 6
+    elseif e.volar and not e.abajo then
         j.vy = math.max(-maxSube, j.vy - (330 + maxSube * 4) * dt)
         if enAgua then j.vy = math.max(j.vy, -maxSube * 0.6) end
         gasto = 0.22
@@ -4817,7 +4827,11 @@ function love.keypressed(k)
     elseif k == "z" or k == "space" or k == "j" then accion("aceptar")
     elseif k == "x" or k == "backspace" then
         if estado == "jugando" then accion("dinamita") else accion("atras") end
-    elseif k == "c" or k == "v" then accion("teleporte")
+    -- elseif k == "c" or k == "v" then accion("teleporte")   (antes)
+    -- (4.0) en la consola X y Y llegan las dos como la tecla C: si la Y del control esta apretada, es PONER BLOQUE
+    elseif k == "c" or k == "v" then
+        if k == "c" and MUNDO.V4.yApretada() then accion("bloque") else accion("teleporte") end
+    elseif k == "g" then accion("bloque")       -- (4.0) PONER BLOQUE (en la consola: Y)
     elseif k == "q" then accion("botiquin")     -- L1
     elseif k == "e" then accion("bidon")        -- R1
     elseif k == "return" or k == "kpenter" then accion("start")
@@ -4836,6 +4850,7 @@ function love.gamepadpressed(js, b)
     elseif b == "a" then accion("aceptar")
     elseif b == "b" then
         if estado == "jugando" then accion("dinamita") else accion("atras") end
+    elseif b == "y" and MUNDO.V4.quiereBloque() then accion("bloque")   -- (4.0) con bloques, Y los pone
     elseif b == "x" or b == "y" then accion("teleporte")
     elseif b == "leftshoulder" then accion("botiquin")
     elseif b == "rightshoulder" then accion("bidon")
@@ -6328,6 +6343,8 @@ DIBUJO.rehechos = 0
 DIBUJO.vx, DIBUJO.vy, DIBUJO.nv = {}, {}, 0       -- PAISES: respiraderos de vapor a la vista
 local function rehacerLote(r1)
     local D, B = DIBUJO, QUAD.borde
+    local VAC, V4D = MUNDO.VACIO, MUNDO.V4.D   -- (4.0) la ESCALERA y la ANTORCHA se ven como hueco (con su dibujo encima)
+    V4D.n = 0
     lote:clear()
     D.fila, D.sucio, D.nb, D.nl = r1, false, 0, 0
     D.nv = 0
@@ -6345,6 +6362,7 @@ local function rehacerLote(r1)
             local hv = (c * 92821 + r * 68917 + (c * r) % 13 * 7919) % 997
             local v = hv % 3 + 1
             local deco = MUNDO.TEX and MUNDO.TEX.DECO[ch] and MUNDO.TEX.DECO[ch][math.floor(hv / 3) % 31]
+            --[[ (antes, sin la ESCALERA ni la ANTORCHA de la 4.0)
             if ch == "." then
                 if r > SUP then
                     lote:add(QUAD.hueco[z][v], x, y)
@@ -6359,6 +6377,26 @@ local function rehacerLote(r1)
                 if deco and r > SUP then lote:add(deco, x, y) end   -- (texturas)
                 if r > SUP and arriba and arriba[c] == "." then lote:add(B.luz, x, y) end
                 if abajo and abajo[c] == "." then lote:add(B.abajo, x, y) end
+            ]]
+            if VAC[ch] then   -- (4.0)
+                if r > SUP then
+                    lote:add(QUAD.hueco[z][v], x, y)
+                    if deco then lote:add(deco, x, y) end   -- (texturas)
+                    if arriba and not VAC[arriba[c]] and r - 1 >= SUP then lote:add(B.techo, x, y) end
+                    if c > 1 and not VAC[fila[c - 1]] then lote:add(B.izq, x, y) end
+                    if c < COLS and not VAC[fila[c + 1]] then lote:add(B.der, x, y) end
+                    if ch ~= "." then   -- (4.0) la ESCALERA o la ANTORCHA encima del hueco
+                        lote:add(QUAD[ch][z][v], x, y)
+                        if ch == "T" then V4D.n = V4D.n + 1; V4D.x[V4D.n], V4D.y[V4D.n], V4D.ch[V4D.n] = x, y, ch end
+                    end
+                end
+            else
+                local q = QUAD[ch]
+                if q then lote:add(q[z][v], x, y) end
+                if deco and r > SUP then lote:add(deco, x, y) end   -- (texturas)
+                if r > SUP and arriba and VAC[arriba[c]] then lote:add(B.luz, x, y) end   -- (4.0) (antes: arriba[c] == ".")
+                if abajo and VAC[abajo[c]] then lote:add(B.abajo, x, y) end                -- (4.0) (antes: abajo[c] == ".")
+                if ch == "E" or ch == "Z" then V4D.n = V4D.n + 1; V4D.x[V4D.n], V4D.y[V4D.n], V4D.ch[V4D.n] = x, y, ch end   -- (4.0) brillan
                 if ch == "m" and (not arriba or arriba[c] ~= "m") then lote:add(B.peligro, x, y) end
                 local cu = CUADRO[ch]
                 if cu and cu.mineral then
@@ -6543,7 +6581,8 @@ local function dibujarMundo()
     for _, d in ipairs(dinamitas) do
         local y = d.y - camY
         color(C.negro, 0.6); rect(d.x - 3, y - 5, 6, 7)
-        color(C.rojo); rect(d.x - 2, y - 4, 4, 5)
+        -- color(C.rojo); rect(d.x - 2, y - 4, 4, 5)   (antes)
+        color(d.ds and MUNDO.V4.COL_DINAMITA_DS or C.rojo); rect(d.x - 2, y - 4, 4, 5)   -- (4.0) la DINAMITA DOOMSITA es morada
         love.graphics.setColor(0.6, 0.1, 0.1); rect(d.x + 1, y - 4, 1, 5)
         color(C.blanco); rect(d.x - 2, y - 2, 4, 1)
         color(C.gris); rect(d.x, y - 6, 1, 2)
@@ -6597,6 +6636,7 @@ local function dibujarMundo()
             end
         end
     end
+    MUNDO.V4.dibujarMina(oscuro)   -- (4.0) ANTORCHAS que alumbran, COBRE ESPECIAL que brilla, cofres que se abren y la BRUJULA
     MUNDO.V2.dibujarRadar()   -- (2.0) la flecha del RADAR (se ve aunque este oscuro)
     -- textos flotantes
     -- for _, f in ipairs(flot) do textoSombra(f.txt, f.x, f.y - camY, f.col) end   (antes; ahora con la camara de lado)
@@ -6684,7 +6724,8 @@ local function dibujarHUD()
     ARTE.icono("vida", 2, 10)
     barra(11, 11, 48, j.vida, blind, (j.vida < blind * 0.3) and C.rojo or C.verde)
     ARTE.icono("moneda", 63, 1)
-    texto(din(save.dinero), 72, 3, 1, C.amarillo)
+    -- texto(din(save.dinero), 72, 3, 1, C.amarillo)   (antes: el texto se armaba en cada cuadro)
+    texto(MUNDO.V4.txtDinero(save.dinero), 72, 3, 1, C.amarillo)   -- (4.0) solo se arma si cambia
     local carga, cap = cargaTotal(), valorDe("mochila")
     ARTE.icono("mochila", 63, 10)
     -- texto(carga .. "/" .. cap, 72, 12, 1, (carga >= cap) and C.rojo or C.blanco)   (antes)
@@ -6700,7 +6741,8 @@ local function dibujarHUD()
     for _, id in ipairs(ARTE.objHUD) do
         local n = save[id] or 0
         ARTE.icono(id, x, 10, (n > 0) and 1 or 0.35)
-        texto(n, x + 8, 12, 1, (n > 0) and C.blanco or C.oscuro)
+        -- texto(n, x + 8, 12, 1, (n > 0) and C.blanco or C.oscuro)   (antes: numero a texto en cada cuadro)
+        texto(MUNDO.V3.numero(n), x + 8, 12, 1, (n > 0) and C.blanco or C.oscuro)   -- (4.0)
         x = x + 12
     end
     if m > 0 and estado == "jugando" then dibujarMedidor(m) end
@@ -6782,6 +6824,7 @@ local function dibujarFilaTienda(i, y, sel)
         local p, cp
         if save.punta == pu.id then p, cp = "PUESTA", C.verde
         elseif save.puntas[pu.id] then p, cp = "PONER", C.cian
+        elseif pu.forja then p, cp = "FORJA", C.naranja   -- (4.0) se fabrica en la FORJA
         elseif pu.doomsita then p, cp = MUNDO.V3.TXT_PRECIO_DS, ((save.doomsita or 0) >= pu.doomsita) and C.morado or C.gris   -- (3.0)
         elseif pu.secreta or (pu.espacio and not MUNDO.cuerpoVisto(pu.espacio)) then p, cp = "???", C.rojo else p, cp = "$" .. din(pu.precio), (save.dinero >= pu.precio) and C.amarillo or C.gris end
         texto(p, 190 - textoAncho(p), ty, 1, cp)
@@ -6926,7 +6969,8 @@ local function dibujarTienda()
     elseif i <= #MEJORAS + #PUNTAS then
         local pu = PUNTAS[i - #MEJORAS]
         textoCentro(pu.txt, y, 1, C.blanco)
-        textoCentro(save.puntas[pu.id] and "YA ES TUYA" or "SE COMPRA UNA VEZ Y ES TUYA", y + 9, 1, (pu.id == "admin") and C.rojo or pu.col)
+        -- textoCentro(save.puntas[pu.id] and "YA ES TUYA" or "SE COMPRA UNA VEZ Y ES TUYA", y + 9, 1, (pu.id == "admin") and C.rojo or pu.col)   (antes)
+        textoCentro(save.puntas[pu.id] and "YA ES TUYA" or (pu.forja and "SE FABRICA EN LA FORJA (BOTON X)" or "SE COMPRA UNA VEZ Y ES TUYA"), y + 9, 1, (pu.id == "admin") and C.rojo or pu.col)   -- (4.0)
         if menu.recomendada == pu.id then textoCentro("RECOMENDADA PARA ABAJO DE ESTE PUESTO", y + 18, 1, C.amarillo)
         elseif menu.recomendada then textoCentro("LA RECOMENDADA AQUI: " .. nombreCorto(puntaInfo(menu.recomendada)), y + 18, 1, C.gris) end
     elseif i <= #MEJORAS + #PUNTAS + #OBJETOS then
@@ -7008,7 +7052,9 @@ local function dibujarTitulo()
     color(C.negro, 0.45); rect(38, 34, 124, 9)
     textoCentro("EL ROBOT MINERO DE MAXIMO", 36, 1, C.blanco)
     -- PAISES: en que pais esta tu mina
-    local sp = "MINA DE " .. PAISES[MUNDO.pais].nombre
+    -- local sp = "MINA DE " .. PAISES[MUNDO.pais].nombre   (antes: se armaba en cada cuadro)
+    local sp = MUNDO.V4.txtMina()   -- (4.0)
+    MUNDO.V4.dibujarAvisoTitulo(47)   -- (4.0) EVENTO DOOMSDAY: QUEDAN N DIAS (y lo NUEVO de la 4.0)
     color(C.negro, 0.6); rect(math.floor((W - textoAncho(sp)) / 2) - 4, 70, textoAncho(sp) + 8, 10)
     textoCentro(sp, 72, 1, C.cian)
     -- opciones
@@ -7042,7 +7088,8 @@ local function dibujarTitulo()
     botones(MUNDO.V2.BOT_ELEGIR, 186)   -- (2.0)
     -- (2.0) la version, chiquita arriba a la derecha
     -- texto("V2.0", W - 19, 3, 1, C.negro, 0.7); texto("V2.0", W - 20, 2, 1, C.blanco)   (antes)
-    texto("V3.0", W - 19, 3, 1, C.negro, 0.7); texto("V3.0", W - 20, 2, 1, C.rojo)   -- (3.0)
+    -- texto("V3.0", W - 19, 3, 1, C.negro, 0.7); texto("V3.0", W - 20, 2, 1, C.rojo)   -- (3.0)   (antes)
+    texto("V4.0", W - 19, 3, 1, C.negro, 0.7); texto("V4.0", W - 20, 2, 1, C.naranja)   -- (4.0)
     MUNDO.V3.dibujarTrofeos(157)   -- (3.0) DOOMSDAY sobrevividos
 end
 
@@ -7376,30 +7423,42 @@ end
 
 local function dibujarPausa()
     color(C.negro, 0.72); rect(0, 0, W, H)
-    texto("PAUSA", math.floor((W - textoAncho("PAUSA", 3)) / 2) + 1, 29, 3, C.negro)
-    textoCentro("PAUSA", 28, 3, C.amarillo)
+    -- texto("PAUSA", math.floor((W - textoAncho("PAUSA", 3)) / 2) + 1, 29, 3, C.negro)   (antes)
+    -- textoCentro("PAUSA", 28, 3, C.amarillo)   (antes)
+    -- (4.0) 6 opciones (con la FORJA) y el aviso del evento: todo un poco mas arriba
+    texto("PAUSA", math.floor((W - textoAncho("PAUSA", 3)) / 2) + 1, 9, 3, C.negro)
+    textoCentro("PAUSA", 8, 3, C.amarillo)
+    local ev = MUNDO.V4.EV
+    textoCentro(ev.textoAviso(), 26, 1, ev.activo() and ((math.floor(tiempo * 3) % 2 == 0) and C.rojo or C.amarillo) or C.gris)
     for i, op in ipairs(PAUSA_OPS) do
         local sel = i == menu.pausa
         local s = op
         if op == "SONIDO" then s = "SONIDO: " .. (save.sonido and "SI" or "NO") end
         if op == "SKIN" then s = MUNDO.V3.textoSkin() end   -- (3.0)
         if op == "LOGROS" then s = MUNDO.LG.textoMenu() end   -- (logros)
+        if op == "FORJA" then s = MUNDO.V4.FJ.textoMenu() end   -- (4.0) "FORJA !" si ya puedes fabricar algo
         -- panel(40, 58 + (i - 1) * 20, 120, 16, sel and C.amarillo or C.oscuro, sel and C.oscuro or C.panel, 0.95)   (antes)
         -- textoCentro(s, 64 + (i - 1) * 20, 1, sel and C.amarillo or C.blanco)   (antes)
         -- (3.0) 4 opciones: un poco mas juntas para que no tapen la ayuda
         -- panel(40, 50 + (i - 1) * 16, 120, 14, sel and C.amarillo or C.oscuro, sel and C.oscuro or C.panel, 0.95)   (antes)
         -- textoCentro(s, 55 + (i - 1) * 16, 1, sel and C.amarillo or C.blanco)   (antes)
         -- (logros) 5 opciones (con LOGROS): todavia un poco mas juntas
-        panel(40, 46 + (i - 1) * 13, 120, 12, sel and C.amarillo or C.oscuro, sel and C.oscuro or C.panel, 0.95)
-        textoCentro(s, 50 + (i - 1) * 13, 1, sel and C.amarillo or C.blanco)
+        -- panel(40, 46 + (i - 1) * 13, 120, 12, sel and C.amarillo or C.oscuro, sel and C.oscuro or C.panel, 0.95)   (antes)
+        -- textoCentro(s, 50 + (i - 1) * 13, 1, sel and C.amarillo or C.blanco)   (antes)
+        panel(40, 36 + (i - 1) * 12, 120, 11, (sel and op == "FORJA") and C.naranja or (sel and C.amarillo or C.oscuro), sel and C.oscuro or C.panel, 0.95)   -- (4.0)
+        textoCentro(s, 39 + (i - 1) * 12, 1, sel and C.amarillo or ((op == "FORJA") and C.naranja or C.blanco))
     end
-    MUNDO.V3.dibujarTrofeos(114)   -- (3.0) cuantos DOOMSDAY sobreviviste
-    panel(6, 122, W - 12, 52, C.oscuro, C.panel, 0.9)
+    -- MUNDO.V3.dibujarTrofeos(114)   -- (3.0) cuantos DOOMSDAY sobreviviste   (antes)
+    -- panel(6, 122, W - 12, 52, C.oscuro, C.panel, 0.9)   (antes)
+    MUNDO.V3.dibujarTrofeos(110)   -- (4.0)
+    panel(6, 119, W - 12, 60, C.oscuro, C.panel, 0.9)
     -- local ayuda = {"ABAJO: CAVAR   LADOS: CAVAR PARED", "ARRIBA O A: VOLAR CON LA HELICE",
     --         "B: DINAMITA   X: TELEPORTE", "L1: BOTIQUIN   R1: BIDON DE GAS", "VENDE EN LA TIENDA, CARGA GASOLINA"}   (antes: tabla nueva en cada cuadro)
     local ayuda = MUNDO.V3.AYUDA   -- (3.0)
-    for k, s in ipairs(ayuda) do textoCentro(s, 126 + (k - 1) * 9, 1, (k == 5) and C.amarillo or C.gris) end
-    botones({{"A", "OK"}, {"START", "SEGUIR"}}, 186)
+    -- for k, s in ipairs(ayuda) do textoCentro(s, 126 + (k - 1) * 9, 1, (k == 5) and C.amarillo or C.gris) end   (antes)
+    for k, s in ipairs(ayuda) do textoCentro(s, 123 + (k - 1) * 9, 1, (k == 5) and C.amarillo or ((k == 6) and C.naranja or C.gris)) end   -- (4.0) + los BLOQUES
+    -- botones({{"A", "OK"}, {"START", "SEGUIR"}}, 186)   (antes: tablas nuevas en cada cuadro)
+    botones(MUNDO.V4.BOT_PAUSA, 186)   -- (4.0)
 end
 
 -- ATRAVESASTE TODO EL PLANETA! el planeta con el tunel, el robot saliendo del otro lado y la medalla
@@ -8222,7 +8281,10 @@ function MUNDO.V3.actualizar(dt)
     if not V.saludo then
         V.saludo = true
         -- avisar("NUEVO V3.0: DOOMSDAY Y EL REY DEL FIN!", C.rojo, 4)   (antes)
-        avisar("NUEVO: LOGROS Y TEXTURAS NUEVAS!", C.amarillo, 4)   -- (logros) (texturas) las novedades
+        -- avisar("NUEVO: LOGROS Y TEXTURAS NUEVAS!", C.amarillo, 4)   -- (logros) (texturas) las novedades   (antes)
+        -- (4.0) "NUEVO 4.0: CHOQUE DE PLANETAS, FORJA Y COBRE ESPECIAL!" no cabe en un letrero: va en dos
+        avisar("NUEVO 4.0: CHOQUE DE PLANETAS!", C.naranja, 4)
+        MUNDO.V4.aviso2 = 4
         V.revisarSkins(true)
         V.revisarLogros(true)   -- (3.0)
     end
@@ -8258,6 +8320,8 @@ function MUNDO.V3.actualizar(dt)
         V.reloj = V.reloj + dt
         V.mini = V.mini + dt
     end
+    -- (4.0) el evento es por tiempo limitado: despues del 28 de febrero de 2027 el DOOMSDAY ya no llega
+    if V.reloj >= V.proximo and not MUNDO.V4.EV.activo() then V.reloj = 0 end
     if V.reloj >= V.proximo then
         V.proximo = 300 + rnd() * 240
         V.forzarDoomsday()
@@ -9218,7 +9282,15 @@ MUNDO.LGX.LISTA = {
     {id = "meteoro",       nombre = "LLUVIA MORADA",      txt = "ATRAPA DOOMSITA DE METEORITO",     pts = 25},
     {id = "taladro_doom",  nombre = "TALADRO DOOMSDAY",   txt = "COMPRA EL TALADRO DOOMSDAY",       pts = 50},
     {id = "iman_ds",       nombre = "IMAN DOOMSITA",      txt = "COMPRA EL IMAN DOOMSITA",          pts = 25},
+    -- (4.0) CHOQUE DE PLANETAS, FORJA y COBRE ESPECIAL
+    {id = "cobre_1",       nombre = "COBRE ESPECIAL",     txt = "SACA TU PRIMER COBRE ESPECIAL",    pts = 10},
+    {id = "forja_1",       nombre = "HERRERO",            txt = "FABRICA ALGO EN LA FORJA",         pts = 10,  meta = 1},
+    {id = "forja_10",      nombre = "MAESTRO HERRERO",    txt = "FABRICA 10 COSAS EN LA FORJA",     pts = 25,  meta = 10},
+    {id = "taladro_ds",    nombre = "TALADRO DOOMSITA",   txt = "FABRICA EL TALADRO DOOMSITA",      pts = 50},
+    {id = "armadura",      nombre = "ARMADURA COMPLETA",  txt = "ARMADURA DOOMSITA Y BOTAS",        pts = 50},
+    {id = "choque",        nombre = "CHOQUE DE PLANETAS", txt = "MIRA CHOCAR LOS PLANETAS",         pts = 25},
     -- secretos (salen como ??? hasta que los ganas)
+    {id = "cofre_ds",      nombre = "COFRE DEL FIN",      txt = "ABRE UN COFRE DOOMSITA",           pts = 50,  secreto = true},   -- (4.0)
     {id = "rescate",       nombre = "AL RESCATE",         txt = "UN DRON TE RESCATO",               pts = 10,  secreto = true},
     {id = "corazones",     nombre = "ROBOT DE CORAZONES", txt = "JUNTA TODOS LOS CORAZONES",        pts = 100, secreto = true},
     {id = "agujero",       nombre = "HORIZONTE DE EVENTOS", txt = "VENCE AL AGUJERO NEGRO",         pts = 100, secreto = true},
@@ -9281,6 +9353,7 @@ function MUNDO.LGX.revisar()
     end
     if rescate then LG.ganar("rescate") end
     if #dinamitas > 0 then LG.ganar("dinamita") end   -- hay una dinamita prendida (la mecha dura 1.3 s)
+    if MUNDO.V4 then MUNDO.V4.revisarLogros(LG) end   -- (4.0) FORJA y COBRE ESPECIAL
 end
 -- el fondo de la pantalla de LOGROS: el mismo del titulo (cielo, el corte de la tierra y el robot cavando)
 function MUNDO.LGX.fondo()
@@ -9314,6 +9387,844 @@ MUNDO.LG.enganchar()
 table.insert(TITULO_OPS, #TITULO_OPS, "LOGROS")
 table.insert(PAUSA_OPS, #PAUSA_OPS, "LOGROS")
 -- (logros) fin
+
+-- =====================================================================
+-- (4.0) ACTUALIZACION 4.0 "DOOMSDAY: CHOQUE DE PLANETAS"  (ideas de Maximo)
+--   * DOOMSDAY 2: dos planetas chocan y el REY DEL FIN trae su MASCARA DE METAL (evento.lua,
+--     el mismo archivo en todos los juegos). Lluvia de pedazos de planeta durante el DOOMSDAY.
+--   * Evento por TIEMPO LIMITADO: hasta el 28 de febrero de 2027. Despues ya no llega el DOOMSDAY.
+--   * LA FORJA (forja.lua): con DOOMSITA y COBRE ESPECIAL se fabrican taladros, armaduras,
+--     municion, bloques y objetos. Se abre en la PAUSA y en la TIENDA (boton X).
+--   * COBRE ESPECIAL: rosa-naranja con venas turquesa que brillan (a media hondura; mas en el DOOMSDAY).
+--   * BLOQUES (como en los juegos de bloques, pero propios): ESCALERA, ANTORCHA y SOPORTE (boton Y).
+--   * COFRES NUEVOS: de MADERA, HIERRO, ORO y DOOMSITA, con animacion al abrirse.
+--   Todo vive en MUNDO.V4 (el archivo ya casi no tiene variables locales libres).
+-- =====================================================================
+MUNDO.V4 = {
+    D = {n = 0, x = {}, y = {}, ch = {}},       -- ANTORCHAS, COBRE y COFRES DOOMSITA en pantalla (los apunta rehacerLote)
+    cofres = {},                                -- cofres que se estan abriendo (4 como maximo; se reusan)
+    BLOQUES = {"escaleras", "antorchas", "soportes"},
+    LETRA_BLOQUE = {escaleras = "L", antorchas = "T", soportes = "S"},
+    BLOQUE_DE = {L = "escaleras", T = "antorchas", S = "soportes"},
+    NOMBRE_BLOQUE = {escaleras = "ESCALERA", antorchas = "ANTORCHA", soportes = "SOPORTE"},
+    PROPIO = {E = true, L = true, T = true, S = true, Z = true},
+    bloque = 1, bombaT = 0, brujT = 0, bru = {ok = false, x = 0, y = 0}, aviso2 = nil,
+    COBRE = {1, 0.55, 0.45}, VENA = {0.25, 1, 0.85},
+    COLS_COBRE = {{1, 0.55, 0.45}, {0.25, 1, 0.85}, {1, 1, 1}},
+    COLS_DS = {{0.7, 0.2, 1}, {1, 0.15, 0.3}, {1, 0.7, 1}},
+    COLS_ORO = {C.amarillo, C.naranja, C.blanco},
+    COL_DINAMITA_DS = {0.62, 0.18, 0.9},
+    BOT_PAUSA = {{"A", "OK"}, {"START", "SEGUIR"}},
+    cache = {},
+}
+MUNDO.V4.EV = require("evento")
+MUNDO.VACIO = {["."] = true, L = true, T = true}   -- cuadros que se dibujan como hueco
+
+-- ---------------------------------------------------------------- cuadros nuevos
+CUADRO.E = {dureza = 2, nec = 2}   -- COBRE ESPECIAL (taladro nivel 2)
+CUADRO.L = {dureza = 1, nec = 1}   -- ESCALERA (se pasa a traves; la dinamita la quita)
+CUADRO.T = {dureza = 1, nec = 1}   -- ANTORCHA (se pasa a traves; la dinamita la quita)
+CUADRO.S = {dureza = 3, nec = 1}   -- SOPORTE de madera (las rocas del DOOMSDAY no te caen debajo)
+CUADRO.Z = {dureza = 1, nec = 1}   -- COFRE DOOMSITA (sale en el DOOMSDAY)
+PASA.L, PASA.T = true, true
+for _, t in ipairs({"E", "L", "T", "S", "Z"}) do TIPOS[#TIPOS + 1] = t end   -- al final: los dibujos de antes no cambian
+
+-- ---------------------------------------------------------------- dibujos (se hacen UNA vez en el ATLAS)
+MUNDO.V4.PAL_COFRE = {   -- o orilla, L tapa clara, S brillo, W madera, G veta, B fleje, R remache, K candado, k cerradura
+    madera   = {o = {0.16, 0.09, 0.04}, L = {0.82, 0.57, 0.28}, S = {1, 0.95, 0.8}, W = {0.62, 0.38, 0.16}, G = {0.42, 0.24, 0.09},
+                B = {0.52, 0.55, 0.6}, R = {0.88, 0.9, 0.95}, K = {1, 0.82, 0.2}, k = {0.35, 0.22, 0.05}},
+    hierro   = {o = {0.1, 0.08, 0.08}, L = {0.62, 0.47, 0.32}, S = {1, 1, 1}, W = {0.46, 0.33, 0.22}, G = {0.3, 0.2, 0.12},
+                B = {0.38, 0.43, 0.53}, R = {0.78, 0.84, 0.95}, K = {0.85, 0.88, 0.95}, k = {0.15, 0.15, 0.2}},
+    oro      = {o = {0.2, 0.1, 0.02}, L = {0.62, 0.25, 0.18}, S = {1, 1, 0.8}, W = {0.45, 0.15, 0.12}, G = {0.3, 0.08, 0.07},
+                B = {0.95, 0.72, 0.15}, R = {1, 0.95, 0.55}, K = {1, 0.2, 0.3}, k = {0.5, 0.05, 0.1}},
+    doomsita = {o = {0.04, 0.01, 0.06}, L = {0.32, 0.13, 0.42}, S = {1, 0.85, 1}, W = {0.18, 0.07, 0.25}, G = {0.1, 0.03, 0.14},
+                B = {0.7, 0.2, 1}, R = {1, 0.65, 1}, K = {1, 0.15, 0.3}, k = {1, 0.8, 0.85}},
+}
+MUNDO.V4.DIB_COFRE = {   -- 3 dibujos (la veta de la madera cambia)
+    {"........", "oSLLLLLo", "oRWGWWRo", "oBBKKBBo", "oBWkKGBo", "oBGWWWBo", "oRWWGWRo", "ooBBBBoo"},
+    {"........", "oLSLLLLo", "oRWWGWRo", "oBBKKBBo", "oBGkKWBo", "oBWWGWBo", "oRGWWWRo", "ooBBBBoo"},
+    {"........", "oLLSLLLo", "oRGWWWRo", "oBBKKBBo", "oBWkKWBo", "oBWGWGBo", "oRWGWWRo", "ooBBBBoo"},
+}
+MUNDO.V4.DIB_COBRE = {   -- o orilla, c cobre, h brillo, d sombra, t vena turquesa, w vena que brilla
+    {"...t....", ".occ.t..", "ohccd.t.", ".odd..t.", "..t..occ", ".t..ohcd", "t....odw", "..t....."},
+    {"....t...", "..t.occ.", ".t.ohccd", "..t.odd.", "occ...t.", "hccd..t.", "odd....w", "....t..."},
+    {"t.......", ".t..occ.", "..tohccd", "...todd.", ".occ.t..", "ohccd.t.", ".odd...w", "......t."},
+}
+function MUNDO.V4.zonaIdx(ZZ)   -- (solo cuando se hace el ATLAS)
+    for i, zz in ipairs(ZONAS) do if zz == ZZ then return i end end
+    return 1
+end
+function MUNDO.V4.estiloCofre(zn) return (zn <= 2) and "madera" or ((zn == 3) and "hierro" or "oro") end
+function MUNDO.V4.pintar(P, dib, pal)
+    for y = 1, 8 do
+        local fila = dib[y]
+        for x = 1, 8 do
+            local c = pal[fila:sub(x, x)]
+            if c then P(x - 1, y - 1, c) end
+        end
+    end
+end
+MUNDO.V4.ARTE = {
+    c = function(v, P, ZZ)   -- COFRE: madera arriba, hierro en la zona 3, oro en lo hondo
+        local V4 = MUNDO.V4
+        V4.pintar(P, V4.DIB_COFRE[v], V4.PAL_COFRE[V4.estiloCofre(V4.zonaIdx(ZZ))])
+    end,
+    Z = function(v, P, ZZ)   -- COFRE DOOMSITA: negro y morado con candado rojo
+        local V4 = MUNDO.V4
+        for y = 0, 7 do for x = 0, 7 do P(x, y, ZZ.hueco, 0.9 + ((x * 3 + y * 5 + v) % 4) * 0.05) end end
+        V4.pintar(P, V4.DIB_COFRE[v], V4.PAL_COFRE.doomsita)
+    end,
+    E = function(v, P, ZZ)   -- COBRE ESPECIAL: roca oscura con pepitas rosa-naranja y venas turquesa
+        local V4 = MUNDO.V4
+        local rc = ZZ.roca
+        for y = 0, 7 do for x = 0, 7 do P(x, y, rc, 0.6 + ((x * 7 + y * 13 + v * 5) % 5) * 0.035) end end
+        for x = 0, 6 do P(x, 0, rc, 0.85); P(0, x, rc, 0.8) end
+        for x = 1, 7 do P(x, 7, rc, 0.42); P(7, x, rc, 0.45) end
+        local cu = V4.COBRE
+        V4.pintar(P, V4.DIB_COBRE[v], {o = {cu[1] * 0.45, cu[2] * 0.4, cu[3] * 0.4}, c = cu, h = {1, 0.86, 0.78},
+            d = {cu[1] * 0.72, cu[2] * 0.62, cu[3] * 0.6}, t = V4.VENA, w = {0.85, 1, 1}})
+    end,
+    L = function(v, P)       -- ESCALERA de madera (lo demas transparente: se ve el hueco)
+        local m, mc, mo = {0.62, 0.42, 0.2}, {0.8, 0.58, 0.3}, {0.38, 0.24, 0.1}
+        for y = 0, 7 do P(1, y, mc); P(2, y, m); P(5, y, m); P(6, y, mo) end
+        for _, y in ipairs({1, 5}) do for x = 2, 5 do P(x, y, mc) end; for x = 3, 4 do P(x, y + 1, mo, 1, 0.8) end end
+        P(1, (v * 3) % 8, m, 0.8)
+    end,
+    T = function(v, P)       -- ANTORCHA: palito, cabeza de metal y llama
+        local palo, palo2 = {0.55, 0.33, 0.13}, {0.72, 0.48, 0.22}
+        for y = 4, 7 do P(3, y, palo2); P(4, y, palo) end
+        P(2, 3, {0.32, 0.32, 0.38}); P(3, 3, {0.55, 0.55, 0.62}); P(4, 3, {0.45, 0.45, 0.52}); P(5, 3, {0.28, 0.28, 0.33})
+        local tip = (v == 2) and 4 or 3
+        P(tip, 0, {1, 0.95, 0.55})
+        for x = 2, 5 do P(x, 1, {1, 0.55, 0.12}); P(x, 2, {1, 0.4, 0.08}) end
+        P(3, 1, {1, 0.92, 0.5}); P(4, 1, {1, 0.85, 0.35}); P(3, 2, {1, 1, 0.8}); P(4, 2, {1, 0.9, 0.5})
+    end,
+    S = function(v, P)       -- SOPORTE: marco de vigas con cruz y tornillos
+        local fondo, viga, clara, cruz = {0.22, 0.14, 0.08}, {0.58, 0.38, 0.18}, {0.78, 0.55, 0.28}, {0.46, 0.3, 0.14}
+        for y = 0, 7 do for x = 0, 7 do P(x, y, fondo, 0.9 + ((x + y * 3 + v) % 3) * 0.06) end end
+        for k = 1, 6 do P(k, k, cruz); P(7 - k, k, cruz) end
+        for x = 0, 7 do P(x, 0, clara); P(x, 1, viga) end
+        for y = 0, 7 do P(0, y, viga); P(1, y, clara, 0.9); P(6, y, viga); P(7, y, viga, 0.7) end
+        for x = 0, 7 do P(x, 7, viga, 0.6) end
+        P(1, 1, {0.85, 0.87, 0.92}); P(6, 1, {0.85, 0.87, 0.92}); P(1, 6, {0.7, 0.72, 0.78}); P(6, 6, {0.7, 0.72, 0.78})
+    end,
+}
+MUNDO.V4.texFinalBase = MUNDO.TEX.final
+function MUNDO.TEX.final(tipo, z, v, P, ZZ, ac, id, ox, oy)
+    MUNDO.V4.texFinalBase(tipo, z, v, P, ZZ, ac, id, ox, oy)
+    local f = MUNDO.V4.ARTE[tipo]
+    if f then f(v, P, ZZ) end   -- (el cofre "c" de antes se dibuja igual en crearAtlas, y aqui se pinta el nuevo encima)
+end
+
+-- ---------------------------------------------------------------- los taladros que se hacen en la FORJA
+-- (al final de la lista de puntas: las partidas guardadas no se mueven)
+PUNTAS[#PUNTAS + 1] = {id = "cobre_esp", nombre = "TALADRO DE COBRE", precio = 0, col = {1, 0.55, 0.45}, forja = true,
+    txt = "FORJA: RAPIDO, ANCHO Y CON SUERTE"}
+PUNTAS[#PUNTAS + 1] = {id = "doomsita_f", nombre = "TALADRO DOOMSITA", precio = 0, col = {0.75, 0.25, 1}, forja = true,
+    txt = "FORJA: TODOS LOS PODERES, +3 FUERZA"}
+RAPIDEZ_PUNTA.cobre_esp, FUERZA_PUNTA.cobre_esp = 0.4, 2
+RAPIDEZ_PUNTA.doomsita_f, FUERZA_PUNTA.doomsita_f = 0.25, 3
+PODERES.ancha.cobre_esp = true
+for _, t in pairs(PODERES) do t.doomsita_f = true end
+MUNDO.CON_SUERTE.cobre_esp, MUNDO.CON_SUERTE.doomsita_f = true, true
+MUNDO.V4.comprarPuntaBase = comprarPunta
+comprarPunta = function(p)
+    if p.forja and not save.puntas[p.id] then
+        sonar(SFX.no)
+        avisar("SE FABRICA EN LA FORJA (BOTON X)", C.naranja, 2.2)
+        return
+    end
+    return MUNDO.V4.comprarPuntaBase(p)
+end
+
+-- ---------------------------------------------------------------- COBRE ESPECIAL en las minas
+-- se siembra una vez en cada mina (las nuevas y las de las partidas de antes); la mina nueva lo trae siempre
+function MUNDO.V4.sembrar(forzar)
+    if not save or not mapa[1] then return 0 end
+    local sem = PAISES[MUNDO.pais].sem
+    local marca = "|" .. sem .. "|"
+    local hay = (save.cobreSem or ""):find(marca, 1, true) ~= nil
+    if hay and not forzar then return 0 end
+    if not hay then save.cobreSem = (save.cobreSem or "") .. marca end
+    local g = love.math.newRandomGenerator((MUNDO.semillaDe(MUNDO.pais) * 13 + 4040) % 2147483647)
+    local fondo = MUNDO.base - SUP
+    local r1, r2 = SUP + math.floor(fondo * 0.18), SUP + math.floor(fondo * 0.8)
+    local puso = 0
+    for k = 1, math.floor((r2 - r1) / 5) do
+        local r, c = g:random(r1, r2), g:random(1, COLS)
+        local horiz = g:random() < 0.6
+        for q = 0, g:random(1, 3) - 1 do
+            local rr, cc = horiz and r or (r + q), horiz and (c + q) or c
+            local fila = mapa[rr]
+            if fila and rr <= r2 and cc <= COLS and not enCuartoPuesto(rr) then
+                local ch = fila[cc]
+                if ch == "t" or ch == "r" or ch == "p" then fila[cc] = "E"; puso = puso + 1 end
+            end
+        end
+    end
+    DIBUJO.sucio = true
+    MUNDO.V4.sembrados = puso
+    return puso
+end
+MUNDO.V4.generarBase = generarMina
+generarMina = function(semilla)
+    MUNDO.V4.generarBase(semilla)
+    MUNDO.V4.sembrar(true)
+end
+MUNDO.V4.mapaBase = MUNDO.mapaDeTexto
+function MUNDO.mapaDeTexto(s)
+    local ok = MUNDO.V4.mapaBase(s)
+    if ok then MUNDO.V4.sembrar(false) end
+    return ok
+end
+
+-- ---------------------------------------------------------------- cavar los cuadros nuevos y abrir cofres
+MUNDO.V4.sacarBase = sacarCuadro
+sacarCuadro = function(c, r, porDinamita)
+    local V4 = MUNDO.V4
+    local ch = letra(c, r)
+    if V4.PROPIO[ch] then V4.sacarPropio(ch, c, r, porDinamita); return end
+    if ch == "c" then V4.abrirCofre(c, r, nil) end
+    return V4.sacarBase(c, r, porDinamita)
+end
+function MUNDO.V4.sacarPropio(ch, c, r, porDinamita)
+    local V4 = MUNDO.V4
+    local F = V4.FJ
+    local cx, cy = (c - 1) * T + 4, (r - 1) * T + 4
+    mapa[r][c] = "."
+    DIBUJO.sucio = true
+    if MUNDO.LGX then MUNDO.LGX.cavo(ch, CUADRO[ch], porDinamita) end
+    if ch == "E" then
+        local n = 1
+        if MUNDO.suerteActiva() and rnd() < (MUNDO.suerte()) then n = 2 end   -- con suerte, doble
+        if MUNDO.V3.dd then n = n + 1 end                                    -- en el DOOMSDAY vale mas
+        F.agregar("cobreesp", n)
+        flotar((n > 1) and ("COBRE ESPECIAL X" .. n .. "!") or "+COBRE ESPECIAL", cx - 30, cy - 6, V4.COBRE)
+        chispazo(cx, cy, 10, V4.COLS_COBRE)
+        sonar(SFX.raro)
+        if MUNDO.LG then MUNDO.LG.ganar("cobre_1") end
+    elseif ch == "Z" then
+        V4.abrirCofre(c, r, "doomsita")
+        local ds, cu = rnd(3, 6), rnd(2, 4)
+        save.doomsita = math.min(99999, (save.doomsita or 0) + ds)
+        save.dsTotal = math.min(9999999, (save.dsTotal or 0) + ds)
+        F.agregar("cobreesp", cu)
+        avisar("COFRE DOOMSITA: +" .. ds .. " DS Y +" .. cu .. " COBRE", C.morado, 3)
+        sonar(SFX.reliquia)
+        chispazo(cx, cy, 18, V4.COLS_DS)
+        if MUNDO.LG then MUNDO.LG.ganar("cofre_ds") end
+    else   -- un bloque que pusiste: regresa a tu bolsa
+        F.devolver(V4.BLOQUE_DE[ch], 1)
+        chispazo(cx, cy, 5, V4.COLS_COBRE)
+    end
+end
+function MUNDO.V4.abrirCofre(c, r, estilo)
+    local V4 = MUNDO.V4
+    local zn = zonaDe(math.max(0, r - SUP))
+    if not estilo then
+        estilo = V4.estiloCofre(zn)
+        -- (4.0) los cofres de HIERRO y de ORO tambien traen COBRE ESPECIAL
+        local extra = (estilo == "hierro") and 1 or ((estilo == "oro") and 2 or 0)
+        if extra > 0 then
+            V4.FJ.agregar("cobreesp", extra)
+            flotar("+" .. extra .. " COBRE ESPECIAL", (c - 1) * T - 22, (r - 1) * T - 14, V4.COBRE)
+        end
+    end
+    local A, slot = V4.cofres, nil
+    for k = 1, 4 do
+        local a = A[k]
+        if not a then a = {t = 99}; A[k] = a end
+        if a.t >= 1 then slot = a; break end
+    end
+    slot = slot or A[1]
+    slot.x, slot.y, slot.t, slot.tipo, slot.zn = (c - 1) * T, (r - 1) * T, 0, (estilo == "doomsita") and "Z" or "c", zn
+end
+-- los pedazos del cofre (cuerpo y tapa) para la animacion: se hacen una vez por ATLAS
+function MUNDO.V4.quadsCofre(tipo, zn)
+    local V4 = MUNDO.V4
+    if V4.atlasQ ~= ATLAS then V4.atlasQ = ATLAS; V4.QC = {c = {}, Z = {}} end
+    local q = V4.QC[tipo][zn]
+    if not q then
+        local qx, qy = QUAD[tipo][zn][1]:getViewport()
+        local aw, ah = ATLAS:getDimensions()
+        q = {love.graphics.newQuad(qx, qy + 4, T, 4, aw, ah), love.graphics.newQuad(qx, qy + 1, T, 3, aw, ah)}
+        V4.QC[tipo][zn] = q
+    end
+    return q[1], q[2]
+end
+
+-- ---------------------------------------------------------------- golpes: ARMADURAS, BOTAS y SOPORTES
+MUNDO.V4.danarBase = danar
+danar = function(n, txt)
+    local F = MUNDO.V4.FJ
+    if txt == "PUM! CAISTE MUY FUERTE" and F.tiene("botas") then return end
+    if txt == "UNA ROCA TE CAYO ENCIMA!" and MUNDO.V4.bajoSoporte() then
+        if j.inv <= 0 then flotar("SOPORTE!", j.x - 10, j.y - 8, MUNDO.V4.COBRE); j.inv = 0.4 end
+        return
+    end
+    local a = F.tiene("armadura_ds") and 0.35 or (F.tiene("armadura_cobre") and 0.15 or 0)
+    if a > 0 and n then n = math.max(1, math.floor(n * (1 - a) + 0.5)) end
+    return MUNDO.V4.danarBase(n, txt)
+end
+function MUNDO.V4.bajoSoporte()
+    local cc, rr = math.floor((j.x + 3) / T) + 1, math.floor((j.y + 3) / T) + 1
+    for r = rr - 4, rr - 1 do
+        for c = cc - 1, cc + 1 do if letra(c, r) == "S" then return true end end
+    end
+    return false
+end
+-- MOCHILA GRANDE (FORJA): +25% de espacio por nivel
+MUNDO.V4.valorBase = valorDe
+valorDe = function(id)
+    local v = MUNDO.V4.valorBase(id)
+    if id == "mochila" and v and MUNDO.V4.FJ then
+        local n = MUNDO.V4.FJ.nivel("mochila")
+        if n > 0 then v = math.floor(v * (1 + 0.25 * n)) end
+    end
+    return v
+end
+-- DINAMITA DOOMSITA (FORJA): B la usa primero; explota 5x5 y le pega mas al REY DEL FIN
+MUNDO.V4.dinamitaBase = ponerDinamita
+ponerDinamita = function()
+    local F = MUNDO.V4.FJ
+    if F.cantidad("dinamita_ds") > 0 and metros() >= 1 then
+        F.usar("dinamita_ds", 1)
+        dinamitas[#dinamitas + 1] = {x = j.x + 3, y = j.y + j.h - 2, t = 1.3, ds = true}
+        sonar(SFX.mecha)
+        avisar("DINAMITA DOOMSITA! CORRE!", C.morado, 1.3)
+        return
+    end
+    return MUNDO.V4.dinamitaBase()
+end
+MUNDO.V4.explotarV3 = explotar
+explotar = function(dn)
+    if dn.ds then   -- el anillo de afuera (el centro 3x3 lo hace la explosion de siempre)
+        local c, r = math.floor(dn.x / T) + 1, math.floor(dn.y / T) + 1
+        for dr = -2, 2 do for dc = -2, 2 do
+            if math.abs(dr) == 2 or math.abs(dc) == 2 then
+                local l = letra(c + dc, r + dr)
+                if l ~= "." and l ~= "n" and l ~= "f" and not CUADRO[l].irrompible and (not CUADRO[l].ultra or MUNDO.rompe(CUADRO[l])) and r + dr > SUP then
+                    particula((c + dc - 1) * T + 4, (r + dr - 1) * T + 4, rnd(-70, 70), rnd(-110, -10), 0.7, MUNDO.V4.COL_DINAMITA_DS, 2)
+                    sacarCuadro(c + dc, r + dr, true)
+                end
+            end
+        end end
+        for _, b in ipairs(bichos) do
+            if not b.muerto and not b.jefe and math.abs(b.x - dn.x) < 34 and math.abs(b.y - dn.y) < 34 then b.muerto = true; ganar(20) end
+        end
+        chispazo(dn.x, dn.y, 16, MUNDO.V4.COLS_DS)
+    end
+    MUNDO.V4.explotarV3(dn)
+    local d = MUNDO.V3.dd
+    if dn.ds and d and d.fase == "rey" and d.rey then
+        local R = d.rey
+        local dx, dy = dn.x - R.x, (dn.y - camY) - (R.y + 15)
+        if dx * dx + dy * dy < 60 * 60 then R.hp = R.hp - 25; R.flash = 0.3 end   -- + los 25 de siempre: 50
+    end
+end
+-- BOMBA DE CHOQUE (FORJA): se usa sola si te queda poca vida
+function MUNDO.V4.bomba()
+    local V4, V = MUNDO.V4, MUNDO.V3
+    V4.FJ.usar("bomba", 1)
+    V4.bombaT = 3
+    local bl = valorDe("blindaje")
+    j.vida = math.min(bl, j.vida + bl * 0.25)
+    j.inv = math.max(j.inv, 1.5)
+    V.limpiar(V.rocas); V.limpiar(V.grietas)
+    for _, b in ipairs(bichos) do
+        if not b.muerto and not b.jefe and math.abs(b.x - j.x) < 60 and math.abs(b.y - j.y) < 60 then
+            b.muerto = true
+            chispazo(b.x + 3, b.y + 2, 6, V4.COLS_DS)
+        end
+    end
+    if V.dd and V.dd.fase == "rey" and V.dd.rey then V.dd.rey.hp = V.dd.rey.hp - 20; V.dd.rey.flash = 0.3 end
+    sacudir(0.5, 0.9, C.morado)
+    chispazo(j.x + 3, j.y + 3, 30, V4.COLS_DS)
+    sonar(SFX.boom)
+    avisar("BOMBA DE CHOQUE! TE SALVO", C.morado, 2.5)
+    V4.FJ.guardar()
+end
+
+-- ---------------------------------------------------------------- BLOQUES: ESCALERA, ANTORCHA y SOPORTE
+function MUNDO.V4.enEscalera()
+    local c = math.floor((j.x + 3) / T) + 1
+    return letra(c, math.floor((j.y + 3.5) / T) + 1) == "L" or letra(c, math.floor((j.y + j.h - 0.5) / T) + 1) == "L"
+end
+function MUNDO.V4.hayBloques()
+    local F = MUNDO.V4.FJ
+    for _, id in ipairs(MUNDO.V4.BLOQUES) do if F.cantidad(id) > 0 then return true end end
+    return false
+end
+function MUNDO.V4.quiereBloque() return estado == "jugando" and MUNDO.V4.hayBloques() end
+function MUNDO.V4.yApretada()   -- la Y del control esta abajo (y hay bloques que poner)
+    if not MUNDO.V4.quiereBloque() then return false end
+    local lista = CONTROLES.todos()
+    for n = 1, #lista do
+        local js = lista[n]
+        if js:isGamepad() and js:isGamepadDown("y") then return true end
+    end
+    return false
+end
+function MUNDO.V4.ponerBloque()
+    local V4 = MUNDO.V4
+    local F = V4.FJ
+    local L = V4.BLOQUES
+    if not V4.hayBloques() then sonar(SFX.no); avisar("SIN BLOQUES: HAZLOS EN LA FORJA", C.gris, 2); return end
+    if entrada.abajo then   -- ABAJO + Y: cambia de bloque
+        for k = 1, #L do
+            V4.bloque = V4.bloque % #L + 1
+            if F.cantidad(L[V4.bloque]) > 0 then break end
+        end
+        local id = L[V4.bloque]
+        sonar(SFX.menu)
+        avisar("BLOQUE: " .. V4.NOMBRE_BLOQUE[id] .. " (" .. F.cantidad(id) .. ")", C.naranja, 1.5)
+        return
+    end
+    if F.cantidad(L[V4.bloque]) <= 0 then   -- se acabo el que traias: el siguiente que tengas
+        for k = 1, #L do if F.cantidad(L[k]) > 0 then V4.bloque = k; break end end
+    end
+    local id = L[V4.bloque]
+    local ch = V4.LETRA_BLOQUE[id]
+    local cc, fila = math.floor((j.x + 3) / T) + 1, math.floor((j.y + 3.5) / T) + 1
+    local c, r = cc, fila
+    if ch == "S" then c = cc + (j.mira or 1)          -- el SOPORTE va enfrente
+    elseif letra(c, r) == ch then r = r - 1 end       -- la ESCALERA y la ANTORCHA en tu lugar (o arriba si ya hay)
+    if r <= SUP or r >= PROF - 1 or c < 1 or c > COLS or letra(c, r) ~= "." or enCuartoPuesto(r) or j.dig then
+        sonar(SFX.no); avisar("AQUI NO SE PUEDE PONER", C.gris, 1.2); return
+    end
+    mapa[r][c] = ch
+    DIBUJO.sucio = true
+    F.usar(id, 1)
+    sonar(SFX.compra)
+    chispazo((c - 1) * T + 4, (r - 1) * T + 4, 6, V4.COLS_COBRE)
+end
+
+-- ---------------------------------------------------------------- DOOMSDAY 2: el choque de planetas
+-- al empezar el DOOMSDAY salen COFRES DOOMSITA y mas COBRE ESPECIAL cerca de ti
+MUNDO.V4.forzarBase = MUNDO.V3.forzarDoomsday
+function MUNDO.V3.forzarDoomsday()
+    local ya = MUNDO.V3.dd
+    MUNDO.V4.forzarBase()
+    if not ya and MUNDO.V3.dd then MUNDO.V4.alEmpezarDoom() end
+end
+function MUNDO.V4.alEmpezarDoom()
+    local cc, rr = math.floor((j.x + 3) / T) + 1, math.floor((j.y + 3) / T) + 1
+    local puso, cofres = 0, 0
+    for k = 1, 60 do
+        if puso >= 8 then break end
+        local c, r = rnd(1, COLS), rr + rnd(-6, 14)
+        local fila = mapa[r]
+        if fila and r > SUP + 2 and r < MUNDO.base - 2 and not enCuartoPuesto(r) and (c ~= cc or r ~= rr) then
+            local ch = fila[c]
+            if ch == "t" or ch == "r" or ch == "p" then
+                if cofres < 2 then fila[c] = "Z"; cofres = cofres + 1 else fila[c] = "E" end
+                puso = puso + 1
+            end
+        end
+    end
+    DIBUJO.sucio = true
+    MUNDO.V4.EV.limpiarLluvia()
+end
+-- el REY DEL FIN ahora es el de evento.lua: TRAJE AZUL, CAPA y MASCARA DE METAL con visor rojo
+MUNDO.V4.reyAzul = MUNDO.V3.dibujarRey   -- (antes) el REY con casco azul de la 3.0
+function MUNDO.V3.dibujarRey(cx, y, s, flash)
+    local V = MUNDO.V3
+    local c = V.cine
+    local modo = "parado"
+    if c then modo = (c.tipo == "fin") and "derrota" or ((c.t > 1.6) and "risa" or "parado")
+    elseif V.dd and V.dd.rey and V.dd.rey.furia then modo = "furia" end
+    MUNDO.V4.EV.dibujarVillano(cx, y, s, tiempo, modo, flash)
+end
+-- la escena de cine: los planetas chocan detras del REY DEL FIN
+MUNDO.V4.cineBase = MUNDO.V3.dibujarCine   -- (antes) solo el REY con fondo rojo
+function MUNDO.V3.dibujarCine()
+    local V = MUNDO.V3
+    local c = V.cine
+    local EV = MUNDO.V4.EV
+    local ini = c.tipo == "ini"
+    if ini then
+        EV.dibujarChoque(c.t, 0, 0, W + 40, H, 1)   -- (mas ancho que la pantalla: los planetas quedan a la derecha del REY)
+        if c.t > 2 and MUNDO.LG then MUNDO.LG.ganar("choque") end
+    else
+        EV.dibujarChoque(c.t + 3, 0, 0, W + 40, H, 0.7)     -- queda el planeta ardiendo
+        color(C.negro, 0.35); rect(0, 0, W, H)
+    end
+    -- el REY DEL FIN a la izquierda, temblando
+    local tx, ty = rnd(-1, 1), rnd(-1, 1)
+    local ry = 58
+    if ini then ry = 58 - math.max(0, 1 - c.t * 1.5) * 60 + math.floor(math.sin(tiempo * 3) * 2)
+    else ry = 58 + math.max(0, c.t - 3.2) * 30 end
+    local flash = (not ini) and (math.floor(tiempo * 12) % 2 == 0) and c.t < 3.2
+    V.dibujarRey(46 + tx, ry + ty, 2.1, flash)
+    -- barras negras de cine y lo que dice (igual que en la 3.0)
+    local b = math.floor(math.min(1, c.t * 3) * 36)
+    color(C.negro); rect(0, 0, W, b); rect(0, H - b, W, b)
+    color(C.rojo, 0.8); rect(0, b - 1, W, 1); rect(0, H - b, W, 1)
+    if b < 36 then return end
+    textoCentro(ini and "!! CHOQUE DE PLANETAS !!" or "FIN DEL DOOMSDAY", 6, 1, (math.floor(tiempo * 6) % 2 == 0) and C.rojo or C.amarillo)
+    textoCentro("EL REY DEL FIN DICE:", 20, 1, C.azul)
+    local d = c.dice[c.frase] or c.dice[1]
+    local col = ini and C.amarillo or C.blanco
+    textoCentro(d[1], H - 31, 2, col)
+    textoCentro(d[2], H - 17, 2, col)
+end
+-- encima del HUD: la lluvia de pedazos de planeta (debajo de la barra) y el bloque que traes
+MUNDO.V4.hudBase = MUNDO.V3.dibujarHUD
+function MUNDO.V3.dibujarHUD()
+    local V4 = MUNDO.V4
+    if MUNDO.V3.dd and not MUNDO.V3.cine and not rescate then
+        love.graphics.push()
+        love.graphics.translate(0, 20)
+        V4.EV.dibujarLluvia(W, H - 20)
+        love.graphics.pop()
+    end
+    V4.hudBase()
+    V4.dibujarHUD()
+end
+function MUNDO.V4.dibujarHUD()
+    local V4 = MUNDO.V4
+    if MUNDO.V3.cine or rescate or not V4.hayBloques() then return end
+    local id = V4.BLOQUES[V4.bloque]
+    local n = V4.FJ.cantidad(id)
+    color(C.negro, 0.6); rect(2, 187, 22, 11)
+    if n > 0 then
+        love.graphics.setColor(1, 1, 1, 1)
+        love.graphics.draw(ATLAS, QUAD[V4.LETRA_BLOQUE[id]][1][1], 3, 188)
+    end
+    texto(MUNDO.V3.numero(n), 13, 190, 1, (n > 0) and C.blanco or C.gris)
+end
+
+-- ---------------------------------------------------------------- cada cuadro
+MUNDO.V4.v3Actualizar = MUNDO.V3.actualizar
+function MUNDO.V3.actualizar(dt)
+    MUNDO.V4.actualizar(dt)
+    return MUNDO.V4.v3Actualizar(dt)
+end
+function MUNDO.V4.actualizar(dt)
+    local V4, V = MUNDO.V4, MUNDO.V3
+    if V4.aviso2 then
+        V4.aviso2 = V4.aviso2 - dt
+        if V4.aviso2 <= 0 then V4.aviso2 = nil; avisar("FORJA Y COBRE ESPECIAL! (PAUSA)", C.naranja, 4) end
+    end
+    local A = V4.cofres
+    for k = 1, #A do if A[k].t < 1 then A[k].t = A[k].t + dt end end
+    V4.EV.lluvia(dt, (V.dd and not V.cine) and 40 or 0)   -- (sin DOOMSDAY solo terminan de caer)
+    if V.dd and not V.cine and math.floor(tiempo * 0.7) ~= math.floor((tiempo - dt) * 0.7) then
+        temblor = math.max(temblor, 0.3)   -- cae un pedazo grande: la mina se sacude
+    end
+    local F = V4.FJ
+    if V4.bombaT > 0 then V4.bombaT = V4.bombaT - dt end
+    if V4.bombaT <= 0 and not rescate and not final and j.vida > 0 and j.vida < valorDe("blindaje") * 0.3 and F.cantidad("bomba") > 0 then
+        V4.bomba()
+    end
+    if F.tiene("brujula") then
+        V4.brujT = V4.brujT - dt
+        if V4.brujT <= 0 then V4.brujT = 0.6; V4.buscarCobre() end
+    else V4.bru.ok = false end
+end
+function MUNDO.V4.buscarCobre()
+    local B = MUNDO.V4.bru
+    local cc, rr = math.floor((j.x + 3) / T) + 1, math.floor((j.y + 3) / T) + 1
+    local mejor, bx, by = 1e9, nil, nil
+    for r = math.max(1, rr - 50), math.min(PROF, rr + 50) do
+        local fila = mapa[r]
+        if fila then
+            for c = 1, COLS do
+                if fila[c] == "E" then
+                    local d = (c - cc) * (c - cc) + (r - rr) * (r - rr)
+                    if d < mejor then mejor, bx, by = d, c, r end
+                end
+            end
+        end
+    end
+    B.ok = bx ~= nil and mejor > 1
+    if bx then B.x, B.y = (bx - 1) * T + 4, (by - 1) * T + 4 end
+end
+
+-- ---------------------------------------------------------------- dibujos en la mina (despues de la oscuridad)
+function MUNDO.V4.dibujarMina(oscuro)
+    local V4 = MUNDO.V4
+    local g = love.graphics
+    local D = V4.D
+    -- ANTORCHAS: alumbran los cuadros de alrededor (por niveles, como la luz de los juegos de bloques)
+    if oscuro > 0 then
+        local nt = 0
+        for k = 1, D.n do
+            if D.ch[k] == "T" and nt < 6 then
+                nt = nt + 1
+                local x, y = D.x[k], D.y[k] - camY
+                for nivel = 1, 2 do
+                    local rad = (nivel == 1) and 16 or 8
+                    local sx, sy = g.transformPoint(x - rad, y - rad)
+                    g.setScissor(math.max(0, math.floor(sx)), math.max(0, math.floor(sy)), T + rad * 2, T + rad * 2)
+                    g.setColor(1, 1, 1, oscuro * ((nivel == 1) and 0.45 or 0.5))
+                    g.draw(lote, 0, -camY)
+                end
+                g.setScissor()
+            end
+        end
+    end
+    if D.n > 0 then
+        g.setBlendMode("add")
+        for k = 1, D.n do
+            local ch, x, y = D.ch[k], D.x[k], D.y[k] - camY
+            if ch == "T" then
+                local f = 0.85 + 0.15 * math.sin(tiempo * 11 + x)
+                local a = (0.03 + 0.07 * oscuro) * f   -- luz suave: 3 circulos que se suman (mas fuerte en el centro)
+                g.setColor(1, 0.55, 0.2, a); g.circle("fill", x + 4, y + 2, 15 * f, 16)
+                g.setColor(1, 0.6, 0.25, a); g.circle("fill", x + 4, y + 2, 10 * f, 14)
+                g.setColor(1, 0.85, 0.45, a * 1.5); g.circle("fill", x + 4, y + 2, 5, 10)
+            elseif ch == "E" then
+                local a = 0.5 + 0.5 * math.sin(tiempo * 3 + x * 0.3 + y * 0.2)   -- las venas turquesa brillan poquito
+                g.setColor(0.25, 1, 0.85, a * (0.04 + oscuro * 0.12)); g.rectangle("fill", x + 1, y + 1, 6, 6)
+                local k = math.floor(tiempo * 5 + x + y) % 8   -- y una chispita que recorre la vena
+                g.setColor(0.6, 1, 0.95, 0.25 + 0.5 * a); g.rectangle("fill", x + ((k < 4) and (3 - k) or (k - 4)), y + ((k < 4) and k or (7 - (k - 4))), 1, 1)
+            else
+                g.setColor(0.8, 0.2, 1, (0.08 + 0.05 * math.sin(tiempo * 5 + x)) * (0.4 + oscuro)); g.circle("fill", x + 4, y + 4, 7, 12)
+            end
+        end
+        g.setBlendMode("alpha")
+    end
+    -- cofres que se abren: la tapa se levanta, sale luz, chispas y monedas
+    local A = V4.cofres
+    for k = 1, #A do
+        local a = A[k]
+        if a.t < 1 then
+            local cuerpo, tapa = V4.quadsCofre(a.tipo, a.zn)
+            local p, x, y = a.t, a.x, a.y - camY
+            local ds = a.tipo == "Z"
+            local luz = (1 - p) * 0.3
+            g.setBlendMode("add")
+            if ds then g.setColor(0.8, 0.25, 1, luz) else g.setColor(1, 0.85, 0.3, luz) end
+            g.polygon("fill", x + 2, y + 4, x + 6, y + 4, x + 8, y - 8, x, y - 8)
+            g.setBlendMode("alpha")
+            local fin = (p > 0.7) and (1 - (p - 0.7) / 0.3) or 1
+            g.setColor(1, 1, 1, fin)
+            g.draw(ATLAS, cuerpo, x, y + 4)
+            g.draw(ATLAS, tapa, x, y + 4, -math.min(1, p * 3) * 1.9, 1, 1, 0, 3)
+            local cols = ds and V4.COLS_DS or V4.COLS_ORO
+            for s = 0, 5 do
+                local ang = s * 1.05 + p * 4
+                local rr = 3 + p * 14
+                color(cols[s % 3 + 1], 1 - p)
+                rect(math.floor(x + 4 + math.cos(ang) * rr), math.floor(y + 2 + math.sin(ang) * rr * 0.7), 1, 1)
+            end
+            for s = -1, 1 do   -- monedas (o cristales) que brincan
+                local h = p * 1.6
+                color(ds and V4.COLS_DS[1] or C.amarillo, fin)
+                rect(math.floor(x + 3 + s * 4 * p * 2), math.floor(y + 2 - (h - h * h) * 26), 2, 2)
+            end
+        end
+    end
+    -- la BRUJULA: una flechita turquesa que apunta al COBRE ESPECIAL mas cercano
+    local B = V4.bru
+    if B.ok and estado == "jugando" and not rescate and not j.dig then
+        local cx, cy = j.x + 3, j.y + 3
+        local dx, dy = B.x - cx, B.y - cy
+        local d = math.max(1, math.sqrt(dx * dx + dy * dy))
+        dx, dy = dx / d, dy / d
+        local px, py = cx + dx * 11, cy + dy * 11 - camY
+        local pul = 0.6 + 0.4 * math.sin(tiempo * 6)
+        g.setColor(0.25, 1, 0.85, pul)
+        g.polygon("fill", px + dx * 3, py + dy * 3, px - dy * 2 - dx, py + dx * 2 - dy, px + dy * 2 - dx, py - dx * 2 - dy)
+    end
+end
+
+-- ---------------------------------------------------------------- textos (se arman solo si cambian)
+function MUNDO.V4.txtDinero(n)
+    local K = MUNDO.V4.cache
+    if K.din ~= n then K.din = n; K.sDin = din(n) end
+    return K.sDin
+end
+function MUNDO.V4.txtMina()
+    local K = MUNDO.V4.cache
+    if K.pais ~= MUNDO.pais then K.pais = MUNDO.pais; K.sMina = "MINA DE " .. PAISES[MUNDO.pais].nombre end
+    return K.sMina
+end
+MUNDO.V4.NOVEDAD = {"NUEVO 4.0: CHOQUE DE PLANETAS!", "FORJA Y COBRE ESPECIAL!"}
+-- (antes) "NUEVO: LOGROS Y TEXTURAS NUEVAS!"
+function MUNDO.V4.dibujarAvisoTitulo(y)
+    local EV = MUNDO.V4.EV
+    local fase = math.floor(tiempo / 3) % 3   -- 0: el evento, 1 y 2: lo nuevo
+    local s, col
+    if fase == 0 then
+        s = EV.textoAviso()
+        col = EV.activo() and ((math.floor(tiempo * 3) % 2 == 0) and C.rojo or C.amarillo) or C.gris
+    else
+        s = MUNDO.V4.NOVEDAD[fase]
+        col = (fase == 1) and C.naranja or MUNDO.V4.COBRE
+    end
+    local w = textoAncho(s)
+    color(C.negro, 0.6); rect(math.floor((W - w) / 2) - 4, y, w + 8, 10)
+    textoCentro(s, y + 2, 1, col)
+end
+
+-- ---------------------------------------------------------------- botones: FORJA en la PAUSA y en la TIENDA, Y pone bloques
+MUNDO.V4.accionBase = accionReal
+accionReal = function(a)
+    local V4 = MUNDO.V4
+    local propia = (a == "bloque") or (estado == "pausa" and a == "aceptar" and PAUSA_OPS[menu.pausa] == "FORJA")
+        or (estado == "tienda" and a == "teleporte")
+    if not propia then return V4.accionBase(a) end
+    if ultimo[a] and tiempo - ultimo[a] < 0.06 then return end
+    ultimo[a] = tiempo
+    if a == "bloque" then
+        if estado == "jugando" and not final and not rescate then V4.ponerBloque() end
+        return
+    end
+    sonar(SFX.menu)
+    V4.FJ.pantalla()
+end
+table.insert(PAUSA_OPS, #PAUSA_OPS, "FORJA")   -- antes de GUARDAR Y SALIR
+MUNDO.V2.BOT_TIENDA[#MUNDO.V2.BOT_TIENDA + 1] = {"X", "FORJA"}
+MUNDO.V3.AYUDA[6] = "Y: PONER BLOQUE   ABAJO+Y: CAMBIAR"
+
+-- ---------------------------------------------------------------- LOGROS de la 4.0 (los revisa MUNDO.LGX.revisar)
+function MUNDO.V4.revisarLogros(LG)
+    local F = MUNDO.V4.FJ
+    if not F then return end
+    LG.progreso("forja_1", F.fabricadas or 0)
+    LG.progreso("forja_10", F.fabricadas or 0)
+    if F.tiene("taladro_ds") then LG.ganar("taladro_ds") end
+    if F.tiene("armadura_ds") and F.tiene("botas") then LG.ganar("armadura") end
+    if F.material("cobreesp") > 0 then LG.ganar("cobre_1") end
+end
+
+-- ---------------------------------------------------------------- LA FORJA: iconos y recetas
+MUNDO.V4.ICONO = {}
+do
+    local g = love.graphics
+    local I = MUNDO.V4.ICONO
+    local function taladro(x, y, c1, c2, brillo)
+        g.setColor(0.35, 0.35, 0.42); g.rectangle("fill", x + 5, y + 1, 6, 3)
+        g.setColor(c1[1], c1[2], c1[3]); g.polygon("fill", x + 3, y + 4, x + 13, y + 4, x + 8, y + 15)
+        g.setColor(c2[1], c2[2], c2[3]); g.polygon("fill", x + 4, y + 6, x + 12, y + 6, x + 11, y + 8, x + 5, y + 8)
+        g.polygon("fill", x + 6, y + 10, x + 10, y + 10, x + 9, y + 12, x + 7, y + 12)
+        g.setColor(1, 1, 1, brillo); g.rectangle("fill", x + 5, y + 4, 1, 3)
+    end
+    local function peto(x, y, c1, c2)
+        g.setColor(c1[1] * 0.6, c1[2] * 0.6, c1[3] * 0.6); g.rectangle("fill", x + 1, y + 2, 4, 4); g.rectangle("fill", x + 11, y + 2, 4, 4)
+        g.setColor(c1[1], c1[2], c1[3]); g.polygon("fill", x + 3, y + 2, x + 13, y + 2, x + 13, y + 11, x + 8, y + 15, x + 3, y + 11)
+        g.setColor(c2[1], c2[2], c2[3]); g.rectangle("fill", x + 7, y + 4, 2, 8)
+        g.setColor(1, 1, 1, 0.45); g.rectangle("fill", x + 4, y + 3, 2, 6)
+    end
+    I.taladro_cobre = function(x, y) taladro(x, y, MUNDO.V4.COBRE, MUNDO.V4.VENA, 0.5) end
+    I.taladro_ds = function(x, y)
+        g.setColor(0.8, 0.2, 1, 0.3 + 0.15 * math.sin(tiempo * 5)); g.circle("fill", x + 8, y + 9, 8, 12)
+        taladro(x, y, {0.6, 0.15, 0.85}, {1, 0.2, 0.35}, 0.6)
+    end
+    I.armadura_cobre = function(x, y) peto(x, y, MUNDO.V4.COBRE, MUNDO.V4.VENA) end
+    I.armadura_ds = function(x, y) peto(x, y, {0.55, 0.15, 0.8}, {1, 0.2, 0.35}) end
+    I.botas = function(x, y)
+        local c = MUNDO.V4.COBRE
+        g.setColor(c[1], c[2], c[3]); g.rectangle("fill", x + 2, y + 3, 4, 9); g.rectangle("fill", x + 9, y + 3, 4, 9)
+        g.rectangle("fill", x + 2, y + 10, 6, 4); g.rectangle("fill", x + 9, y + 10, 6, 4)
+        g.setColor(0.25, 1, 0.85); g.rectangle("fill", x + 2, y + 6, 4, 1); g.rectangle("fill", x + 9, y + 6, 4, 1)
+        g.setColor(0.3, 0.2, 0.15); g.rectangle("fill", x + 2, y + 14, 6, 1); g.rectangle("fill", x + 9, y + 14, 6, 1)
+    end
+    I.dinamita_ds = function(x, y)
+        for k = 0, 2 do
+            g.setColor(0.62, 0.18, 0.9); g.rectangle("fill", x + 2 + k * 4, y + 5, 3, 9)
+            g.setColor(1, 0.7, 1); g.rectangle("fill", x + 2 + k * 4, y + 7, 3, 1)
+        end
+        g.setColor(0.7, 0.7, 0.7); g.rectangle("fill", x + 7, y + 2, 1, 3)
+        g.setColor(1, 0.9, 0.3); g.rectangle("fill", x + 7, y + 1, 1, 1)
+    end
+    I.bomba = function(x, y)
+        g.setColor(0.2, 0.12, 0.3); g.circle("fill", x + 8, y + 9, 6, 14)
+        g.setColor(1, 0.3, 0.4); g.ellipse("line", x + 8, y + 9, 7.5, 2.5, 16)
+        g.setColor(0.6, 0.6, 0.65); g.rectangle("fill", x + 10, y + 1, 2, 3)
+        g.setColor(1, 0.9, 0.3); g.rectangle("fill", x + 11, y, 1, 1)
+        g.setColor(1, 1, 1, 0.5); g.rectangle("fill", x + 5, y + 6, 2, 2)
+    end
+    local function bloque(ch) return function(x, y) g.setColor(1, 1, 1, 1); g.draw(ATLAS, QUAD[ch][1][1], x, y, 0, 2, 2) end end
+    I.escaleras, I.antorchas, I.soportes = bloque("L"), bloque("T"), bloque("S")
+    I.brujula = function(x, y)
+        g.setColor(0.55, 0.4, 0.2); g.circle("fill", x + 8, y + 8, 7, 16)
+        g.setColor(0.9, 0.92, 0.88); g.circle("fill", x + 8, y + 8, 5, 14)
+        g.setColor(0.25, 1, 0.85); g.polygon("fill", x + 8, y + 3, x + 10, y + 8, x + 6, y + 8)
+        g.setColor(1, 0.3, 0.3); g.polygon("fill", x + 8, y + 13, x + 10, y + 8, x + 6, y + 8)
+    end
+    I.mochila = function(x, y, nivel)
+        local c = MUNDO.V4.COBRE
+        g.setColor(0.45, 0.3, 0.18); g.rectangle("fill", x + 3, y + 3, 10, 12)
+        g.setColor(c[1], c[2], c[3]); g.rectangle("fill", x + 4, y + 8, 8, 5)
+        g.setColor(0.3, 0.2, 0.1); g.rectangle("fill", x + 5, y + 1, 6, 2)
+        g.setColor(0.25, 1, 0.85); g.rectangle("fill", x + 7, y + 9, 2, 2)
+    end
+    I.vender_cobre = function(x, y)
+        g.setColor(1, 0.8, 0.15); g.circle("fill", x + 10, y + 10, 5, 12)
+        g.setColor(1, 0.95, 0.5); g.rectangle("fill", x + 9, y + 7, 2, 6)
+        local c = MUNDO.V4.COBRE
+        g.setColor(c[1], c[2], c[3]); g.polygon("fill", x + 2, y + 6, x + 6, y + 2, x + 9, y + 5, x + 5, y + 9)
+        g.setColor(0.25, 1, 0.85); g.rectangle("fill", x + 5, y + 4, 1, 3)
+    end
+end
+MUNDO.V4.RECETAS = {
+    {id = "taladro_cobre", nombre = "TALADRO DE COBRE", cat = "TALADROS", txt = "RAPIDO, ANCHO Y +2 DE FUERZA",
+     costo = {cobreesp = 12, dinero = 20000}},
+    {id = "taladro_ds", nombre = "TALADRO DOOMSITA", cat = "TALADROS", txt = "TODOS LOS PODERES Y +3 DE FUERZA",
+     costo = {doomsita = 40, cobreesp = 20}, requiere = "taladro_cobre"},
+    {id = "armadura_cobre", nombre = "ARMADURA DE COBRE", cat = "ARMADURAS", txt = "TE QUITAN 15% MENOS DE VIDA",
+     costo = {cobreesp = 10, dinero = 15000}},
+    {id = "armadura_ds", nombre = "ARMADURA DOOMSITA", cat = "ARMADURAS", txt = "TE QUITAN 35% MENOS DE VIDA",
+     costo = {doomsita = 30, cobreesp = 15}, requiere = "armadura_cobre"},
+    {id = "botas", nombre = "BOTAS DE COBRE", cat = "ARMADURAS", txt = "YA NO TE LASTIMAS AL CAER",
+     costo = {cobreesp = 6, dinero = 5000}},
+    {id = "dinamita_ds", nombre = "DINAMITA DOOMSITA", cat = "MUNICION", txt = "B: EXPLOTA 5X5 Y PEGA DOBLE AL REY",
+     costo = {doomsita = 10, cobreesp = 2}, cuantos = 3, max = 9},
+    {id = "bomba", nombre = "BOMBA DE CHOQUE", cat = "MUNICION", txt = "SE USA SOLA SI TE QUEDA POCA VIDA",
+     costo = {doomsita = 12, cobreesp = 4}, cuantos = 2, max = 4},
+    {id = "escaleras", nombre = "ESCALERAS", cat = "BLOQUES", txt = "Y: PONLA Y SUBE SIN GASOLINA",
+     costo = {cobreesp = 1, dinero = 300}, cuantos = 10, max = 60},
+    {id = "antorchas", nombre = "ANTORCHAS", cat = "BLOQUES", txt = "Y: PONLA Y ALUMBRA LA MINA",
+     costo = {cobreesp = 1, dinero = 200}, cuantos = 8, max = 48},
+    {id = "soportes", nombre = "SOPORTES", cat = "BLOQUES", txt = "Y: TE CUBRE DE LAS ROCAS DOOMSDAY",
+     costo = {cobreesp = 2, dinero = 500}, cuantos = 6, max = 36},
+    {id = "brujula", nombre = "BRUJULA DE COBRE", cat = "OBJETOS", txt = "UNA FLECHA TE LLEVA AL COBRE",
+     costo = {cobreesp = 5, dinero = 8000}},
+    {id = "mochila", nombre = "MOCHILA GRANDE", cat = "OBJETOS", txt = "+25% DE ESPACIO POR NIVEL", max = 2,
+     costo = {cobreesp = 4, dinero = 10000}, costos = {{cobreesp = 4, dinero = 10000}, {cobreesp = 10, doomsita = 10}}},
+    {id = "vender_cobre", nombre = "VENDER COBRE ESPECIAL", cat = "OBJETOS", txt = "TE PAGAN $1,500 POR CADA UNO",
+     costo = {cobreesp = 1}, repetir = true},
+}
+for _, r in ipairs(MUNDO.V4.RECETAS) do r.icono = MUNDO.V4.ICONO[r.id] end
+MUNDO.V4.PRECIO_COBRE = 1500
+function MUNDO.V4.alFabricar(id, nivel)
+    local V4 = MUNDO.V4
+    if id == "taladro_cobre" or id == "taladro_ds" then
+        local pid = (id == "taladro_cobre") and "cobre_esp" or "doomsita_f"
+        save.puntas[pid] = true
+        save.punta = pid
+        avisar("YA TRAES EL " .. ((id == "taladro_cobre") and "TALADRO DE COBRE" or "TALADRO DOOMSITA"), C.naranja, 2.5)
+    elseif id == "vender_cobre" then
+        ganar(V4.PRECIO_COBRE)
+        save.total = math.min(DIN_MAX, (save.total or 0) + V4.PRECIO_COBRE)
+    elseif V4.LETRA_BLOQUE[id] then
+        for k, b in ipairs(V4.BLOQUES) do if b == id then V4.bloque = k end end
+    end
+    guardar()
+end
+MUNDO.V4.FJ = require("forja")
+MUNDO.V4.FJ.iniciar({
+    juego = "excavabot", ancho = W, alto = H,
+    materiales = {
+        {id = "doomsita", nombre = "DOOMSITA", corto = "DOOMSITA", col = {0.7, 0.25, 1},
+         tener = function() return save and save.doomsita or 0 end,
+         gastar = function(n) save.doomsita = math.max(0, (save.doomsita or 0) - n) end},
+        {id = "cobreesp", nombre = "COBRE ESPECIAL", corto = "COBRE", col = MUNDO.V4.COBRE},   -- lo guarda la FORJA
+        {id = "dinero", nombre = "DINERO", dinero = true,
+         tener = function() return save and save.dinero or 0 end,
+         gastar = function(n) save.dinero = math.max(0, save.dinero - n) end},
+    },
+    recetas = MUNDO.V4.RECETAS,
+    sonarMenu = function() sonar(SFX.menu) end,
+    alFabricar = MUNDO.V4.alFabricar,
+    formatoDinero = din,
+    colores = {amarillo = C.amarillo, panel = C.panel, oscuro = C.oscuro, fondo = C.fondo},
+})
+MUNDO.V4.FJ.enganchar()
+-- (4.0) fin
 
 -- MaximotOS: MENU RAPIDO (SELECT en la consola, F1 en la PC): seguir, guardar, cargar, brillo, volumen, salir, apagar
 require("menurapido").poner({nombre = "EXCAVABOT", guardar = function() if save then guardar() end end})
